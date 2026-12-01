@@ -34,6 +34,9 @@ interface ActiveTurn {
   readonly threadId: string;
   readonly previousRunId: string | null;
   readonly messages: Map<string, string>;
+  readonly openFinalItems: Set<string>;
+  readonly retryDrafts: Set<string>;
+  readonly replacedDrafts: Set<string>;
   readonly approvalDetails: Map<string, ApprovalDetails>;
   readonly rendered: Extract<TranscriptEvent, { kind: 'message-updated' }>[];
   commands: ReturnType<typeof createCommandActivity> | null;
@@ -265,9 +268,22 @@ export function createCodexDriver(options: CodexDriverOptions): CodexDriver {
       }
       const remembered = approvalItem(item);
       if (remembered) rememberApprovalItem(turn.approvalDetails, remembered);
-      if (method === 'item/completed' && item.type === 'agentMessage') {
-        if (typeof item.text !== 'string') throw new Error('Invalid Codex message');
-        message(turn, nonempty(item.id), item.text);
+      if (item.type === 'agentMessage') {
+        if (method === 'item/started') {
+          if (item.phase === 'final_answer' && typeof item.id === 'string' && item.id) turn.openFinalItems.add(item.id);
+        } else {
+          if (typeof item.text !== 'string') throw new Error('Invalid Codex message');
+          const id = nonempty(item.id);
+          const wasOpenFinal = turn.openFinalItems.delete(id);
+          // A late completion or a reused ID is not an abandoned draft.
+          turn.retryDrafts.delete(id);
+          turn.replacedDrafts.delete(id);
+          if (wasOpenFinal && item.phase === 'final_answer' && item.text.trim()) {
+            for (const draft of turn.retryDrafts) turn.replacedDrafts.add(draft);
+            turn.retryDrafts.clear();
+          }
+          message(turn, id, item.text);
+        }
       }
       if (method === 'item/completed') renderMessage(turn);
     } else if (method === 'turn/completed') {
@@ -275,14 +291,26 @@ export function createCodexDriver(options: CodexDriverOptions): CodexDriver {
       if (turn.run?.identity.runId !== completed.id) return;
       if (completed.status === 'failed') status(turn, 'Codex could not finish this response. You can send another message.');
       if (completed.status === 'interrupted') status(turn, 'Codex stopped this response.');
+      // The terminal items are only a summary, not an inventory of valid output.
+      if (completed.status === 'completed') {
+        for (const id of turn.replacedDrafts) turn.messages.delete(id);
+      }
       expireApprovals(turn);
       turn.complete = true;
       renderMessage(turn);
       endRun(turn, completed.status === 'interrupted' ? 'interrupted' : completed.status === 'failed' ? 'failed' : 'completed');
       if (turn.commands && turn.files && turn.run) closedTurns.set(turn.threadId, { runId: turn.run.identity.runId, commands: turn.commands, files: turn.files });
       active.delete(turn.threadId); busy.delete(scopeKey(turn.scope));
-    } else if (method === 'error' && params.willRetry !== true) {
-      status(turn, 'Codex reported an error while responding.');
+    } else if (method === 'error') {
+      if (params.willRetry !== true) {
+        status(turn, 'Codex reported an error while responding.');
+      } else if (turn.run?.identity.runId === params.turnId) {
+        for (const id of turn.openFinalItems) {
+          if (turn.messages.get(id)?.trim()) turn.retryDrafts.add(id);
+        }
+        // Only a final item started after this retry can establish replacement.
+        turn.openFinalItems.clear();
+      }
     }
   }
   function request(id: string | number, method: string, value: unknown): void {
@@ -350,7 +378,9 @@ export function createCodexDriver(options: CodexDriverOptions): CodexDriver {
         threadId = nonempty(object(response.thread).id);
         loaded.add(threadId);
       }
-      turn = { installation: target.installation, scope: command.scope, threadId, previousRunId: target.run?.identity.runId ?? null, messages: new Map(), approvalDetails: new Map(), rendered: [], timer: undefined, run: null, commands: null, files: null, revision: 0, complete: false, stopCommandId: null };
+      turn = { installation: target.installation, scope: command.scope, threadId, previousRunId: target.run?.identity.runId ?? null,
+        messages: new Map(), openFinalItems: new Set(), retryDrafts: new Set(), replacedDrafts: new Set(),
+        approvalDetails: new Map(), rendered: [], timer: undefined, run: null, commands: null, files: null, revision: 0, complete: false, stopCommandId: null };
       active.set(threadId, turn);
       publish(turn, [{ kind: 'message-updated', messageId: `${target.identity.hostOperationId}:user`,
         revision: 1, role: 'user', text: command.body.text, complete: true, ...(image ? { image: image.attachment } : {}) }]);

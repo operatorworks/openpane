@@ -73,6 +73,49 @@ for (const mode of ['long', 'short-correction']) {
   });
 }
 
+const draftA = 'Abandoned draft A.';
+const draftB = 'Abandoned draft B.';
+const finalAnswer = 'Only the final answer.';
+
+for (const [variant, outcome, remaining] of [
+  ['fresh', 'completed', [finalAnswer]],
+  ['first', 'completed', [finalAnswer]],
+  ['last', 'completed', [finalAnswer]],
+  ['long', 'completed', [finalAnswer]],
+  ['late-completion', 'completed', ['Completed first item.', finalAnswer]],
+  ['unknown-phase', 'completed', [draftA, finalAnswer]],
+  ['wrong-turn', 'completed', [draftA, draftB, finalAnswer]],
+  ['no-replacement', 'completed', [draftA, draftB]],
+  ['interrupted', 'interrupted', [draftA, draftB, 'Codex stopped this response.']],
+  ['failed', 'failed', [draftA, draftB, finalAnswer, 'Codex could not finish this response. You can send another message.']],
+]) {
+  test(`Codex retry replay: ${variant} settles the transcript and persists it across reopen`, { timeout: 6_000 }, async t => {
+    const f = fixture(t, `retry-${variant}`);
+    const text = () => f.messages().map(message => message.text).join('');
+    assert.equal((await f.port.submit(command('retry-replay'))).receipt.state.kind, 'completed');
+    await until(() => text().includes(draftA));
+    if (variant === 'long') assert.ok(f.messages().length > 1, 'the draft was rendered as multiple parts');
+    const running = f.document().domain.currentRun;
+    assert.equal(running.kind, 'running');
+    f.trigger('retry1');
+    await until(() => text().includes(draftB));
+    assert.deepEqual(f.document().domain.currentRun, running);
+    assert.ok(f.messages().every(message => !message.complete));
+    f.trigger('retry2');
+    await until(() => f.document().domain.currentRun?.kind === 'ended');
+    const settled = f.document();
+    assert.deepEqual(settled.domain.currentRun, { kind: 'ended', runId: running.runId, outcome });
+    assert.ok(f.messages().every(message => message.complete));
+    const live = text();
+    await f.reopen(true);
+    assert.deepEqual(f.document(), settled);
+    assert.equal(f.log().filter(message => message.method === 'turn/start').length, 1);
+    assert.equal(f.log().filter(message => message.method === 'thread/resume' || message.method === 'thread/read').length, 0);
+    const expected = ['Checking the run.', 'Completed partial answer.', ...remaining].join('\n\n');
+    assert.deepEqual({ live, reopened: text() }, { live: expected, reopened: expected });
+  });
+}
+
 test('one failed append seals stored parts and interrupts only its turn', async t => {
   let rejected = false;
   const f = fixture(t, 'ordinary', (conversation, output) => {

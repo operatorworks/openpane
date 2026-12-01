@@ -37,6 +37,49 @@ function completedItem(turn, text) {
   notify('item/completed', { threadId: turn.threadId, turnId: turn.id,
     item: { type: 'agentMessage', id: 'answer', text } });
 }
+function streamRetry(turn) {
+  const variant = mode.slice('retry-'.length);
+  const params = { threadId: turn.threadId, turnId: turn.id };
+  const item = (id, phase, text) => ({ type: 'agentMessage', id, phase, text, memoryCitation: null });
+  const complete = item => notify('item/completed', { ...params, item });
+  const draft = (id, text, phase = 'final_answer') => {
+    notify('item/started', { ...params, item: item(id, phase, '') });
+    notify('item/agentMessage/delta', { ...params, itemId: id, delta: text });
+  };
+  const retry = () => notify('error', { ...params,
+    turnId: variant === 'wrong-turn' ? 'another-turn' : turn.id, willRetry: true,
+    error: { message: 'Synthetic stream disconnected. Reconnecting.', codexErrorInfo: null, additionalDetails: null },
+  });
+  complete(item('commentary', 'commentary', 'Checking the run.'));
+  complete(item('partial', 'partial_answer', 'Completed partial answer.'));
+  const draftA = 'Abandoned draft A.' + (variant === 'long' ? '🙂'.repeat(8_000) : '');
+  draft('draft-a', draftA, variant === 'unknown-phase' ? null : 'final_answer');
+  let retried = false;
+  turn.timer = setInterval(() => {
+    if (!retried && existsSync(`${logPath}.retry1`)) {
+      retried = true;
+      retry();
+      draft('draft-b', 'Abandoned draft B.');
+    }
+    if (!retried || !existsSync(`${logPath}.retry2`)) return;
+    retry();
+    const noReplacement = variant === 'no-replacement' || variant === 'interrupted';
+    const status = variant === 'interrupted' ? 'interrupted' : variant === 'failed' ? 'failed' : 'completed';
+    const id = variant === 'first' ? 'draft-a' : variant === 'last' ? 'draft-b' : 'new-final';
+    const final = item(id, 'final_answer', 'Only the final answer.');
+    if (!noReplacement) {
+      draft(id, final.text);
+      complete(final);
+      if (variant === 'late-completion') complete(item('draft-a', 'final_answer', 'Completed first item.'));
+    }
+    clearInterval(turn.timer);
+    const summary = variant === 'late-completion' ? item('draft-a', 'final_answer', 'Completed first item.') : final;
+    notify('turn/completed', { threadId: turn.threadId, turn: { id: turn.id, status,
+      error: null, itemsView: noReplacement ? 'notLoaded' : 'summary', items: noReplacement ? [] : [summary],
+    } });
+    turns.delete(turn.id);
+  }, 5);
+}
 createInterface({ input: process.stdin }).on('line', line => {
   const message = JSON.parse(line);
   appendFileSync(logPath, `${line}\n`);
@@ -70,7 +113,10 @@ createInterface({ input: process.stdin }).on('line', line => {
       notify('turn/started', { threadId: turn.threadId, turn: { id: turn.id } });
       const approval = mode === 'scoped-command-approval' && turn.threadId === 'thread-1' ? scopedFirstApproval : approvalScenarios[mode];
       setTimeout(() => {
-        if (mode === 'file-activity') {
+        if (mode.startsWith('retry-')) {
+          streamRetry(turn);
+          return;
+        } else if (mode === 'file-activity') {
           const params = { threadId: turn.threadId, turnId: turn.id };
           const changes = [{ path: '/workspace/source.ts', kind: { type: 'update', move_path: '/workspace/moved.ts' }, diff: '-old\n+<script>literal</script>🙂' }];
           notify('item/fileChange/patchUpdated', { ...params, itemId: 'file', changes });
