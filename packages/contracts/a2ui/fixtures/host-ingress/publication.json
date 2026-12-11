@@ -1,0 +1,72 @@
+{
+  "description": "Cases for the scoped host integration gate",
+  "cases": [
+    {
+      "id": "first-create",
+      "expectedRevision": 0,
+      "priorRevision": null,
+      "expect": {
+        "kind": "applied",
+        "revision": 1
+      }
+    },
+    {
+      "id": "stale-update",
+      "expectedRevision": 1,
+      "priorRevision": 2,
+      "expect": {
+        "kind": "conflict",
+        "revision": 2
+      }
+    },
+    {
+      "id": "duplicate",
+      "expectedRevision": 0,
+      "priorRevision": 2,
+      "samePublicationId": true,
+      "sameDigest": true,
+      "expect": {
+        "kind": "receipt",
+        "revision": 1
+      }
+    },
+    {
+      "id": "reused-id",
+      "expectedRevision": 0,
+      "priorRevision": 2,
+      "samePublicationId": true,
+      "sameDigest": false,
+      "expect": {
+        "kind": "conflict",
+        "revision": 2
+      }
+    },
+    {
+      "id": "scoped",
+      "expectedRevision": 0,
+      "priorRevision": null,
+      "scopeMatches": false,
+      "expect": {
+        "kind": "forbidden-scope"
+      }
+    },
+    {
+      "id": "lifetime-cap",
+      "expectedRevision": 0,
+      "priorRevision": null,
+      "lifetimeSurfaces": 128,
+      "expect": {
+        "kind": "capacity"
+      }
+    },
+    {
+      "id": "live-cap",
+      "expectedRevision": 0,
+      "priorRevision": null,
+      "liveSurfaces": 16,
+      "expect": {
+        "kind": "capacity"
+      }
+    }
+  ]
+}
