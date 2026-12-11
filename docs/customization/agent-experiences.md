@@ -10,7 +10,10 @@ approval rules.
 ## Discover the catalog and current scope
 
 Represent the supplied prefix as an argument array. Use the three supplied
-paths and exact scope from the running turn.
+paths and exact scope from the running turn. The direct Codex driver supplies
+this prefix when the host enables the local UI CLI. A Codex SDK turn or another
+session without the prefix can use the exact Node executable, host bundle and
+profile directory from its launcher or host operator.
 
 ```sh
 UI=( '/absolute/path/to/node' '/absolute/path/to/main.js' ui
@@ -51,8 +54,13 @@ JSON
 A successful response identifies the surface, revision and first publication
 position. `display status --scope-json "$CONVERSATION_SCOPE" --publication-id
 "$PUBLICATION_ID"` retrieves the receipt. `display list` reads the scoped delivery
-stream. `display remove` takes a new publication ID, surface ID and expected
-revision. A deleted surface ID stays reserved within that conversation.
+stream. Start with `display list --scope-json "$CONVERSATION_SCOPE"
+--subscription-id "$SUBSCRIPTION_ID"`. For each subsequent page, pass the
+returned `next` cursor as `--cursor-json` with the same scope and subscription
+ID. A page carries up to eight publications and 512 KiB. Continue until the
+initial snapshot returns a live cursor. On a reset response, restart without
+a cursor. `display remove` takes a new
+publication ID, surface ID and expected revision. A deleted surface ID stays reserved within that conversation.
 
 Publish a single surface's ordered batch as JSON. OpenPane commits the whole
 batch after validation. Use `updateComponents` for complete component upserts
@@ -67,4 +75,10 @@ and private data out of surfaces, model values and receipts.
 App and shell customization uses the [executable React and TypeScript extension
 workflow](../extensions/customization-guide.md). Existing declarative appearance
 bytes are archived locally and the application opens on builtin appearance.
-`ui experience restore --builtin` is available for builtin recovery.
+For builtin recovery, read the current selection revision and recovery generation
+from `ui context`. Use those values and a fresh UUID with the per-turn CLI prefix.
+
+```sh
+"${UI[@]}" experience restore --builtin --expected-revision "$REVISION" \
+  --expected-recovery-generation "$GENERATION" --request-id "recovery:$GENERATION:$UUID"
+```

@@ -51,11 +51,35 @@ test('display client resets once and preserves last good surfaces when replaceme
   const { client, page, snapshot, delta } = fixture();
   const first = publication();
   client.accept(snapshot([first], 1));
-  const conflicting = publication({ sequence: 2, revision: 2, position: 2 });
-  assert.equal(client.accept(delta([conflicting], 2)), true);
+  const conflicting = publication({ sequence: 3, revision: 2, position: 2 });
+  assert.equal(client.accept(delta([conflicting], 3)), true);
   assert.equal(client.subscription().cursor, null);
   assert.equal(client.getSnapshot().kind, 'loading');
   assert.equal(client.accept(page({ kind: 'reset' })), false);
   assert.equal(client.getSnapshot().kind, 'unavailable');
   assert.deepEqual(client.getSnapshot().publications, [first]);
+});
+
+test('compaction resets the cursor and restores a complete snapshot in the new epoch', () => {
+  const { client, page, snapshot } = fixture();
+  const first = publication();
+  client.accept(snapshot([first], 1));
+  assert.equal(client.accept(page({ kind: 'reset' })), true);
+  assert.equal(client.getSnapshot().kind, 'loading');
+  assert.deepEqual(client.getSnapshot().publications, [first]);
+  client.accept(snapshot([first], 1, { ...live(1), epoch: 2 }));
+  assert.equal(client.getSnapshot().kind, 'ready');
+  assert.equal(client.subscription().cursor.epoch, 2);
+});
+
+test('a partial changes page keeps content visible with actions inactive', () => {
+  const { client, page, snapshot, delta } = fixture();
+  const first = publication();
+  client.accept(snapshot([first], 1));
+  client.accept(page({ kind: 'changes', highWater: 3, next: live(2), changes: [] }));
+  assert.equal(client.getSnapshot().kind, 'loading');
+  assert.deepEqual(client.getSnapshot().publications, [first]);
+  assert.equal(client.needsPaging(), true);
+  client.accept(delta([], 3));
+  assert.equal(client.getSnapshot().kind, 'ready');
 });

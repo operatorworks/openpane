@@ -2,10 +2,10 @@
 @layer openpane-application {
 .application-controls { padding: 1.5rem 2rem; background: var(--aui-color-surface); border-bottom: 1px solid var(--aui-color-border); }
 .artifact-identity { margin: .75rem 0; color: var(--aui-color-muted); font-size: .7rem; overflow-wrap: anywhere; }
-.application-controls button, .conversation-panel button { border: 1px solid var(--aui-color-border); border-radius: .5rem; padding: .6rem .9rem; background: var(--aui-color-surface); color: inherit; font: inherit; cursor: pointer; }
-.application-controls button:hover:not(:disabled), .conversation-panel button:hover:not(:disabled) { border-color: var(--aui-color-accent); }
-.application-controls button:disabled, .conversation-panel button:disabled { opacity: .45; cursor: default; }
-.application-controls button:focus-visible, .conversation-panel button:focus-visible, .application-controls input:focus-visible, .composer textarea:focus-visible { outline: 2px solid var(--aui-color-accent); outline-offset: 3px; }
+.application-controls button, .conversation-panel button:not(:where(.a2ui-surface button)) { border: 1px solid var(--aui-color-border); border-radius: .5rem; padding: .6rem .9rem; background: var(--aui-color-surface); color: inherit; font: inherit; cursor: pointer; }
+.application-controls button:hover:not(:disabled), .conversation-panel button:not(:where(.a2ui-surface button)):hover:not(:disabled) { border-color: var(--aui-color-accent); }
+.application-controls button:disabled, .conversation-panel button:not(:where(.a2ui-surface button)):disabled { opacity: .45; cursor: default; }
+.application-controls button:focus-visible, .conversation-panel button:not(:where(.a2ui-surface button)):focus-visible, .application-controls input:focus-visible, .composer textarea:focus-visible { outline: 2px solid var(--aui-color-accent); outline-offset: 3px; }
 .action-row { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
 .application-alert, .creation-recovery { padding: 1rem; margin: 1rem 0; border: 1px solid var(--aui-color-border); border-left: 3px solid var(--aui-color-accent); border-radius: .5rem; overflow-wrap: anywhere; }
 .application-alert p:last-child { margin-bottom: 0; }

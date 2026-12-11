@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: verify-${{ github.workflow }}-${{ github.ref }}
+  group: verify-${{ github.workflow }}-${{ github.ref }}-${{ inputs.generate_a2ui && 'candidates' || 'comparison' }}
   cancel-in-progress: true
 
 jobs:
@@ -70,7 +70,7 @@ jobs:
           retention-days: 90
 
   a2ui-screenshots:
-    name: A2UI Chromium screenshots
+    name: ${{ inputs.generate_a2ui && 'A2UI Chromium screenshot candidates' || 'A2UI Chromium screenshots' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     container:

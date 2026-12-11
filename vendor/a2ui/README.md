@@ -51,5 +51,5 @@ npm pack
 
 Compare the resulting archive digest with the recorded pin. Downstream
 installs use the committed archive directly. Qualify the installed consumer
-with `npm ci` and
+with `npm ci`, `npm run setup:browser`, and
 `node --test tests/protocol/a2ui-sdk-pin.test.mjs tests/application/a2ui-sdk.browser.test.mjs`.

@@ -50,6 +50,16 @@ export class A2uiError extends Error {
 function fail(reason: Reason, path: string): never {
   throw new A2uiError(reason, path);
 }
+export function encodeA2uiAction(surfaceId: string, button: Extract<A2uiComponent, { component: 'Button' }>,
+  value: string | undefined, timestamp: string): string {
+  const { name, context } = button.action.event;
+  if ((name === 'submit') !== (value !== undefined)) fail('bad-action', '/action/context');
+  if (value !== undefined && utf8Bytes(value) > a2uiLimits.text) fail('limit', '/action/context/value');
+  const encoded = canonicalJson({ version: '1.0', action: { name, surfaceId, sourceComponentId: button.id,
+    timestamp, context: value === undefined ? context : { value } } });
+  if (utf8Bytes(encoded) > a2uiLimits.actionBytes) fail('limit', '/action/context');
+  return encoded;
+}
 function isModel(value: unknown): value is Model {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -89,16 +99,18 @@ function setAt(value: Json | undefined, keys: readonly string[], next: Json): Js
   if (Array.isArray(value)) {
     const index = Number(key);
     if (!/^(0|[1-9][0-9]*)$/.test(key) || index > value.length) fail('bad-path', '/updateDataModel/path');
+    const current = own(value, key);
+    if (next === null && current === undefined) return value;
     const items = [...value] as Json[];
     if (next === null && rest.length === 0) items.splice(index, 1);
-    else items[index] = setAt(items[index], rest, next);
+    else items[index] = setAt(current, rest, next);
     return items;
   }
   if (value !== undefined && value !== null && !isModel(value)) fail('bad-path', '/updateDataModel/path');
   if (next === null && own(value, key) === undefined) return value ?? {};
   const fields = { ...value };
   if (next === null && rest.length === 0) delete fields[key];
-  else fields[key] = setAt(fields[key], rest, next);
+  else fields[key] = setAt(own(value, key), rest, next);
   return fields;
 }
 export function a2uiMessageSurface(message: A2uiMessage): string {
@@ -182,10 +194,11 @@ function reachable(components: ReadonlyMap<string, A2uiComponent>, model: Model)
     if (depth > a2uiLimits.depth) fail('limit', '/tree');
     const node = components.get(id);
     if (!node || seen.has(id) || ((parent?.component === 'List') !== (node.component === 'ListItem'))) fail('bad-tree', '/tree');
+    if (seen.size === a2uiLimits.components) fail('limit', '/components');
     seen.set(id, node);
     if (node.component === 'Text' && typeof node.text === 'object' && typeof a2uiBindingValue(model, node.text) !== 'string') fail('bad-value', '/tree/text');
     if (node.component === 'TextField') {
-      if (typeof a2uiBindingValue(model, node.value) !== 'string') fail('bad-value', '/tree/field');
+      if (!isModel(own(model, 'form')) || typeof a2uiBindingValue(model, node.value) !== 'string') fail('bad-value', '/tree/field');
       fields.add(node.value['@path']);
     }
     if (node.component === 'Button') {
@@ -209,7 +222,6 @@ export function applyA2uiBatch(input: unknown, prior?: A2uiSurface): A2uiSurface
   let dataModel: Model = prior?.dataModel ?? {};
   const upsert = (entries: readonly A2uiComponent[]) => {
     for (const definition of entries) components.set(definition.id, definition);
-    if (components.size > a2uiLimits.components) fail('limit', '/components');
   };
   for (const [index, message] of batch.entries()) {
     if ('createSurface' in message) {

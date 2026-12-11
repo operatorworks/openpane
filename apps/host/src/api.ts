@@ -1,3 +1,4 @@
+import { UiRefusal } from './ui-protocol.js';
 import type { UiStore } from './ui-store.js';
 import { frontendToolsFor } from '@openpane/host/frontend-tools';
 import { ContinuationRefused, imageFailure, providerUnavailableReasons } from '@openpane/host';
@@ -156,7 +157,14 @@ export function createApi(options: {
       case 'a2ui-action': {
         const ui = options.ui?.();
         if (!ui) throw new ServiceError('unavailable', 'Display actions are unavailable');
-        return ui.displayAction(request, actor.id, id => host.conversation(request.scope, { ...actor, id }));
+        try {
+          return await ui.displayAction(request, actor.id, (id, beforeAdmission) => host.conversation(request.scope, { ...actor, id }, beforeAdmission));
+        } catch (error) {
+          if (!(error instanceof UiRefusal)) throw error;
+          const kind = error.code === 'forbidden-scope' ? 'forbidden'
+            : error.code === 'capacity' || error.code === 'unavailable' ? 'unavailable' : 'invalid';
+          throw new ServiceError(kind, error.message);
+        }
       }
       case 'submit': return host.conversation(request.command.scope, actor).submit(request.command) satisfies Promise<ServiceValueMap['submit']>;
       case 'receipt': return host.conversation(request.scope, actor).receipt(request.id) satisfies Promise<ServiceValueMap['receipt']>;

@@ -39,11 +39,12 @@ function token(value: unknown, path: string): ColorToken {
   const entry = record(value, ['$value'], ['$description'], path);
   const input = record(entry.$value, ['colorSpace', 'components'], ['alpha', 'hex'], `${path}.$value`);
   const { components } = input;
+  const channelsIn = Array.isArray(components) ? [components[0], components[1], components[2]] : [];
   if (input.colorSpace !== 'srgb' || !Array.isArray(components) || components.length !== 3 ||
-    ![...components].every(component => typeof component === 'number' && Number.isFinite(component) && component >= 0 && component <= 1) ||
+    !channelsIn.every(component => typeof component === 'number' && Number.isFinite(component) && component >= 0 && component <= 1) ||
     (Object.hasOwn(input, 'alpha') && input.alpha !== 1)) throw new TypeError(`${path}: expected opaque sRGB.`);
   const rgb = (channel: number) => Math.round(channel * 255);
-  const channels = [rgb(components[0]), rgb(components[1]), rgb(components[2])] as const;
+  const channels = [rgb(channelsIn[0]), rgb(channelsIn[1]), rgb(channelsIn[2])] as const;
   if (Object.hasOwn(input, 'hex') && (typeof input.hex !== 'string' || input.hex.toLowerCase() !== hex(channels))) {
     throw new TypeError(`${path}: hex must match the quantized color.`);
   }

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { parseServiceRequest } from '@openpane/contracts/service';
 import { parseDisplayPage, parseDisplaySubscription, parseDisplayPublication } from '@openpane/contracts';
 import { ActivitySnapshotEventSchema } from '@openpane/protocol';
 import { EventEncoder } from '@ag-ui/encoder';
@@ -41,4 +43,20 @@ test('packed AG-UI encoder round-trips the exact display activity', () => {
   const encoded = new EventEncoder().encode(activity);
   assert.match(encoded, /^data: /);
   assert.deepEqual(ActivitySnapshotEventSchema.parse(JSON.parse(encoded.trim().slice(6))), activity);
+});
+
+test('delivery rejects reused publication IDs and changing surface identity', () => {
+  const one = publication(4), two = publication(5);
+  assert.throws(() => parseDisplayPage({ ...identity, kind: 'snapshot', snapshotId: 'snapshot', highWater: 5,
+    publications: [one, { ...two, publicationId: one.publicationId }], next: live(5) }), /Duplicate/);
+  assert.throws(() => parseDisplayPage({ ...identity, kind: 'changes', highWater: 5, from: live(2),
+    changes: [one, { ...two, surfaceId: one.surfaceId }].map(publication => ({ kind: 'published', publication })),
+    next: live(5) }), /change identity/);
+});
+
+test('native and TypeScript parsers use the same A2UI action request vectors', () => {
+  const { request, invalidFields } = JSON.parse(readFileSync(new URL('../client/fixtures/a2ui-action-requests.json', import.meta.url)));
+  assert.deepEqual(parseServiceRequest(request), request);
+  for (const [key, value] of invalidFields) assert.throws(() => parseServiceRequest({ ...request, [key]: value }));
+  assert.throws(() => parseServiceRequest({ ...request, value: 'é'.repeat(1025) }));
 });

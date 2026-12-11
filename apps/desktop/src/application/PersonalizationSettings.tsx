@@ -41,14 +41,16 @@ export function PersonalizationSettings({ state, customizations, namespaces }: {
     if (request === feedbackRequest.current) setMessage(result.kind === 'committed' ? result.diagnostic ?? 'Saved locally.' : result.diagnostic ?? 'Could not save this change.');
     return result;
   }
+  const exportRequest = useRef(0);
+  function selectExport(text: string) { exportRequest.current++; setExported(text); }
   async function exportArchivedPalettes() {
-    const request = ++feedbackRequest.current;
+    const request = ++exportRequest.current;
     try {
       const text = await session.exportArchivedPalettes();
-      if (request !== feedbackRequest.current) return;
+      if (request !== exportRequest.current) return;
       if (text === null) report('This profile has no archived palette store.');
       else setExported(text);
-    } catch { if (request === feedbackRequest.current) report('Could not export archived palettes.'); }
+    } catch { if (request === exportRequest.current) report('Could not export archived palettes.'); }
   }
   function previewPalette() {
     try {
@@ -90,7 +92,7 @@ export function PersonalizationSettings({ state, customizations, namespaces }: {
       }}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <div className="personalization-controls">
         <button data-openpane-part="button" onClick={() => void perform(session.selectPalette(null))}>Use builtin palette</button>
-        <button data-openpane-part="button" onClick={() => setExported(canonicalPaletteText(starterPalette()))}>Export starter palette</button>
+        <button data-openpane-part="button" onClick={() => selectExport(canonicalPaletteText(starterPalette()))}>Export starter palette</button>
         <button data-openpane-part="button" onClick={() => void exportArchivedPalettes()}>Export archived palettes</button>
         <button data-openpane-part="button" onClick={() => {
           if (experience && uiActions) {
@@ -107,7 +109,7 @@ export function PersonalizationSettings({ state, customizations, namespaces }: {
           <strong>{resource.document.$extensions[paletteExtension].label}</strong> · {resource.document.$extensions[paletteExtension].namespace}/{resource.document.$extensions[paletteExtension].name} · {resource.digest.slice(0, 12)}
           <div className="personalization-controls">
             <button data-openpane-part="button" aria-label={`Select ${resource.document.$extensions[paletteExtension].label} ${resource.digest.slice(0, 12)}`} disabled={palettesUnavailable} onClick={() => void perform(session.selectPalette(resource.digest))}>Select</button>
-            <button data-openpane-part="button" aria-label={`Export ${resource.document.$extensions[paletteExtension].label} ${resource.digest.slice(0, 12)}`} onClick={() => setExported(resource.text)}>Export palette</button>
+            <button data-openpane-part="button" aria-label={`Export ${resource.document.$extensions[paletteExtension].label} ${resource.digest.slice(0, 12)}`} onClick={() => selectExport(resource.text)}>Export palette</button>
           </div>
         </> : <p role="alert">{resource.digest.slice(0, 12)}: {resource.diagnostic}</p>}
         <button data-openpane-part="button" aria-label={resource.kind === 'ready' ? `Remove palette ${resource.digest.slice(0, 12)}` : `Remove unavailable palette ${index + 1} ${resource.digest.slice(0, 12)}`} disabled={palettesUnavailable} onClick={() => void perform(session.removePalette(resource.key))}>Remove</button>
@@ -148,7 +150,7 @@ export function PersonalizationSettings({ state, customizations, namespaces }: {
           else report('Reset or retry saved preferences before editing JSON.');
         }}>Edit preferences JSON</button>
         <button data-openpane-part="button" onClick={() => {
-          if (saved?.preferences.kind === 'valid') setExported(JSON.stringify(saved.preferences.document, null, 2));
+          if (saved?.preferences.kind === 'valid') selectExport(JSON.stringify(saved.preferences.document, null, 2));
           else report('Saved preferences are unavailable.');
         }}>Export preferences</button>
         <label data-openpane-part="field-label">Import preferences file<input data-openpane-part="input" type="file" accept="application/json,.json" onChange={event => void readFile(event, 'preferences')} /></label>

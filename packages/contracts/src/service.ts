@@ -143,6 +143,11 @@ export interface ContinuationView {
     | { readonly kind: 'refused'; readonly refusal: ContinuationRefusal }
     | { readonly kind: 'confirmed'; readonly scope: ConversationScope };
 }
+function actionRequestId(value: unknown): string {
+  const id = identifier(value, 36);
+  if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/.test(id)) throw new Error('Invalid display action request ID');
+  return id;
+}
 export interface A2uiActionRequest {
   readonly scope: ConversationScope;
   readonly windowId: string;
@@ -335,9 +340,8 @@ export function parseServiceRequest(value: unknown): ServiceRequest {
       const hasValue = Object.hasOwn(input, 'value');
       exact(input, ['op', 'scope', 'windowId', 'subscriptionId', 'surfaceId', 'componentId', 'revision', 'requestId', ...(hasValue ? ['value'] : [])]);
       const revision = count(input.revision), surfaceId = identifier(input.surfaceId, 64),
-        componentId = identifier(input.componentId, 64), requestId = identifier(input.requestId, 36);
-      if (!revision || ![surfaceId, componentId].every(id => /^[A-Za-z0-9_-]+$/.test(id)) ||
-        !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/.test(requestId)) throw new Error('Invalid display action identity');
+        componentId = identifier(input.componentId, 64), requestId = actionRequestId(input.requestId);
+      if (!revision || ![surfaceId, componentId].every(id => /^[A-Za-z0-9_-]+$/.test(id))) throw new Error('Invalid display action identity');
       const value = input.value;
       if (hasValue && (typeof value !== 'string' || utf8Bytes(value) > a2uiLimits.text)) throw new Error('Invalid display action value');
       return { op: input.op, scope: parseScope(input.scope), revision, requestId, componentId, surfaceId,
@@ -555,11 +559,11 @@ const valueParsers: { readonly [K in keyof ServiceValueMap]: (value: unknown, re
     const input = record(value);
     if (input.kind === 'not-admitted' || input.kind === 'in-flight') {
       exact(input, ['kind', 'requestId']);
-      return { kind: input.kind, requestId: identifier(input.requestId, 36) };
+      return { kind: input.kind, requestId: actionRequestId(input.requestId) };
     }
     const prior = input.kind === 'prior';
     if (prior) exact(input, ['kind', 'requestId', 'result']);
-    const requestId = prior ? identifier(input.requestId, 36) : request.requestId;
+    const requestId = prior ? actionRequestId(input.requestId) : request.requestId;
     const result = parseSubmitResult(prior ? input.result : value);
     if (result.kind === 'receipt' && (!sameScope(result.receipt.scope, request.scope) ||
       result.receipt.clientCommandId !== 'a2ui:' + requestId)) throw new Error('Foreign display receipt');

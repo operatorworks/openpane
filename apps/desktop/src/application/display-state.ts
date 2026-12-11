@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { parseWindowContext, sameScope } from '@openpane/contracts';
 import type { ConversationScope } from '@openpane/contracts';
 import type { UiTransport } from './ui-connection.js';
@@ -13,9 +13,10 @@ export function useDisplayScope(scope: ConversationScope | null): void {
 }
 export function useDisplayView(scope: ConversationScope): { readonly view: DisplayView; readonly refresh: () => void; readonly windowId: string | null } {
   const transport = useContext(DisplayTransportContext);
-  const state = useSyncExternalStore(transport?.subscribe ?? noSubscription, () => transport?.getSnapshot() ?? null, () => null);
-  const view = state?.cards ?? NO_DISPLAY;
-  const window = state?.deliveryContext ? parseWindowContext(JSON.parse(state.deliveryContext)) : null;
+  const subscribe = transport?.subscribe ?? noSubscription;
+  const view = useSyncExternalStore(subscribe, () => transport?.getSnapshot().cards ?? NO_DISPLAY, () => NO_DISPLAY);
+  const context = useSyncExternalStore(subscribe, () => transport?.getSnapshot().deliveryContext ?? null, () => null);
+  const window = useMemo(() => context ? parseWindowContext(JSON.parse(context)) : null, [context]);
   return {
     view: view.kind !== 'none' && sameScope(view.scope, scope) ? view : NO_DISPLAY,
     refresh: () => transport?.refreshCards(),

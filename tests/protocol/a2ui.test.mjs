@@ -81,3 +81,33 @@ test('schema and limits reject incompatible messages, unsafe model keys and over
   assert.throws(() => decodeA2uiBatch([update({ value: Array(36).fill('x'.repeat(2048)) })]), diagnostic('limit'));
   assert.throws(() => decodeA2uiBatch([message, { version: '1.0', deleteSurface: { surfaceId: 'other' } }]), diagnostic('wrong-surface'));
 });
+
+test('nested model writes use own properties and missing array deletes are inert', () => {
+  const prior = applyA2uiBatch(initial([text('root')]).concat(update({ value: { list: [] } })));
+  const next = applyA2uiBatch([
+    update({ path: '/list/0/name', value: null }),
+    update({ path: '/toString/name', value: 'Own field' }),
+  ], prior);
+  assert.deepEqual(next.dataModel, { list: [], toString: { name: 'Own field' } });
+});
+
+test('a complete component replacement applies at the final reachable limit', () => {
+  const tree = prefix => {
+    const groups = Array.from({ length: 3 }, (_, group) => {
+      const children = Array.from({ length: group === 2 ? 40 : 42 }, (_, id) => text(prefix + group + '-' + id));
+      return [{ id: prefix + group, component: 'Column', children: children.map(child => child.id) }, ...children];
+    });
+    return [{ id: 'root', component: 'Column', children: groups.map(group => group[0].id) }, ...groups.flat()];
+  };
+  const prior = applyA2uiBatch(initial(tree('old')));
+  assert.equal(prior.components.length, a2uiLimits.components);
+  const next = applyA2uiBatch([{ version: '1.0', updateComponents: { surfaceId: 'test', components: tree('new') } }], prior);
+  assert.equal(next.components.length, a2uiLimits.components);
+  assert.ok(next.components.slice(1).every(component => component.id.startsWith('new')));
+});
+
+test('editable fields require an object model for form keys', () => {
+  const components = [{ id: 'root', component: 'TextField', label: 'Name', value: { '@path': '/form/0' } }];
+  assert.throws(() => applyA2uiBatch(initial(components).concat(update({ value: { form: ['Array entry'] } }))), diagnostic('bad-value'));
+  assert.equal(applyA2uiBatch(initial(components).concat(update({ value: { form: { 0: 'Object field' } } }))).kind, 'live');
+});

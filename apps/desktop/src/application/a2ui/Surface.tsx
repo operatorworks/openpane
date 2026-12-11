@@ -1,9 +1,10 @@
 import { A2uiSurface } from '@a2ui/react';
 import { MessageProcessor } from '@a2ui/web_core';
-import { a2uiBindingValue, a2uiSnapshot, decodeA2uiSnapshot } from '@openpane/contracts/a2ui';
+import { a2uiBindingValue, a2uiSnapshot, decodeA2uiSnapshot, encodeA2uiAction } from '@openpane/contracts/a2ui';
 import type { A2uiSurface as SurfaceState } from '@openpane/contracts/a2ui';
 import { canonicalJson } from '@openpane/contracts';
 import type { DisplayPublication } from '@openpane/contracts';
+import { ServiceError } from '@openpane/contracts/service';
 import type { A2uiActionRequest, A2uiActionResult } from '@openpane/contracts/service';
 import { Component, useLayoutEffect, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
@@ -64,7 +65,7 @@ function outcome(result: A2uiActionResult): { readonly message: string; readonly
         : result.receipt.state.kind === 'uncertain' ? 'Interaction status is uncertain.'
           : result.receipt.state.kind === 'rejected' || result.receipt.state.kind === 'not-dispatched'
             ? 'The host refused this interaction.' : 'Interaction sent.',
-      retry: false,
+      retry: result.receipt.state.kind === 'pending' || result.receipt.state.kind === 'uncertain',
     };
   }
 }
@@ -73,9 +74,10 @@ export function ConversationSurface({ publication, dispatch }: { readonly public
   const section = useRef<HTMLElement>(null), heading = useRef<HTMLHeadingElement>(null);
   const current = useRef<Rendered | null>(null);
   const send = useRef<DispatchSurfaceAction | undefined>(dispatch);
-  const focus = useRef<{ readonly id: string | null; readonly tag: string } | null>(null);
+  const focus = useRef<{ readonly id: string | null; readonly tag: string; readonly selection?: readonly [number, number, 'forward' | 'backward' | 'none'] } | null>(null);
   const [rendered, setRendered] = useState<Rendered | null>(null);
   const [status, setStatus] = useState<'loading' | 'live' | 'unavailable' | 'deleted'>('loading');
+  const [actionError, setActionError] = useState('');
   const interactions = useRef(new Map<string, Interaction>());
   const [, refresh] = useState(0);
 
@@ -88,17 +90,35 @@ export function ConversationSurface({ publication, dispatch }: { readonly public
 
   async function interact(action: Action) {
     const handler = send.current;
-    if (!handler || current.current?.revision !== action.revision) return;
+    const live = current.current;
+    if (!handler || !live) return;
     const previous = interactions.current.get(action.componentId);
+    if (!previous) {
+      if (live.revision !== action.revision) return;
+      const source = live.state.components.find(component => component.id === action.componentId);
+      if (source?.component !== 'Button') return;
+      try { encodeA2uiAction(live.state.surfaceId, source, action.value, new Date().toISOString()); }
+      catch { setActionError('This interaction is too long. Shorten the field and try again.'); return; }
+    }
+    setActionError('');
     if (previous && (!previous.retry || previous.action.requestId !== action.requestId)) return;
     const sending = { action, message: pending, retry: false };
     interactions.current.set(action.componentId, sending);
     refresh(value => value + 1);
-    let result;
-    try { result = outcome(await handler(action)); }
-    catch { result = { message: 'Interaction could not be confirmed.', retry: true }; }
+    let result, retryAction = action;
+    try {
+      const response = await handler(action);
+      result = outcome(response);
+      if (response.kind === 'not-admitted') retryAction = { ...action, requestId: response.requestId };
+      if (response.kind === 'in-flight' && response.requestId !== action.requestId) result = { ...result, retry: false };
+    }
+    catch (error) {
+      result = error instanceof ServiceError && (error.kind === 'invalid' || error.kind === 'forbidden')
+        ? { message: error.message, retry: false }
+        : { message: error instanceof ServiceError ? error.message : 'Interaction could not be confirmed.', retry: true };
+    }
     if (interactions.current.get(action.componentId) !== sending) return;
-    interactions.current.set(action.componentId, { action, ...result });
+    interactions.current.set(action.componentId, { action: retryAction, ...result });
     refresh(value => value + 1);
   }
 
@@ -107,9 +127,15 @@ export function ConversationSurface({ publication, dispatch }: { readonly public
     if (prior && publication.revision <= prior.revision) return;
     const active = document.activeElement;
     if (active instanceof HTMLElement && section.current?.contains(active)) {
-      focus.current = { id: active.dataset.a2uiControl ?? null, tag: active.tagName };
+      const selection = active instanceof HTMLInputElement && active.selectionStart !== null && active.selectionEnd !== null
+        ? [active.selectionStart, active.selectionEnd, active.selectionDirection ?? 'none'] as const
+        : undefined;
+      focus.current = { id: active.dataset.a2uiControl ?? null, tag: active.tagName, ...(selection ? { selection } : {}) };
     }
-    interactions.current.clear();
+    for (const [id, interaction] of interactions.current) {
+      if (!interaction.retry && interaction.message !== pending) interactions.current.delete(id);
+    }
+    setActionError('');
     try {
       const state = decodeA2uiSnapshot(publication.event.content.a2ui_operations);
       if (state.surfaceId !== publication.surfaceId) throw new Error('Foreign surface snapshot');
@@ -163,7 +189,10 @@ export function ConversationSurface({ publication, dispatch }: { readonly public
     if (!previous || !section.current) return;
     focus.current = null;
     const target = previous.id ? focusControl(section.current, previous.id) : undefined;
-    (target?.tagName === previous.tag ? target : heading.current)?.focus();
+    if (target?.tagName === previous.tag) {
+      target.focus();
+      if (target instanceof HTMLInputElement && previous.selection) target.setSelectionRange(...previous.selection);
+    } else heading.current?.focus();
   }, [rendered, status]);
 
   return <section ref={section} className="a2ui-surface" aria-label={publication.surfaceId} data-a2ui-surface={publication.surfaceId}>
@@ -176,6 +205,7 @@ export function ConversationSurface({ publication, dispatch }: { readonly public
               <A2uiSurface surface={rendered.surface} />
             </SurfaceControls>
           </SurfaceErrorBoundary>}
+    {actionError && <p role="status">{actionError}</p>}
     {[...interactions.current.values()].map(interaction => <div key={interaction.action.componentId}>
       <p role="status">{interaction.message}</p>
       {interaction.retry && dispatch && <button type="button" onClick={() => void interact(interaction.action)}>Retry interaction</button>}

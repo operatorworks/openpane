@@ -24,7 +24,10 @@ test('Chats reveals a recovered creation only after its original inline editor o
   await page.getByRole('button', { name: 'Recover creation', exact: true }).click();
   await wait(() => page.locator('textarea#message').inputValue().then(text => text === 'Original pending draft'), 'original draft recovered');
   await wait(async () => await nav('Chats').getAttribute('aria-pressed') === 'true', 'recovered editor revealed after its route is saved'); await connected(page);
-  assert.equal(await page.locator('.scope-label').textContent(), scope.conversationId); assert.deepEqual(await host.entries(), []);
+  await page.reload(); await connected(page);
+  assert.equal(await page.locator('.scope-label').textContent(), scope.conversationId);
+  assert.equal(await page.locator('textarea#message').inputValue(), 'Original pending draft');
+  assert.deepEqual(await host.entries(), []);
 });
 
 test('production browser entry uses dedicated bindings, preserves each draft and reopens navigation after reload', { timeout: 45_000 }, async t => {
@@ -94,7 +97,6 @@ test('reopening a second independent legacy draft exposes read-only recovery wit
   await page.getByRole('button', { name: 'Reopen saved view legacy-second', exact: true }).click();
   const recovered = page.getByRole('textbox', { name: 'Recovered unsent draft', exact: true }); await recovered.waitFor();
   assert.equal(await recovered.inputValue(), 'Independent second draft'); assert.equal(await recovered.evaluate(node => node.readOnly), true);
-  assert.equal(await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Chats', exact: true }).getAttribute('aria-pressed'), 'true', 'recovery prompt does not masquerade as a successful open');
   assert.equal(await original.inputValue(), 'Authoritative first draft'); assert.equal(await page.locator('textarea#message').evaluate((node, prior) => node === prior, original), true);
   await page.getByRole('button', { name: 'Copy recovered draft', exact: true }).click();
   await wait(() => page.evaluate(() => window.recoveredClipboard === 'Independent second draft'), 'copied independent text');

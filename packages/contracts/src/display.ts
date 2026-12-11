@@ -88,6 +88,7 @@ export function parseDisplayPage(value: unknown): DisplayPage {
     const snapshotId = identifier(input.snapshotId, 128), highWater = count(input.highWater);
     const publications = input.publications.map(parseDisplayPublication);
     if (identity.from?.kind === 'live' || new Set(publications.map(publication => publication.surfaceId)).size !== publications.length) throw new Error('Invalid display snapshot publications');
+    if (new Set(publications.map(publication => publication.publicationId)).size !== publications.length) throw new Error('Duplicate display publication ID');
     let previous = identity.from?.kind === 'snapshot' ? identity.from.after : 0;
     for (const publication of publications) {
       if (!sameScope(publication.scope, identity.scope) || publication.sequence <= previous || publication.sequence > highWater) throw new Error('Invalid scoped display snapshot order');
@@ -102,6 +103,8 @@ export function parseDisplayPage(value: unknown): DisplayPage {
     const highWater = count(input.highWater);
     if (next.sequence > highWater) throw new Error('Display cursor exceeds its high-water mark');
     let previous = identity.from.sequence;
+    const seen = new Map<string, DisplayPublication>();
+    const ids = new Set<string>();
     const changes = input.changes.map((value: unknown): DisplayChange => {
       const change = record(value, ['kind', 'publication']);
       if (change.kind !== 'published') throw new Error('Invalid display change');
@@ -110,7 +113,13 @@ export function parseDisplayPage(value: unknown): DisplayPage {
       const parsed: DisplayChange = { kind: 'published', publication };
       const sequence = publication.sequence;
       if (sequence <= previous || sequence > next.sequence) throw new Error('Invalid display change order');
-      previous = sequence; return parsed;
+      const prior = seen.get(publication.surfaceId);
+      if (ids.has(publication.publicationId) || (prior && (publication.position !== prior.position ||
+        publication.event.messageId !== prior.event.messageId || publication.revision <= prior.revision))) throw new Error('Invalid display change identity');
+      ids.add(publication.publicationId);
+      seen.set(publication.surfaceId, publication);
+      previous = sequence;
+      return parsed;
     });
     if (next.sequence < previous) throw new Error('Display cursor moved backwards');
     page = { ...identity, kind: 'changes', highWater, changes, next };

@@ -19,6 +19,7 @@ test('vendor React renderer handles every portable fixture and supports keyboard
   for (const fixture of fixtures) {
     const page = await fixturePage(browser);
     for (const checkpoint of fixtureCheckpoints(fixture)) {
+      if (checkpoint.expect.error) continue;
       const region = await page.draw(checkpoint.publication);
       for (const text of checkpoint.expect.visible ?? []) await region.getByText(text, { exact: true }).waitFor();
       if (checkpoint.expect.kind === 'deleted') await region.getByText('Surface removed').waitFor();
@@ -39,6 +40,11 @@ test('vendor React renderer handles every portable fixture and supports keyboard
   const submit = region.getByRole('button', { name: 'Submit', exact: true });
   const image = region.getByRole('img', { name: 'OpenPane mark' });
   await image.evaluate(node => node.decode());
+  await field.fill('"'.repeat(2048));
+  await submit.press('Enter');
+  await region.getByRole('status').filter({ hasText: 'This interaction is too long' }).waitFor();
+  assert.equal(await submit.isEnabled(), true);
+  assert.deepEqual(await harness.page.evaluate(() => window.actions), []);
   await field.fill('Example input');
   await field.focus();
   const original = await field.elementHandle();

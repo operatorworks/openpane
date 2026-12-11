@@ -6,7 +6,7 @@ export type DisplayView = { readonly kind: 'none' }
   | { readonly kind: 'loading' | 'ready'; readonly scope: ConversationScope; readonly publications: readonly DisplayPublication[]; readonly subscriptionId: string }
   | { readonly kind: 'unavailable'; readonly scope: ConversationScope; readonly publications: readonly DisplayPublication[]; readonly reason: string; readonly subscriptionId: string | null };
 export const NO_DISPLAY: DisplayView = { kind: 'none' };
-interface Stage { readonly id: string; readonly highWater: number; readonly publications: Map<string, DisplayPublication> }
+interface Stage { readonly id: string; readonly highWater: number; readonly publications: Map<string, DisplayPublication>; readonly ids: Set<string> }
 /** One subscription belongs to one profile, scope and document-local generation. */
 export class DisplayClient {
   private profileId: string | null = null;
@@ -56,11 +56,12 @@ export class DisplayClient {
       const { page } = delivery;
       if (page.kind === 'reset') return this.recover();
       if (page.kind === 'snapshot') {
-        if (cursor === null) this.stage = { id: page.snapshotId, highWater: page.highWater, publications: new Map() };
+        if (cursor === null) this.stage = { id: page.snapshotId, highWater: page.highWater, publications: new Map(), ids: new Set() };
         const stage = this.stage;
         if (!stage || stage.id !== page.snapshotId || stage.highWater !== page.highWater) throw new Error('Display snapshot identity changed');
         for (const publication of page.publications) {
-          if (stage.publications.has(publication.surfaceId)) throw new Error('Duplicate snapshot surface');
+          if (stage.publications.has(publication.surfaceId) || stage.ids.has(publication.publicationId)) throw new Error('Duplicate snapshot publication');
+          stage.ids.add(publication.publicationId);
           stage.publications.set(publication.surfaceId, publication);
         }
         if (stage.publications.size > a2uiLimits.lifetimeSurfaces) throw new Error('Display snapshot exceeds capacity');
@@ -77,10 +78,11 @@ export class DisplayClient {
         const publications = new Map(existing.map(publication => [publication.surfaceId, publication]));
         for (const change of page.changes) merge(publications, change.publication);
         if (publications.size > a2uiLimits.lifetimeSurfaces) throw new Error('Display changes exceed capacity');
-        if (page.changes.length || this.view.kind !== 'ready') {
-          this.view = { kind: 'ready', scope, subscriptionId, publications: ordered([...publications.values()]) };
-        }
         this.backlog = page.next.sequence < page.highWater;
+        const kind = this.backlog ? 'loading' : 'ready';
+        if (page.changes.length || this.view.kind !== kind) {
+          this.view = { kind, scope, subscriptionId, publications: ordered([...publications.values()]) };
+        }
       }
       this.current = { ...current, cursor: page.next };
       return canonicalJson(cursor) !== canonicalJson(page.next);
@@ -90,7 +92,7 @@ export class DisplayClient {
   }
 
   disconnected(): void {
-    if (this.view.kind !== 'ready') return;
+    if (this.view.kind !== 'ready' || !this.view.publications.length) return;
     this.view = { ...this.view, kind: 'unavailable', reason: 'Connection to conversation surfaces was lost.' };
   }
 

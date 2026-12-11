@@ -20,8 +20,6 @@ Open **Settings → Appearance**. Select System, Light or Dark. System follows O
 
 **Export starter palette** gives you a complete pair based on builtin colors. The template also contains [review-palette.json](../../templates/customization/review-palette.json). The namespace/name declared in an imported file are metadata, not verified publisher identity. The digest identifies content, not safety or authorship.
 
-V1 contains exactly these fields:
-
 Palette exchange uses the [OpenPane DTCG 2025.10 color profile](../../packages/theme/tokens/README.md). The profile requires both modes and all twelve roles, with opaque sRGB values. The label is trimmed and normalized to NFC. Namespace and name must each start with a lowercase ASCII letter and contain 1–32 lowercase letters, digits or hyphens.
 
 SHA-256 of the canonical UTF-8 document identifies a version. Reordering keys, normalizing labels and changing color values within the same quantized RGB byte produce the same identity. Different versions of a logical name can coexist. Importing a file leaves the current selection in place.

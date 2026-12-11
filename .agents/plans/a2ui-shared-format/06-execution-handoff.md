@@ -4,7 +4,7 @@ A separate fresh Codex CLI session implements in `/workspace/op-sessions/openpan
 
 Before the gauntlet, verify `npm run tokens:check && npm run verify && npm run protocol:check && npm run a2ui:screenshots && git diff --check` with pinned Node/npm and Linux browser inputs. Run the affected Tauri checks for action service wire changes. Run screenshots in the pinned WP4 container or Linux CI. The feature branch push is permitted for baseline bootstrap and the gauntlet checkpoints only. All valid fixtures render in two modes, both validators accept only the shared contract, invalid operations leave state safe, history replays without side effects, RN uses shared color values, and every agent-facing declarative path other than A2UI is retired. No new flags, no IaC, no device pairing or attestation, and no changes to other repos.
 
-Then run $review-gauntlet with seats opus,sol,grok, using the Claude, Codex and Grok subscription CLIs and `CLAUDE_CODE_OAUTH_TOKEN` unset. Do not use Fable or Astra. Never print or commit secrets. Do not open a PR or merge. Op opens the PR after implementation and gauntlet for Matt to review and merge. Never edit or mutate the shared Beans hub. Surface the owner-only step below in the final summary.
+Then run $review-gauntlet with seats opus,sol,grok, using the Claude, Codex and Grok subscription CLIs and `CLAUDE_CODE_OAUTH_TOKEN` unset. Do not use Fable or Astra. Never print or commit secrets. Stop after verifying the feature branch push. The implementation and gauntlet authorize only feature-branch pushes. Never edit or mutate the shared Beans hub. Surface the owner-only step below in the final summary.
 
 ## Manual hub step for Matt
 
@@ -14,10 +14,6 @@ In the owner's proper shared-hub workflow, edit `projects/agentui/docs/agentui-d
 - Agent-authored UI uses A2UI 1.0 with openpane's custom catalog. A2UI is the only allowed declarative UI format. There is still no openpane-specific config or layout DSL.
 
 Replace the current sentence under “Superseded approaches” with the text below it.
-
-> Do not revive React Native desktop, a config-first/hybrid layout DSL, independent per-device customization versions, forced reloads that interrupt work, or importing arbitrary pre-existing harness histories without a new request.
-
-Replacement text follows.
 
 > Do not revive React Native desktop, a config-first/hybrid layout DSL for app or shell customization, independent per-device customization versions, forced reloads that interrupt work, or importing arbitrary pre-existing harness histories without a new request. Agent-authored declarative conversation UI uses A2UI 1.0 with openpane's custom catalog.
 

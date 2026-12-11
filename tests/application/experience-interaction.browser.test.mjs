@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fixture, connected, customRuntime, root, wait } from './browser-support.mjs';
 
-test('inserting a full-trust module control does not give it authority over the inert appearance', { timeout: 45000 }, async t => {
+test('builtin appearance stays active when an executable module inserts a control', { timeout: 45000 }, async t => {
   const host = await fixture(t), page = await host.page();
   await page.getByRole('button', { name: 'New recorded conversation', exact: true }).click(); await connected(page);
   await customRuntime(page, host, `load: async () => ({ default: { kind: 'desktop', sdkVersion: '0.14.0', activate() {

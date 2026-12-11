@@ -665,21 +665,23 @@ mod tests {
 
     #[test]
     fn a2ui_action_carries_only_scoped_control_input() {
-        let action = json!({"op":"a2ui-action", "scope":scope(), "windowId":"window",
-            "subscriptionId":"subscription", "surfaceId":"survey", "componentId":"button",
-            "revision":1, "requestId":"12345678-1234-1234-1234-123456789abc", "value":""});
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../tests/client/fixtures/a2ui-action-requests.json"
+        ))
+        .unwrap();
+        let action = fixture["request"].clone();
         valid(action.clone());
+        for fields in fixture["invalidFields"].as_array().unwrap() {
+            let mut changed = action.clone();
+            changed[fields[0].as_str().unwrap()] = fields[1].clone();
+            invalid(changed);
+        }
         for (key, value) in [
             (
                 "scope",
                 json!({"hostId":"foreign", "conversationId":"conversation"}),
             ),
-            ("surfaceId", json!("path/segment")),
-            ("revision", json!(0)),
-            ("requestId", json!("not-a-uuid")),
-            ("value", json!(null)),
             ("value", json!("é".repeat(1025))),
-            ("context", json!({})),
         ] {
             let mut changed = action.clone();
             changed[key] = value;

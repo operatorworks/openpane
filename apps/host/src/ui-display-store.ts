@@ -93,8 +93,7 @@ export class UiDisplayStore {
         sequence, publishedAtMs: Date.now(), digest: displayDigest(event), event };
       if (Buffer.byteLength(canonicalJson(publication)) > a2uiLimits.bytes) throw new UiRefusal('capacity', 'Encoded display publication exceeds its byte limit');
       const receipt = publicationReceipt(publication);
-      this.options.capacity(Buffer.byteLength(canonicalJson(receipt)) + Buffer.byteLength(canonicalJson(scope)) + Buffer.byteLength(publicationId) + 80, 1);
-      this.data.save(publication, inputDigest, surface.kind === 'live');
+      this.data.save(publication, inputDigest, surface.kind === 'live', previous !== null, this.options.capacity);
       changed = true;
       return receipt;
     });

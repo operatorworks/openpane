@@ -57,6 +57,7 @@
       "additionalProperties": false
     },
     "List": {
+      "description": "Contains only ListItem children.",
       "type": "object",
       "properties": {
         "id": {
@@ -167,6 +168,7 @@
       "additionalProperties": false
     },
     "ListItem": {
+      "description": "Must be a direct child of a List.",
       "type": "object",
       "properties": {
         "id": {

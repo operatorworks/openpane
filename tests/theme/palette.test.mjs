@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -61,4 +62,21 @@ for (const namespace of ['a', 'example-123', 'a'.repeat(32), '', 'A', '-bad', 'b
 
 test('palette JSON fields must be own properties', () => {
   assert.throws(() => parsePaletteDocument(Object.create(starterPalette())), /required field/);
+});
+
+test('canonical DTCG bytes match a fixed digest for a two-color document', () => {
+  const doc = starterPalette();
+  for (const [mode, components] of [['light', [0, 1, 0]], ['dark', [1, 0, 1]]]) {
+    for (const role of paletteRoles) doc.color[mode][role].$value.components = components;
+  }
+  assert.equal(createHash('sha256').update(canonicalPaletteText(doc)).digest('hex'),
+    '4849bba6e2303d16ebb7aa4571bf440d651d61c5f67298d0f7e2d52b4191db63');
+});
+
+test('color validation uses the indexed values even with a custom array iterator', () => {
+  const doc = starterPalette();
+  const components = doc.color.light.text.$value.components;
+  components[0] = 2;
+  components[Symbol.iterator] = function* () { yield* [0, 0, 0]; };
+  assert.throws(() => parsePaletteDocument(doc), /opaque sRGB/);
 });

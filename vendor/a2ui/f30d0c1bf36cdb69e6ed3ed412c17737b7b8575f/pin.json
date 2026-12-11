@@ -19,14 +19,16 @@
       "url": "https://registry.npmjs.org/@a2ui/web_core/-/web_core-0.17.0.tgz",
       "sha256": "d9d8e174a9280f19cf94c80931e1a8611e649a00d92b8f411acc55f9f7f24f33",
       "integrity": "sha512-L6csYlyQk5G3JKaYzA1nppDkEk98t0JItB+cHZ6JcQP6+TXpY4nArxXN9i7DMxS1EGeOUx8cgbdjMbWePbCehw==",
-      "manifest": "upstream-web_core.json"
+      "manifest": "upstream-web_core.json",
+      "manifestSha256": "609f2f9a2a39d96cec5f2c55b1f0daeb4e020d5e9187eb091da7f04883282847"
     },
     "@a2ui/react": {
       "version": "0.17.0",
       "url": "https://registry.npmjs.org/@a2ui/react/-/react-0.17.0.tgz",
       "sha256": "72699135164ad892bdb68e0d65e90ec16e5bb8600f47da664064301749bef858",
       "integrity": "sha512-mDBFRJ8/qIoIQvPCwLCzZs76vYIPl3qyyFZvBLqDUzTaN7w2FraMWmQ1cbhRz3ZrjC7ez604YuyzlEf2MVXfcg==",
-      "manifest": "upstream-react.json"
+      "manifest": "upstream-react.json",
+      "manifestSha256": "23629ef9a358003d50b06a255a346693ca130e2c29903ddb40731743ad47accb"
     }
   },
   "fork": {

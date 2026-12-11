@@ -14,7 +14,15 @@ export function displayText(value: unknown): string {
 export function publicationReceipt({ event: _event, ...receipt }: DisplayPublication): DisplayReceipt { return receipt; }
 
 export function displayMetadataUsage(db: DatabaseSync): { readonly entries: number; readonly bytes: number } {
-  const row = db.prepare('SELECT count(*) AS entries, coalesce(sum(bytes),0) AS bytes FROM (SELECT bytes FROM a2ui_display_receipts UNION ALL SELECT bytes FROM a2ui_display_actions)').get()!;
+  const row = db.prepare(`SELECT coalesce(sum(entries),0) AS entries, coalesce(sum(bytes),0) AS bytes FROM (
+    SELECT (s.sequence IS NULL) AS entries,r.bytes FROM a2ui_display_receipts r
+      LEFT JOIN a2ui_display_surfaces s ON s.sequence=r.sequence
+    UNION ALL SELECT live,2 * length(CAST(scope AS BLOB)) + 1024 FROM a2ui_display_surfaces WHERE live=1
+    UNION ALL SELECT (a.result IS NULL OR a.revision=CAST(json_extract(r.value,'$.revision') AS INTEGER)),a.bytes
+      FROM a2ui_display_actions a
+      JOIN a2ui_display_surfaces s ON s.scope=a.scope AND s.surface_id=a.surface_id
+      JOIN a2ui_display_receipts r ON r.sequence=s.sequence
+  )`).get()!;
   return { entries: count(row.entries), bytes: count(row.bytes) };
 }
 
@@ -32,7 +40,8 @@ export class DisplayDatabase {
         live INTEGER NOT NULL CHECK(live IN (0,1)), PRIMARY KEY(scope,surface_id));
       CREATE TABLE IF NOT EXISTS a2ui_display_receipts (
         scope TEXT NOT NULL, id TEXT NOT NULL, sequence INTEGER NOT NULL, input_digest TEXT NOT NULL, value TEXT NOT NULL,
-        bytes INTEGER NOT NULL, PRIMARY KEY(scope,id));`);
+        bytes INTEGER NOT NULL, PRIMARY KEY(scope,id));
+      CREATE UNIQUE INDEX IF NOT EXISTS a2ui_receipts_sequence ON a2ui_display_receipts(sequence);`);
     this.sequence();
   }
   sequence(): number {
@@ -51,17 +60,26 @@ export class DisplayDatabase {
     const totals = this.db.prepare('SELECT count(*) AS total,coalesce(sum(live),0) AS live FROM a2ui_display_surfaces WHERE scope=?').get(displayScope(scope))!;
     return { total: count(totals.total), live: count(totals.live) };
   }
-  save(publication: DisplayPublication, inputDigest: string, live: boolean): void {
+  save(publication: DisplayPublication, inputDigest: string, live: boolean, previous: boolean,
+    capacity: (bytes: number, entries: number) => void): void {
     const value = canonicalJson(publication), bytes = Buffer.byteLength(value);
-    const totals = this.db.prepare('SELECT coalesce(sum(bytes),0) AS bytes FROM a2ui_display_revisions').get()!;
-    if (count(totals.bytes) + bytes > 32 * 1024 * 1024) throw new UiRefusal('capacity', 'Display history is full. Run maintenance compact');
     const { scope, surfaceId, sequence, publicationId } = publication, scoped = displayScope(scope);
+    // Each live surface reserves enough room for its own encoded tombstone and receipt.
+    const reserve = 2 * Buffer.byteLength(scoped) + 1024;
+    const reserveChange = previous ? (live ? 0 : -reserve) : reserve;
+    const totals = this.db.prepare(`SELECT
+      (SELECT coalesce(sum(bytes),0) FROM a2ui_display_revisions) +
+      (SELECT coalesce(sum(2 * length(CAST(scope AS BLOB)) + 1024),0) FROM a2ui_display_surfaces WHERE live=1)
+      AS bytes`).get()!;
+    if (count(totals.bytes) + bytes + reserveChange > 32 * 1024 * 1024) throw new UiRefusal('capacity', 'Display history is full. Run maintenance compact');
+    const receipt = canonicalJson(publicationReceipt(publication));
+    const receiptBytes = Buffer.byteLength(receipt) + Buffer.byteLength(scoped) + Buffer.byteLength(publicationId) + 80;
+    capacity(receiptBytes + reserveChange, live ? 1 : 0);
     this.db.prepare('INSERT INTO a2ui_display_revisions VALUES (?,?,?,?,?)').run(sequence, scoped, surfaceId, value, bytes);
     this.db.prepare(`INSERT INTO a2ui_display_surfaces VALUES (?,?,?,?) ON CONFLICT(scope,surface_id)
       DO UPDATE SET sequence=excluded.sequence,live=excluded.live`).run(scoped, surfaceId, sequence, live ? 1 : 0);
-    const receipt = canonicalJson(publicationReceipt(publication));
     this.db.prepare('INSERT INTO a2ui_display_receipts VALUES (?,?,?,?,?,?)')
-      .run(scoped, publicationId, sequence, inputDigest, receipt, Buffer.byteLength(receipt) + Buffer.byteLength(scoped) + Buffer.byteLength(publicationId) + 80);
+      .run(scoped, publicationId, sequence, inputDigest, receipt, receiptBytes);
     this.db.prepare('UPDATE a2ui_display_meta SET sequence=? WHERE id=1').run(sequence);
   }
   receipt(scope: ConversationScope, id: string): { receipt: DisplayReceipt; inputDigest: string } | null {
@@ -79,7 +97,8 @@ export class DisplayDatabase {
     const row = this.db.prepare('SELECT value,surface_id FROM a2ui_display_revisions WHERE scope=? AND sequence=?').get(displayScope(scope), sequence);
     const publication = parseDisplayPublication(JSON.parse(displayText(row?.value)));
     if (!sameScope(publication.scope, scope) || publication.sequence !== sequence || publication.surfaceId !== row?.surface_id ||
-      publication.digest !== displayDigest(publication.event)) throw new Error('Stored publication identity changed');
+      publication.digest !== displayDigest(publication.event) ||
+      canonicalJson(publicationReceipt(publication)) !== canonicalJson(this.receipt(scope, publication.publicationId)?.receipt ?? null)) throw new Error('Stored publication identity changed');
     return publication;
   }
   compact(): void {

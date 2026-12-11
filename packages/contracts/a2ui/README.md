@@ -18,18 +18,20 @@ Submit a batch of one to 32 A2UI messages, all using version `1.0` and the same
 surface ID. A new surface specifies the catalog ID in `createSurface`. An empty
 create can wait for its first component graph. For a populated graph use a
 unique `root` component. Child IDs define order. Each reachable node has exactly
-one parent, except the root. `updateComponents` replaces complete definitions
+one parent, except the root. A List contains only ListItem children. A ListItem
+must be a direct child of a List. `updateComponents` replaces complete definitions
 by ID. Unreachable definitions are pruned at the batch boundary and must be
 resubmitted to reattach them. A deleted ID remains reserved.
 
 `updateDataModel` with omitted path or `/` replaces the object model. Null at a
 non-root path removes the entry. Paths use RFC 6901 token escaping and resolve
-own properties. Prototype metaproperties are disallowed. Text and editable
-field bindings resolve strings, and a Button disabled binding resolves a
+own properties. The A2UI path `/` always denotes the root. Prototype metaproperties are disallowed. Text and editable
+field bindings resolve strings, with writable fields under the `form` object, and a Button disabled binding resolves a
 boolean. Each Button emits either `submit` with a declared `/form/<field>`
 binding or `select` with a literal item ID.
 
-The contract bounds a complete batch or snapshot to 64 KiB, text to 2 KiB,
+The contract bounds a complete batch or snapshot to 64 KiB. The host also caps
+the full encoded publication, including metadata, at 64 KiB. It bounds text to 2 KiB,
 components to 128 and JSON and tree depth to 16. Components render plain text,
 ordered layout, semantic controls and packaged images from the closed asset
 manifest. Agents supply neither URLs nor renderer styles.
@@ -39,9 +41,10 @@ The contracts package exports `decodeA2uiBatch`, `applyA2uiBatch`,
 are usable without React. The portable renderer fixtures pair streams with
 expected tree order, strings, semantic accessibility and event context. The
 host-ingress fixture describes revision, scope, receipt and capacity cases for
-the later host gate.
+host verification.
 
 ## SDK qualification
 
-The React SDK integration is pending. The branch review report records the
-pinned SDK qualification failures.
+The desktop renderer uses registry React SDK 0.17.0 with the [immutable Web
+Core fork](../../../vendor/a2ui/README.md). Qualification covers strict type
+exports, CSP, reactive pointer resolution, custom catalogs and action callbacks.

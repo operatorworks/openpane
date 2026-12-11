@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -144,8 +144,98 @@ test('no receipt after a reserved failure requires explicit original ID retry', 
   f.restart();
   await presence(f);
   assert.deepEqual(await act({ ...request, requestId: randomUUID() }), { kind: 'not-admitted', requestId: request.requestId });
+  const mismatched = await act({ ...request, value: 'Different edit', requestId: randomUUID() });
+  assert.equal(mismatched.kind, 'prior');
+  assert.equal(mismatched.result.kind, 'rejected');
   assert.equal(fake.dispatches, 0);
   fake.fail(null);
   assert.equal((await act()).kind, 'receipt');
   assert.equal(fake.dispatches, 1);
+});
+
+test('the action fence checks current window presence immediately before admission', async t => {
+  const f = await fixture(t), request = candidate();
+  await f.publish([create()]);
+  await presence(f);
+  await assert.rejects(f.store.displayAction(request, 'owner', (_actor, beforeAdmission) => ({
+    async receipt() { return null; },
+    async submit() {
+      await presence(f, false, 2);
+      beforeAdmission();
+      assert.fail('admitted after the window hid');
+    },
+  })), { kind: 'forbidden' });
+});
+
+test('transient provider blocker leaves the original display action retryable', async t => {
+  const f = await fixture(t), request = candidate(), fake = actionPort();
+  await f.publish([create()]);
+  await presence(f);
+  const outcome = await f.store.displayAction(request, 'owner', () => ({
+    async receipt() { return null; },
+    async submit() { return { kind: 'rejected', reason: 'send-awaiting-confirmation' }; },
+  }));
+  assert.deepEqual(outcome, { kind: 'not-admitted', requestId: request.requestId });
+  assert.equal((await f.store.displayAction(request, 'owner', fake.port)).kind, 'receipt');
+});
+
+test('the display budget preserves space for a tombstone at the live payload limit', async t => {
+  const f = await fixture(t);
+  await f.publish([create()]);
+  const db = f.store.db;
+  const scopeBytes = Buffer.byteLength(JSON.stringify(scope));
+  db.prepare('UPDATE a2ui_display_revisions SET bytes=? WHERE sequence=1').run(32 * 1024 * 1024 - 2 * scopeBytes - 1024);
+  await assert.rejects(f.publish([update()], 1), { code: 'capacity' });
+  assert.equal((await f.execute({ op: 'display-remove', scope, surfaceId: 'survey', publicationId: f.id(), expectedRevision: 1 })).revision, 2);
+});
+
+test('delivery refuses a publication whose metadata disagrees with its receipt', async t => {
+  const f = await fixture(t);
+  const first = await f.publish([create()]);
+  f.store.db.prepare("UPDATE a2ui_display_revisions SET value=json_set(value,'$.publishedAtMs',?) WHERE sequence=?")
+    .run(first.publishedAtMs + 1, first.sequence);
+  assert.throws(() => f.store.readDisplay(f.subscription()), /publication identity changed/);
+  assert.deepEqual(await f.execute({ op: 'display-status', scope, publicationId: first.publicationId }), first);
+});
+
+const ingress = JSON.parse(await readFile(new URL('../../packages/contracts/a2ui/fixtures/host-ingress/publication.json', import.meta.url)));
+for (const entry of ingress.cases) {
+  test('portable host ingress / ' + entry.id, async t => {
+    const f = await fixture(t), first = f.request([create()]);
+    if (entry.priorRevision !== null) {
+      await f.execute(first);
+      for (let revision = 1; revision < entry.priorRevision; revision++) await f.publish([update()], revision);
+    }
+    for (let index = 0; index < (entry.lifetimeSurfaces ?? entry.liveSurfaces ?? 0); index++) {
+      const surfaceId = 'existing-' + index;
+      await f.publish([create(surfaceId)]);
+      if (entry.lifetimeSurfaces) {
+        await f.execute({ op: 'display-remove', scope, surfaceId, publicationId: f.id(), expectedRevision: 1 });
+      }
+    }
+    const operations = entry.priorRevision && !entry.samePublicationId ? [update()]
+      : [entry.sameDigest === false ? create('survey', 'Changed') : create()];
+    const target = entry.scopeMatches === false ? { ...scope, hostId: 'other' } : scope;
+    const request = f.request(operations, entry.expectedRevision, entry.samePublicationId ? first.publicationId : f.id(), target);
+    if (entry.expect.kind === 'applied' || entry.expect.kind === 'receipt') {
+      assert.equal((await f.execute(request)).revision, entry.expect.revision);
+    } else {
+      await assert.rejects(f.execute(request), { code: entry.expect.kind });
+      if (entry.expect.revision) assert.equal(f.store.readDisplay(f.subscription()).publications[0].revision, entry.expect.revision);
+    }
+  });
+}
+
+test('checking an intermediate action receipt returns the settled conversation result without submit', async t => {
+  const f = await fixture(t), request = candidate(), fake = actionPort();
+  await f.publish([create()]);
+  await presence(f);
+  const first = await f.store.displayAction(request, 'owner', fake.port);
+  assert.equal(first.receipt.state.kind, 'pending');
+  const receipt = { ...first.receipt, state: { kind: 'completed' } };
+  const checked = await f.store.displayAction(request, 'owner', () => ({
+    async receipt() { return receipt; },
+    async submit() { assert.fail('receipt check must never resubmit'); },
+  }));
+  assert.deepEqual(checked, { kind: 'receipt', receipt });
 });
