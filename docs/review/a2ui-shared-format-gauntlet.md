@@ -224,7 +224,7 @@ The continuation's scoped probes and source inspection resolved context omission
 
 The pass began with fresh packets at the verified correctness commit `ca20d50af04f399df04a386dff9f844b4a6da120`, against the same merge base. It uses the three planned subscription seats with the same input hash within each packet. The 20 packets range up to 202,756 characters. The packet inventory, manifests and full reports are temporary artifacts in `/tmp/openpane-a2ui-resume.wcx2ZI/maintainability`.
 
-The two catalog and two decision packets, desktop browser packet and first two desktop coverage packets have complete reports from all three seats. Remaining units are in progress.
+The two catalog and two decision packets, desktop browser packet and all three desktop coverage packets have complete reports from all three seats. Remaining units are in progress.
 
 | Finding and seats | Disposition and evidence |
 | --- | --- |
@@ -267,8 +267,25 @@ The two catalog and two decision packets, desktop browser packet and first two d
 | Display client test title claims action coverage and omits idle and old cursor assertions (Opus, Sol, desktop-coverage-01) | Verified. Renamed the state test and added replays of an earlier snapshot and changes page, plus an idle-page identity assertion. |
 | A successful partial snapshot after a disconnect leaves paging unavailable (Sol, desktop-coverage-01) | Verified. A valid partial snapshot restores loading while retaining last-good surfaces. Loading now drives paging directly, removing the independent backlog flag. A refresh/disconnect/replay test verifies resumed paging and final ready state. |
 | An empty display subscription has no disconnect notice (Grok, desktop-coverage-01) | Intentional. Plain conversations must stay free of surface UI when nothing has been published. The browser test verifies absence of both a labeled region and any surface wrapper. Nonempty views expose disconnect status and can recover normally, including during a partial refresh. |
+| The retained gradient, layout and presentation paths lost declarative admission tests (Opus, desktop-coverage-02) | Deferred with the same WP-F1 reachability work as desktop-coverage-01. Preserve executable customization, builtin controls and recovery while removing unreachable pieces. |
+| Native relay naming still refers to retired display cards (Opus, desktop-coverage-02) | Verified in the relay and browser consumer. The local transport surface terminology can change without changing the service payload. |
+| Palette browser fixtures repeat DTCG token construction (Opus, desktop-coverage-02) | Verified across the exchange and composition suites. The shared test fixture applies the test colors to the supported starter document. |
+| Paging readiness is represented by the view, cursor and a backlog flag (Sol, Grok, desktop-coverage-02) | Duplicate of the accepted paging simplification. The loading view now carries the decision, so no wire cursor changes are required. |
+| JSON editor regression depends on a hard-coded IndexedDB version (Sol, desktop-coverage-02) | Verified. Read the final saved preferences after reload through the actual export control. |
+| Palette exchange test repeats the role inventory (Sol, desktop-coverage-02) | Verified. The test uses the shared role vocabulary for its computed-style projection. |
+| A new snapshot with a rollback or changed identity should replace the retained view (Grok, desktop-coverage-02) | Rejected as the same invalid transport scenario covered by correctness shell-batch-02. Host compaction retains identity. Scope changes already clear retained state. |
+| Empty display should report a disconnect (Grok, desktop-coverage-02) | Duplicate of the rejected desktop-coverage-01 proposal. Ordinary empty chats have no surface region. |
+| Recovered-creation test waits for a Chats selection that was already true (Opus, Sol, desktop-coverage-03) | Verified. Assert the editor is absent during the recovery prompt, then verify the original draft and scope through reload. Removed the vacuous wait and Home-specific fixture names. |
+| Legacy recovery test navigates twice and omits the retained route check (Opus, desktop-coverage-03) | Verified. Use one scoped navigation click and verify the original conversation stays selected while the read-only draft is shown. |
+| Personalization corruption probes hard-code the current IndexedDB version or store (Opus, Sol, desktop-coverage-03) | Verified. Reuse the existing database version for routine raw opens, reject open errors, and share the active store name. The explicit future version is derived from the supported version. The upgrade test still seeds version 1 deliberately. |
+| Version-1 upgrade fixture derives historical preferences from current defaults (Sol, desktop-coverage-03) | Verified. Seed the historical document explicitly and read the archived bytes through the supported export API after reset. The probe verifies the original key and value and the retained palette reference. |
+| The archived palette is absent from the active snapshot (Grok, desktop-coverage-03) | Intentional WP1 fallback and raw-export policy. The revised browser test exercises the actual archive export method and verifies that raw storage remains outside the active palette library. |
+| Recovery test has a stale Chats wait and redundant second navigation (Grok, desktop-coverage-03) | Duplicates of the accepted Opus and Sol window recovery findings. The updated tests assert editor readiness, recovered draft and scope through reload, and preservation of the original active route. |
 
 The shared catalog changes passed the full repository verification with Node 24.22.3 and npm 11.19.1. The focused contract, SDK and browser test set passed 43 cases. The full rerun passed 5,016 tests with 20 skipped and zero failures. Protocol conformance and whitespace checks passed.
 
 
 The browser and display checkpoint passed 10 focused browser and client tests, 7 appearance and display tests, and 29 display and native relay tests. The full command set passed with 5,018 tests passing, 20 skipped and zero failures. Screenshot fixture selection still captures the same successful checkpoints. Fresh Linux arm64 pixel comparison remains platform-limited.
+
+
+The transport naming and palette and window fixture cleanup passed 103 focused cases and three additional archived-data and window recovery checks. Full verification passed again with 5,018 passing, 20 skipped and zero failures. The native relay cleanup changes local names and diagnostics. Wire formats and the Rust request decoder retain their qualified shape.

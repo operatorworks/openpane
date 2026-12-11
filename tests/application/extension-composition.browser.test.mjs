@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { paletteExtension, palettes } from '@openpane/theme';
+import { palettes } from '@openpane/theme';
+import { paletteForTest } from './palette-test-support.mjs';
 import { ledgerExtension, ledgerService } from '../extensions/providers/conformance/ledger.mjs';
 import { fixture, extensionFixture, connected, customRuntime, wait, chats, draft, tools } from './browser-support.mjs';
 const settings = page => page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -66,16 +67,7 @@ const paintedStyle = locator => locator.first().evaluate(node => {
     display: style.display, width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height };
 });
 async function selectTestPalette(page, { name, label, colors }) {
-  const group = entries => ({
-    $type: 'color',
-    ...Object.fromEntries(Object.entries(entries).map(([role, hex]) => [role, {
-      $value: { colorSpace: 'srgb', components: [1, 3, 5].map(index => Number.parseInt(hex.slice(index, index + 2), 16) / 255) },
-    }])),
-  });
-  const document = {
-    $extensions: { [paletteExtension]: { namespace: 'scope-test', name, label } },
-    color: { light: group(colors.light), dark: group(colors.dark) },
-  };
+  const document = paletteForTest({ namespace: 'scope-test', name, label, colors });
   await settings(page); await page.getByLabel('Appearance mode', { exact: true }).selectOption('light');
   await page.getByLabel('Palette JSON', { exact: true }).fill(JSON.stringify(document));
   await page.getByRole('button', { name: 'Preview palette', exact: true }).click();

@@ -6,6 +6,7 @@ import { defaultDesktopPreferences, safeDesktopPreferences, parseDesktopPreferen
 export const MAX_PALETTE_BYTES = 64 * 1024;
 export const MAX_PALETTES = 64;
 export const PALETTE_SIZE_DIAGNOSTIC = 'Palette JSON must be at most 64 KiB.';
+export const PERSONALIZATION_DATABASE = { name: 'openpane-personalization', version: 2, paletteStore: 'palettes-dtcg' } as const;
 export type SavedPreferences =
   | { readonly kind: 'valid'; readonly epoch: number; readonly revision: number; readonly document: DesktopPreferencesV1 }
   | { readonly kind: 'invalid'; readonly epoch: number; readonly revision: number | null; readonly diagnostic: string }
@@ -98,11 +99,11 @@ export class PersonalizationStorage {
     this.startNotifications();
     if (this.database) return this.database;
     this.database = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('openpane-personalization', 2);
+      const request = indexedDB.open(PERSONALIZATION_DATABASE.name, PERSONALIZATION_DATABASE.version);
       let rejected = false;
       request.onupgradeneeded = event => {
         if (event.oldVersion === 0) request.result.createObjectStore('preferences');
-        request.result.createObjectStore('palettes-dtcg');
+        request.result.createObjectStore(PERSONALIZATION_DATABASE.paletteStore);
       };
       request.onerror = () => reject(new Error(request.error?.name === 'VersionError' ? FUTURE_VERSION : STORAGE_UNAVAILABLE));
       request.onblocked = () => { rejected = true; reject(new Error(STORAGE_UNAVAILABLE)); };
@@ -127,9 +128,9 @@ export class PersonalizationStorage {
     if (this.closed) throw new Error('closed');
     return new Promise((resolve, reject) => {
       let transaction: IDBTransaction;
-      try { transaction = database.transaction(['preferences', 'palettes-dtcg'], mode); }
+      try { transaction = database.transaction(['preferences', PERSONALIZATION_DATABASE.paletteStore], mode); }
       catch (error) { if (error instanceof DOMException && error.name === 'InvalidStateError') this.database = null; reject(error); return; }
-      const preferences = transaction.objectStore('preferences'), palettes = transaction.objectStore('palettes-dtcg');
+      const preferences = transaction.objectStore('preferences'), palettes = transaction.objectStore(PERSONALIZATION_DATABASE.paletteStore);
       const document = preferences.get('current'), presence = preferences.getKey('current'), epoch = preferences.get('epoch'), epochPresence = preferences.getKey('epoch'), paletteGeneration = preferences.get('palette-generation'), paletteGenerationPresence = preferences.getKey('palette-generation'), keys = palettes.getAllKeys(), values = palettes.getAll();
       let remaining = 8, raw: RawSnapshot | undefined, decision: WriteDecision | undefined;
       const loaded = () => {

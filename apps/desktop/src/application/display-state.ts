@@ -14,12 +14,12 @@ export function useDisplayScope(scope: ConversationScope | null): void {
 export function useDisplayView(scope: ConversationScope): { readonly view: DisplayView; readonly refresh: () => void; readonly windowId: string | null } {
   const transport = useContext(DisplayTransportContext);
   const subscribe = transport?.subscribe ?? noSubscription;
-  const view = useSyncExternalStore(subscribe, () => transport?.getSnapshot().cards ?? NO_DISPLAY, () => NO_DISPLAY);
+  const view = useSyncExternalStore(subscribe, () => transport?.getSnapshot().displayView ?? NO_DISPLAY, () => NO_DISPLAY);
   const context = useSyncExternalStore(subscribe, () => transport?.getSnapshot().deliveryContext ?? null, () => null);
   const window = useMemo(() => context ? parseWindowContext(JSON.parse(context)) : null, [context]);
   return {
     view: view.kind !== 'none' && sameScope(view.scope, scope) ? view : NO_DISPLAY,
-    refresh: () => transport?.refreshCards(),
+    refresh: () => transport?.refreshDisplay(),
     windowId: window?.hostId === scope.hostId ? window.documentIncarnation : null,
   };
 }

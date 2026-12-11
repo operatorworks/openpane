@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fixture, connected, draft, wait } from './browser-support.mjs';
 
-test('Chats reveals a recovered creation only after its original inline editor opens', { timeout: 45000 }, async t => {
-  const host = await fixture(t), page = await host.page(), scope = { hostId: host.hostId, conversationId: 'pending-home-recovery' };
+test('Chats recovers a pending creation and preserves its original draft across reload', { timeout: 45000 }, async t => {
+  const host = await fixture(t), page = await host.page(), scope = { hostId: host.hostId, conversationId: 'pending-creation' };
   await wait(() => page.getByRole('button', { name: 'New recorded conversation', exact: true }).isEnabled(), 'initial controller ready');
   const response = await fetch(`${host.origin}/api/v1`, { method: 'POST', headers: { Origin: host.origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'metadata' }) });
   const metadata = (await response.json()).value;
@@ -11,19 +11,20 @@ test('Chats reveals a recovered creation only after its original inline editor o
     const opening = indexedDB.open('openpane-browser-views', 1), db = await new Promise(resolve => { opening.onsuccess = () => resolve(opening.result); });
     await new Promise((resolve, reject) => {
       const tx = db.transaction('records', 'readwrite'), store = tx.objectStore('records');
-      store.put({ version: 2, route: null, pendingCreation: { scope, agentId } }, ['view', 'pending-home-view', scope.hostId]);
-      store.put({ version: 3, scope, draft: 'Original pending draft', draftRevision: 1, outbox: [], frontendSends: [], image: null }, ['draft', 'pending-home-view', scope.hostId, scope.conversationId]);
+      store.put({ version: 2, route: null, pendingCreation: { scope, agentId } }, ['view', 'pending-creation-view', scope.hostId]);
+      store.put({ version: 3, scope, draft: 'Original pending draft', draftRevision: 1, outbox: [], frontendSends: [], image: null }, ['draft', 'pending-creation-view', scope.hostId, scope.conversationId]);
       tx.oncomplete = resolve; tx.onabort = () => reject(tx.error);
     }); db.close();
   }, { scope, agentId: metadata.defaultAgentId });
   await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Reconnect', exact: true }).click();
   await wait(() => page.getByRole('button', { name: 'Reconnect', exact: true }).isEnabled(), 'saved views refreshed');
   const nav = name => page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name, exact: true });
-  await nav('Chats').click(); await page.getByRole('button', { name: 'Reopen saved view pending-home-view', exact: true }).click();
+  await nav('Chats').click(); await page.getByRole('button', { name: 'Reopen saved view pending-creation-view', exact: true }).click();
   await page.getByRole('button', { name: 'Recover creation', exact: true }).waitFor(); assert.equal(await nav('Chats').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('textarea#message').count(), 0);
   await page.getByRole('button', { name: 'Recover creation', exact: true }).click();
   await wait(() => page.locator('textarea#message').inputValue().then(text => text === 'Original pending draft'), 'original draft recovered');
-  await wait(async () => await nav('Chats').getAttribute('aria-pressed') === 'true', 'recovered editor revealed after its route is saved'); await connected(page);
+  await connected(page);
   await page.reload(); await connected(page);
   assert.equal(await page.locator('.scope-label').textContent(), scope.conversationId);
   assert.equal(await page.locator('textarea#message').inputValue(), 'Original pending draft');
@@ -87,7 +88,6 @@ test('reopening a second independent legacy draft exposes read-only recovery wit
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Reconnect', exact: true }).click();
   await wait(() => page.getByRole('button', { name: 'Reconnect', exact: true }).isEnabled(), 'refreshed saved views');
-  await page.getByRole('button', { name: 'Chats', exact: true }).click();
   await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Chats', exact: true }).click();
   await page.getByRole('button', { name: 'Reopen saved view legacy-first', exact: true }).click(); await connected(page);
   const editor = page.getByRole('textbox', { name: 'Message', exact: true });
@@ -96,6 +96,7 @@ test('reopening a second independent legacy draft exposes read-only recovery wit
   await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Chats', exact: true }).click();
   await page.getByRole('button', { name: 'Reopen saved view legacy-second', exact: true }).click();
   const recovered = page.getByRole('textbox', { name: 'Recovered unsent draft', exact: true }); await recovered.waitFor();
+  assert.equal(await page.locator('.scope-label').textContent(), scope.conversationId);
   assert.equal(await recovered.inputValue(), 'Independent second draft'); assert.equal(await recovered.evaluate(node => node.readOnly), true);
   assert.equal(await original.inputValue(), 'Authoritative first draft'); assert.equal(await page.locator('textarea#message').evaluate((node, prior) => node === prior, original), true);
   await page.getByRole('button', { name: 'Copy recovered draft', exact: true }).click();

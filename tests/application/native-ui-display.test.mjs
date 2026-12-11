@@ -82,7 +82,7 @@ test('overlapping child presence changes retry the latest subscription after a f
     return { ok: true };
   } });
   t.after(() => { release(); child.close(); globalThis.document = previous; });
-  child.selectScope(scope); child.refreshCards();
+  child.selectScope(scope); child.refreshDisplay();
   assert.equal(attempts.length, 1, 'presence updates are serialized');
   release(); await wait(() => failed);
   child.refresh(); await wait(() => attempts.length === 3);
@@ -107,13 +107,13 @@ test('a native child advances only its scoped cache cursor, reports presence and
   child = new ChildUiConnection(port);
   child.selectScope(scope); child.start(); await wait(() => subscription !== null && requests.some(request => request.kind === 'read-ui'));
   cached = state(page(subscription, 8)); wake(); await wait(() => subscription.cursor?.sequence === 8);
-  assert.equal(child.getSnapshot().cards.kind, 'ready');
+  assert.equal(child.getSnapshot().displayView.kind, 'ready');
   const presenceCount = requests.filter(request => request.kind === 'presence').length;
   wake(); await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(requests.filter(request => request.kind === 'presence').length, presenceCount, 'old native cache does not advance or create a wake loop');
-  assert.throws(() => child.selectScope({ ...scope, conversationId: 'foreign' }), /assigned cards/);
-  const oldId = subscription.subscriptionId; child.refreshCards(); await wait(() => subscription.subscriptionId !== oldId);
-  assert.equal(subscription.cursor, null); assert.equal(child.getSnapshot().cards.kind, 'loading');
+  assert.throws(() => child.selectScope({ ...scope, conversationId: 'foreign' }), /assigned surfaces/);
+  const oldId = subscription.subscriptionId; child.refreshDisplay(); await wait(() => subscription.subscriptionId !== oldId);
+  assert.equal(subscription.cursor, null); assert.equal(child.getSnapshot().displayView.kind, 'loading');
 });
 
 test('the native main relay forwards exact child subscriptions and refuses a cross-scope card cache', async () => {
@@ -127,7 +127,7 @@ test('the native main relay forwards exact child subscriptions and refuses a cro
     return { children: [{ incarnation: 'child', envelope: null, display: response }] };
   }), false);
   assert.deepEqual(commands.find(command => command.kind === 'publish-ui').children[0].display, response);
-  await assert.rejects(relay.publish(state(null), main, async () => ({ children: [{ incarnation: 'child', envelope: null, display: { ...response, page: { ...response.page, scope: { ...scope, conversationId: 'other' } } } }] })), /Foreign native card/);
+  await assert.rejects(relay.publish(state(null), main, async () => ({ children: [{ incarnation: 'child', envelope: null, display: { ...response, page: { ...response.page, scope: { ...scope, conversationId: 'other' } } } }] })), /Foreign native display/);
 });
 
 
@@ -305,7 +305,7 @@ for (const fails of [false, true]) test(`native close drains the latest draft be
   if (fails) assert.match(runtime.snapshot.placementNotice, /Copy any unsaved text/);
 });
 
-test('main does not publish mismatched child envelopes and omits its already-consumed card page', async () => {
+test('main does not publish mismatched child envelopes and omits its already-consumed display page', async () => {
   const main = { ...context, role: 'main', label: 'main', documentIncarnation: 'main' }; delete main.scope;
   const commands = [], subscription = { scope, subscriptionId: 'sub', cursor: null };
   const relay = new NativeMainUiRelay({ async request(command) {

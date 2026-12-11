@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { canonicalPaletteText, paletteExtension, palettes, starterPalette } from '@openpane/theme';
+import { canonicalPaletteText, paletteRoles, palettes, starterPalette } from '@openpane/theme';
 import { fixture, connected, draft, wait, customRuntime } from './browser-support.mjs';
+import { paletteForTest } from './palette-test-support.mjs';
 const settings = page => page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Settings', exact: true }).click();
 const chats = page => page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Chats', exact: true }).click();
 const rootAppearance = page => page.locator('.desktop-shell').getAttribute('data-appearance');
-const colors = (page, selector) => page.locator(selector).first().evaluate(node => Object.fromEntries(['canvas','surface','raised','text','muted','border','controlBorder','accent','onAccent','danger','onDanger','focus'].map(role => [role, getComputedStyle(node).getPropertyValue('--aui-color-' + role.replace(/[A-Z]/g, x => '-' + x.toLowerCase())).trim()])));
+const colors = (page, selector) => page.locator(selector).first().evaluate((node, roles) => Object.fromEntries(roles.map(role =>
+  [role, getComputedStyle(node).getPropertyValue('--aui-color-' + role.replace(/[A-Z]/g, x => '-' + x.toLowerCase())).trim()])), paletteRoles);
 
 test('palette exchange persists without activating code and recovery stays builtin across all roles', async t => {
   const host = await fixture(t), page = await host.page();
@@ -14,15 +16,13 @@ test('palette exchange persists without activating code and recovery stays built
   await settings(page);
   await page.getByLabel('Appearance mode', { exact: true }).selectOption('dark');
   await wait(async () => await rootAppearance(page) === 'dark', 'dark appearance');
-  const starter = starterPalette();
-  const token = components => ({ $value: { colorSpace: 'srgb', components: components.map(byte => byte / 255) } });
-  const document = {
-    $extensions: { [paletteExtension]: { namespace: 'exchange', name: 'unreadable', label: 'Exchange palette' } },
-    color: {
-      light: { ...starter.color.light, text: starter.color.light.canvas, accent: token([17, 68, 119]) },
-      dark: { ...starter.color.dark, text: starter.color.dark.canvas, accent: token([204, 85, 170]) },
+  const document = paletteForTest({
+    namespace: 'exchange', name: 'unreadable', label: 'Exchange palette',
+    colors: {
+      light: { text: palettes.light.canvas, accent: '#114477' },
+      dark: { text: palettes.dark.canvas, accent: '#cc55aa' },
     },
-  };
+  });
   await page.getByLabel('Palette JSON', { exact: true }).fill(JSON.stringify(document));
   await page.getByRole('button', { name: 'Preview palette', exact: true }).click();
   await page.getByRole('button', { name: 'Import palette', exact: true }).click();
@@ -79,13 +79,10 @@ test('the same JSON editor advances its own saved base across consecutive succes
     assert.equal(await editor.inputValue(), text);
     assert.equal(await page.getByRole('status').filter({ hasText: 'Saved locally.' }).count(), 1);
   }
-  const saved = await page.evaluate(async () => {
-    const opening = indexedDB.open('openpane-personalization', 2), db = await new Promise(resolve => { opening.onsuccess = () => resolve(opening.result); });
-    const request = db.transaction('preferences').objectStore('preferences').get('current');
-    const row = await new Promise(resolve => { request.onsuccess = () => resolve(request.result); }); db.close(); return row;
-  });
-  assert.equal(saved.revision, 2);
-  assert.equal(saved.document.appearance, 'light');
+  await page.reload(); await settings(page);
+  await page.getByRole('button', { name: 'Export preferences', exact: true }).click();
+  const saved = JSON.parse(await page.getByRole('textbox', { name: 'Exported JSON', exact: true }).inputValue());
+  assert.deepEqual(saved, { ...original, appearance: 'light' });
 });
 
 test('valid preferences larger than the palette limit export and import in a fresh profile', async t => {

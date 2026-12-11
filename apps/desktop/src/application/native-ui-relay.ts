@@ -16,7 +16,7 @@ function nativeChildren(value: unknown, main: WindowContext): readonly { readonl
     const bindingRevision = placement === null ? null : count(placement.bindingRevision);
     if (bindingRevision === 0) throw new Error('Invalid native placement revision');
     const display = child.display === null ? null : parseDisplaySubscription(child.display);
-    if (display && !sameScope(display.scope, context.scope)) throw new Error('Foreign native card subscription');
+    if (display && !sameScope(display.scope, context.scope)) throw new Error('Foreign native display subscription');
     return { context, display, visible: child.visible, presenceSequence: count(child.presenceSequence), placement: placement === null || bindingRevision === null ? null : { nativeTransitionId: identifier(placement.nativeTransitionId, 200), bindingRevision } };
   });
 }
@@ -53,7 +53,7 @@ export class NativeMainUiRelay implements NativeUiRelayPort {
       const expected = children.find(child => child.context.documentIncarnation === incarnation)?.display ?? null;
       const display = child.display === null ? null : parseDisplayReply(child.display, expected);
       const identity = display?.kind === 'page' ? display.page : display;
-      if (identity && (!expected || !sameScope(identity.scope, expected.scope) || identity.subscriptionId !== expected.subscriptionId)) throw new Error('Foreign native card delivery');
+      if (identity && (!expected || !sameScope(identity.scope, expected.scope) || identity.subscriptionId !== expected.subscriptionId)) throw new Error('Foreign native display delivery');
       return { incarnation, envelope: child.envelope === null ? null : parseDelivery(child.envelope), display };
     });
     this.previousChildren = live;
@@ -94,8 +94,8 @@ export class NativeMainUiRelay implements NativeUiRelayPort {
 
 /** A child reads only its caller-checked native cache. Conversation traffic remains on its normal service connection. */
 export class ChildUiConnection implements UiTransport {
-  private snapshot: UiConnectionSnapshot = { state: null, diagnostic: null, localBuiltin: false, deliveryContext: null, validatedVisual: { kind: 'none' }, confirmedGeneration: null, cards: NO_DISPLAY };
-  private readonly cards = new DisplayClient();
+  private snapshot: UiConnectionSnapshot = { state: null, diagnostic: null, localBuiltin: false, deliveryContext: null, validatedVisual: { kind: 'none' }, confirmedGeneration: null, displayView: NO_DISPLAY };
+  private readonly displayClient = new DisplayClient();
   private readonly listeners = new Set<() => void>();
   private readonly unlisten: (() => void)[] = [];
   private started = false;
@@ -128,16 +128,16 @@ export class ChildUiConnection implements UiTransport {
     return this.presenceTask ??= (async () => {
       while (this.presencePending && !this.closed) {
         this.presencePending = false;
-        try { await this.port.request({ kind: 'presence', visible: document.visibilityState === 'visible', display: this.cards.subscription() }); }
+        try { await this.port.request({ kind: 'presence', visible: document.visibilityState === 'visible', display: this.displayClient.subscription() }); }
         catch (error) { this.presencePending = true; throw error; }
       }
     })().finally(() => { this.presenceTask = null; });
   }
   selectScope(scope: ConversationScope | null): void {
-    if (scope && (this.port.context.role !== 'chat' || !sameScope(scope, this.port.context.reservation.scope))) throw new Error('A child may only read its assigned cards');
-    if (this.cards.select(scope)) { this.update({ cards: this.cards.getSnapshot() }); this.visibility(); }
+    if (scope && (this.port.context.role !== 'chat' || !sameScope(scope, this.port.context.reservation.scope))) throw new Error('A child may only read its assigned surfaces');
+    if (this.displayClient.select(scope)) { this.update({ displayView: this.displayClient.getSnapshot() }); this.visibility(); }
   }
-  refreshCards(): void { if (this.cards.refresh()) { this.update({ cards: this.cards.getSnapshot() }); this.visibility(); } }
+  refreshDisplay(): void { if (this.displayClient.refresh()) { this.update({ displayView: this.displayClient.getSnapshot() }); this.visibility(); } }
   refresh = (): void => {
     this.requested = true;
     if (this.reading || this.closed) return;
@@ -156,10 +156,10 @@ export class ChildUiConnection implements UiTransport {
             const context = parseWindowContext(value.context);
             if (context.role !== 'chat' || context.documentIncarnation !== this.port.context.documentIncarnation || context.viewId !== this.port.context.viewId) throw new Error('Native relay changed window identity');
             deliveryContext = JSON.stringify(context);
-            profileChanged = this.cards.profile(context.profileId, context.hostId);
+            profileChanged = this.displayClient.profile(context.profileId, context.hostId);
           }
-          const state = value.state === null ? null : parseUiClientSnapshot(value.state, display => parseDisplayReply(display, this.cards.subscription()));
-          const advanced = this.cards.accept(state?.display ?? null);
+          const state = value.state === null ? null : parseUiClientSnapshot(value.state, display => parseDisplayReply(display, this.displayClient.subscription()));
+          const advanced = this.displayClient.accept(state?.display ?? null);
           const matches = (saved: { readonly state: UiClientSnapshot; readonly context: string | null }) => this.current(saved.state, saved.context, { state, deliveryContext });
           if (this.failure && !matches(this.failure)) this.failure = null;
           let validation = {};
@@ -168,13 +168,13 @@ export class ChildUiConnection implements UiTransport {
             validation = { validatedVisual: this.snapshot.validatedVisual.kind === 'local-builtin' ? this.snapshot.validatedVisual : { kind: 'none' } as const, confirmedGeneration: null };
           }
           if (this.restoring?.status === 'failed' && this.restoring.baselineGeneration !== null && !value.localBuiltin && state?.selection.selected.kind === 'builtin' && state.selection.deliveryGeneration > Math.max(this.restoring.baselineGeneration, recoveryFloor)) this.restoring = null;
-          this.update({ state, deliveryContext, cards: this.cards.getSnapshot(), localBuiltin: value.localBuiltin || this.restoring !== null,
+          this.update({ state, deliveryContext, displayView: this.displayClient.getSnapshot(), localBuiltin: value.localBuiltin || this.restoring !== null,
             diagnostic: this.restoreDiagnostic() ?? state?.fault ?? null, ...validation });
           if (profileChanged || advanced || this.presencePending) await this.presence();
           if (this.failure && document.visibilityState === 'visible') await this.reportFailure();
           const painted = this.painted;
           if (state && painted && document.visibilityState === 'visible') await this.rendered(state, painted.localBuiltin, painted.context);
-        } catch (error) { this.cards.disconnected(); this.update({ cards: this.cards.getSnapshot(), diagnostic: this.restoreDiagnostic() ?? (error instanceof Error ? error.message : 'Native UI relay unavailable') }); }
+        } catch (error) { this.displayClient.disconnected(); this.update({ displayView: this.displayClient.getSnapshot(), diagnostic: this.restoreDiagnostic() ?? (error instanceof Error ? error.message : 'Native UI relay unavailable') }); }
       }
       this.reading = false;
     })();
