@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:net';
 import { createServer as createHttpServer } from 'node:http';
 import { chromium } from 'playwright';
+import { paletteColors, parsePaletteDocument } from '@openpane/theme';
 import { repository, buildCustom } from '../customization/build/support.mjs';
 import { bundledPlan } from '../../scripts/bundled-extensions.mjs';
 import { startCustomizationPreview } from '../../scripts/customization-dev.mjs';
@@ -86,19 +87,20 @@ test('working preview connects to a real recorded host, keeps manual reload and 
   await page.getByLabel('Appearance mode', { exact: true }).selectOption('dark');
   await wait(() => page.locator('.desktop-shell').getAttribute('data-appearance').then(value => value === 'dark'), 'saved dark appearance');
   const palette = JSON.parse(await readFile(join(directory, 'review-palette.json'), 'utf8'));
+  const expectedAccent = paletteColors(parsePaletteDocument(palette)).dark.accent;
   await page.getByLabel('Palette JSON', { exact: true }).fill(JSON.stringify(palette));
   await page.getByRole('button', { name: 'Preview palette', exact: true }).click();
   await page.getByRole('button', { name: 'Import palette', exact: true }).click();
   await page.getByRole('button', { name: /^Select Quiet review / }).click();
   const accent = () => page.locator('.conversation-content').evaluate(node => getComputedStyle(node).getPropertyValue('--aui-color-accent').trim());
-  await wait(async () => await accent() === palette.colors.dark.accent, 'saved preview palette');
+  await wait(async () => await accent() === expectedAccent, 'saved preview palette');
   await running.server.close();
   const restarted = await startCustomizationPreview({ source: directory, hostUrl: host.origin });
   t.after(() => restarted.server.close());
   assert.equal(restarted.url, running.url);
   await page.reload(); await connected(page);
   await wait(() => page.locator('.desktop-shell').getAttribute('data-appearance').then(value => value === 'dark'), 'dark appearance across consecutive previews');
-  await wait(async () => await accent() === palette.colors.dark.accent, 'palette choice across consecutive previews');
+  await wait(async () => await accent() === expectedAccent, 'palette choice across consecutive previews');
 });
 
 test('the template workspace uses a namespaced conformance provider and leaves host composer, decisions and draft intact', { timeout: 90_000 }, async t => {

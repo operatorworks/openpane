@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { palettes, starterPalette } from '@openpane/theme';
+import { paletteExtension, palettes } from '@openpane/theme';
 import { ledgerExtension, ledgerService } from '../extensions/providers/conformance/ledger.mjs';
 import { fixture, extensionFixture, connected, customRuntime, wait, chats, draft, tools } from './browser-support.mjs';
 const settings = page => page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -65,12 +65,22 @@ const paintedStyle = locator => locator.first().evaluate(node => {
   return { color: style.color, background: painted ? getComputedStyle(painted).backgroundColor : null,
     display: style.display, width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height };
 });
-async function selectTestPalette(page, document) {
+async function selectTestPalette(page, { name, label, colors }) {
+  const group = entries => ({
+    $type: 'color',
+    ...Object.fromEntries(Object.entries(entries).map(([role, hex]) => [role, {
+      $value: { colorSpace: 'srgb', components: [1, 3, 5].map(index => Number.parseInt(hex.slice(index, index + 2), 16) / 255) },
+    }])),
+  });
+  const document = {
+    $extensions: { [paletteExtension]: { namespace: 'scope-test', name, label } },
+    color: { light: group(colors.light), dark: group(colors.dark) },
+  };
   await settings(page); await page.getByLabel('Appearance mode', { exact: true }).selectOption('light');
   await page.getByLabel('Palette JSON', { exact: true }).fill(JSON.stringify(document));
   await page.getByRole('button', { name: 'Preview palette', exact: true }).click();
   await page.getByRole('button', { name: 'Import palette', exact: true }).click();
-  await page.getByRole('button', { name: new RegExp(`^Select ${document.label} `) }).click();
+  await page.getByRole('button', { name: new RegExp(`^Select ${label} `) }).click();
 }
 async function assertBuiltinScopes(locators, appearance = 'light') {
   for (const locator of locators) assert.deepEqual(await roleStyle(locator), palettes[appearance]);
@@ -100,9 +110,8 @@ test('selected canvas paints content while every host control and failed-namespa
     page.locator('.recovery-menu summary'), page.getByRole('navigation', { name: 'Workspace views' })];
   const baseline = await Promise.all(controls.map(paintedStyle));
   await assertBuiltinScopes(controls);
-  const starter = starterPalette();
-  await selectTestPalette(page, { ...starter, namespace: 'scope-test', name: 'canvas', label: 'Painted canvas', colors: {
-    light: { ...starter.colors.light, canvas: '#000000', text: '#ffffff' }, dark: { ...starter.colors.dark, canvas: '#000000', text: '#ffffff' },
+  await selectTestPalette(page, { name: 'canvas', label: 'Painted canvas', colors: {
+    light: { ...palettes.light, canvas: '#000000', text: '#ffffff' }, dark: { ...palettes.dark, canvas: '#000000', text: '#ffffff' },
   } });
   await chats(page);
   const canvas = await paintedStyle(page.locator('.conversation-content'));
@@ -116,7 +125,7 @@ test('selected canvas paints content while every host control and failed-namespa
     assert.equal(actual.color, baseline[index].color); assert.equal(actual.background, baseline[index].background);
   }
   const unreadable = Object.fromEntries(paletteRoles.map(role => [role, '#010101']));
-  await selectTestPalette(page, { ...starter, namespace: 'scope-test', name: 'unreadable', label: 'Unreadable scopes', colors: { light: unreadable, dark: unreadable } });
+  await selectTestPalette(page, { name: 'unreadable', label: 'Unreadable scopes', colors: { light: unreadable, dark: unreadable } });
   await chats(page); await assertBuiltinScopes(controls);
   assert.deepEqual(await roleStyle(page.locator('.conversation-content')), unreadable);
   for (const [index, control] of controls.entries()) {
@@ -147,8 +156,8 @@ test('unreadable workspace palette leaves navigation and uncertain creation reco
       <p>Authored workspace colors</p>{props.agents.map(agent => <button key={agent.id} onClick={() => props.create(agent.id)}>Start palette workspace</button>)}{props.conversation}</section>; }
     return { modules: [], workspace: { label: 'Palette workspace', component: Workspace }, dispose() {} };
   } } })`);
-  const starter = starterPalette(), unreadable = Object.fromEntries(paletteRoles.map(role => [role, '#010101']));
-  await selectTestPalette(page, { ...starter, namespace: 'scope-test', name: 'workspace', label: 'Unreadable workspace', colors: { light: unreadable, dark: unreadable } });
+  const unreadable = Object.fromEntries(paletteRoles.map(role => [role, '#010101']));
+  await selectTestPalette(page, { name: 'workspace', label: 'Unreadable workspace', colors: { light: unreadable, dark: unreadable } });
   await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Extensions', exact: true }).click();
   await page.getByRole('button', { name: 'Open Palette workspace', exact: true }).click();
   const workspace = page.getByRole('region', { name: 'Palette workspace', exact: true }); await workspace.waitFor();
