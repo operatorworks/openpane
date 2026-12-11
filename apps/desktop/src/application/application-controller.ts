@@ -1401,7 +1401,9 @@ export function createApplicationController(deps: {
         async a2uiAction(input) {
           if (!owner || session !== owner) throw new Error('Connect the conversation before continuing.');
           requireTarget(owner, target);
-          return owner.connection.a2uiAction({ ...input, scope: target.scope });
+          if (!applicationEnabled(state) || target.store.getSnapshot().connection.kind !== 'connected') throw new Error('Connect the conversation before continuing.');
+          if (target.agent.availability.kind !== 'ready') throw new Error(target.agent.availability.reason);
+          return current(owner, owner.connection.a2uiAction({ ...input, scope: target.scope }));
         },
         async readImage(imageId) {
           if (!owner || session !== owner) throw new Error('This application has closed.');

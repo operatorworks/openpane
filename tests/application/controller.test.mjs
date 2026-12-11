@@ -8,6 +8,30 @@ import { applicationEnabled } from '../../apps/desktop/dist/application/applicat
 import { scope, empty, deferred, fixture } from './controller-fixture.mjs';
 import { WindowCoordinator } from '../../apps/desktop/dist/application/window-coordinator.js';
 
+test('A2UI actions require a connected conversation and discard results after disposal', async t => {
+  const f = fixture();
+  t.after(() => f.app.dispose());
+  f.views.set('original-view/host', { ...empty(), route: scope });
+  await f.app.start();
+  const input = { windowId: 'window', subscriptionId: 'subscription', surfaceId: 'survey', componentId: 'submit',
+    revision: 1, requestId: '12345678-1234-1234-1234-123456789abc' };
+  const requests = [], reply = deferred();
+  f.behavior.a2uiAction = request => { requests.push(request); return reply.promise; };
+  const active = f.app.getSnapshot().active;
+  active.store.disconnect();
+  await assert.rejects(f.app.conversationActions(active).a2uiAction(input), /Connect the conversation/);
+  assert.deepEqual(requests, []);
+
+  await active.store.connect();
+  await deliver(f);
+  const pending = f.app.conversationActions(active).a2uiAction(input);
+  const discarded = assert.rejects(pending, /This application has closed/);
+  assert.deepEqual(requests, [{ ...input, scope }]);
+  await f.app.dispose();
+  reply.resolve({ kind: 'in-flight', requestId: input.requestId });
+  await discarded;
+});
+
 test('a refused assigned child creation retries its original scope without delegating another chat', async t => {
   const commands = [];
   const placement = new WindowCoordinator({ context: { role: 'chat', viewId: 'original-view', reservation: { scope } }, async request(command) { commands.push(command); throw new Error('Assigned creation must stay in its child'); } });

@@ -101,6 +101,9 @@ test('a partial changes page keeps content visible with actions inactive', () =>
   assert.equal(client.getSnapshot().kind, 'loading');
   assert.deepEqual(client.getSnapshot().publications, [first]);
   assert.equal(client.needsPaging(), true);
+  client.disconnected();
+  assert.equal(client.getSnapshot().kind, 'unavailable');
+  assert.deepEqual(client.getSnapshot().publications, [first]);
   client.accept(delta([], 3));
   assert.equal(client.getSnapshot().kind, 'ready');
   assert.deepEqual(client.getSnapshot().publications, [first]);

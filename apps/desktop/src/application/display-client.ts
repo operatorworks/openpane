@@ -92,7 +92,7 @@ export class DisplayClient {
   }
 
   disconnected(): void {
-    if (this.view.kind !== 'ready' || !this.view.publications.length) return;
+    if (this.view.kind === 'none' || this.view.kind === 'unavailable' || !this.view.publications.length) return;
     this.view = { ...this.view, kind: 'unavailable', reason: 'Connection to conversation surfaces was lost.' };
   }
 
