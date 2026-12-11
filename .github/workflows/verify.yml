@@ -69,7 +69,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
 
-
   a2ui-screenshots:
     name: A2UI Chromium screenshots
     runs-on: ubuntu-24.04-arm
@@ -77,6 +76,10 @@ jobs:
     container:
       image: mcr.microsoft.com/playwright@sha256:56be08aca06bf736a928da2e3235a3b63ef71ee97313beb18c6019fea791aba4
       options: --ipc=host
+    env:
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
