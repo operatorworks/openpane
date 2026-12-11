@@ -44,7 +44,7 @@ The stylesheet contract test checks every theme variable reference against the e
 
 ## Application palettes
 
-Desktop Settings stores appearance choices and imported light/dark palette pairs separately from executable UI. Pass a paired `palette` to `ThemeScope` to select its map after resolving appearance; `colors` remains a single-map module override. A scope accepts one input or the other. The application keeps builtin navigation, Settings and recovery outside selected content palettes. See the [customization guide](../extensions/customization-guide.md) for the V1 file contract and origin-local persistence/recovery.
+Desktop Settings stores appearance choices and imported light/dark palette pairs separately from executable UI. Pass a paired `palette` to `ThemeScope` to select its map after resolving appearance; `colors` remains a single-map module override. A scope accepts one input or the other. The application keeps builtin navigation, Settings and recovery outside selected content palettes. See the [customization guide](../extensions/customization-guide.md) for origin-local persistence and recovery. The [DTCG 2025.10 source and exchange profile](../../packages/theme/tokens/README.md) generates the built-in color maps for desktop and native and the desktop stylesheet defaults.
 
 ## Native modules
 

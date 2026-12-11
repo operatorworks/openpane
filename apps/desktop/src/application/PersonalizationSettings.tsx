@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { canonicalPaletteText, parsePaletteDocument, starterPalette, type PaletteDocumentV1 } from '@openpane/theme';
+import { canonicalPaletteText, paletteColors, paletteExtension, parsePaletteDocument, starterPalette, type PaletteDocument } from '@openpane/theme';
 import { ThemeScope } from '@openpane/ui-primitives/desktop';
 import { parseDesktopPreferences, parseNamespace, type GlobalSlot, type SlotPreference } from './personalization.js';
 import { MAX_PALETTE_BYTES, PALETTE_SIZE_DIAGNOSTIC, type PersonalizationOutcome } from './personalization-storage.js';
@@ -27,7 +27,7 @@ export function PersonalizationSettings({ state, customizations, namespaces }: {
   const experience = useExperience(), uiActions = useUiActions();
   const [message, setMessage] = useState('');
   const [paletteText, setPaletteText] = useState('');
-  const [preview, setPreview] = useState<PaletteDocumentV1 | null>(null);
+  const [preview, setPreview] = useState<PaletteDocument | null>(null);
   const [exported, setExported] = useState('');
   const [editor, setEditor] = useState<{ id: number; text: string; epoch: number; revision: number } | null>(null);
   const nextEditorId = useRef(0);
@@ -40,6 +40,15 @@ export function PersonalizationSettings({ state, customizations, namespaces }: {
     const result = await operation;
     if (request === feedbackRequest.current) setMessage(result.kind === 'committed' ? result.diagnostic ?? 'Saved locally.' : result.diagnostic ?? 'Could not save this change.');
     return result;
+  }
+  async function exportArchivedPalettes() {
+    const request = ++feedbackRequest.current;
+    try {
+      const text = await session.exportArchivedPalettes();
+      if (request !== feedbackRequest.current) return;
+      if (text === null) report('This profile has no archived palette store.');
+      else setExported(text);
+    } catch { if (request === feedbackRequest.current) report('Could not export archived palettes.'); }
   }
   function previewPalette() {
     try {
@@ -82,6 +91,7 @@ export function PersonalizationSettings({ state, customizations, namespaces }: {
       <div className="personalization-controls">
         <button data-openpane-part="button" onClick={() => void perform(session.selectPalette(null))}>Use builtin palette</button>
         <button data-openpane-part="button" onClick={() => setExported(canonicalPaletteText(starterPalette()))}>Export starter palette</button>
+        <button data-openpane-part="button" onClick={() => void exportArchivedPalettes()}>Export archived palettes</button>
         <button data-openpane-part="button" onClick={() => {
           if (experience && uiActions) {
             const request = ++feedbackRequest.current;
@@ -94,10 +104,10 @@ export function PersonalizationSettings({ state, customizations, namespaces }: {
       {document.palette.kind === 'imported' && <p>Selected palette: {document.palette.digest}</p>}
       <ul className="palette-list">{saved?.palettes.map((resource, index) => <li key={index}>
         {resource.kind === 'ready' ? <>
-          <strong>{resource.document.label}</strong> · {resource.document.namespace}/{resource.document.name} · {resource.digest.slice(0, 12)}
+          <strong>{resource.document.$extensions[paletteExtension].label}</strong> · {resource.document.$extensions[paletteExtension].namespace}/{resource.document.$extensions[paletteExtension].name} · {resource.digest.slice(0, 12)}
           <div className="personalization-controls">
-            <button data-openpane-part="button" aria-label={`Select ${resource.document.label} ${resource.digest.slice(0, 12)}`} disabled={palettesUnavailable} onClick={() => void perform(session.selectPalette(resource.digest))}>Select</button>
-            <button data-openpane-part="button" aria-label={`Export ${resource.document.label} ${resource.digest.slice(0, 12)}`} onClick={() => setExported(resource.text)}>Export palette</button>
+            <button data-openpane-part="button" aria-label={`Select ${resource.document.$extensions[paletteExtension].label} ${resource.digest.slice(0, 12)}`} disabled={palettesUnavailable} onClick={() => void perform(session.selectPalette(resource.digest))}>Select</button>
+            <button data-openpane-part="button" aria-label={`Export ${resource.document.$extensions[paletteExtension].label} ${resource.digest.slice(0, 12)}`} onClick={() => setExported(resource.text)}>Export palette</button>
           </div>
         </> : <p role="alert">{resource.digest.slice(0, 12)}: {resource.diagnostic}</p>}
         <button data-openpane-part="button" aria-label={resource.kind === 'ready' ? `Remove palette ${resource.digest.slice(0, 12)}` : `Remove unavailable palette ${index + 1} ${resource.digest.slice(0, 12)}`} disabled={palettesUnavailable} onClick={() => void perform(session.removePalette(resource.key))}>Remove</button>
@@ -106,7 +116,7 @@ export function PersonalizationSettings({ state, customizations, namespaces }: {
       <label data-openpane-part="field-label">Import palette file<input data-openpane-part="input" type="file" accept="application/json,.json" onChange={event => void readFile(event, 'palette')} /></label>
       <button data-openpane-part="button" onClick={previewPalette}>Preview palette</button>
       {preview && <>
-        <ThemeScope palette={preview.colors} className="palette-preview" aria-label="Palette preview"><h3>{preview.label}</h3><p>Example conversation text.</p><p style={{ color: 'var(--aui-color-muted)' }}>Muted text</p><button data-openpane-part="button">Example control</button><p style={{ color: 'var(--aui-color-danger)' }}>Example error</p></ThemeScope>
+        <ThemeScope palette={paletteColors(preview)} className="palette-preview" aria-label="Palette preview"><h3>{preview.$extensions[paletteExtension].label}</h3><p>Example conversation text.</p><p style={{ color: 'var(--aui-color-muted)' }}>Muted text</p><button data-openpane-part="button">Example control</button><p style={{ color: 'var(--aui-color-danger)' }}>Example error</p></ThemeScope>
         <button data-openpane-part="button" disabled={palettesUnavailable} onClick={() => void perform(session.importPalette(canonicalPaletteText(preview)))}>Import palette</button>
       </>}
     </section>
@@ -155,7 +165,7 @@ export function PersonalizationSettings({ state, customizations, namespaces }: {
         }}>Save JSON</button><button data-openpane-part="button" onClick={() => { fileIntents.current.preferences++; setEditor(null); }}>Close editor</button></>}
       <button data-openpane-part="button" onClick={() => void session.retry().then(() => report('Saved preferences checked.'))}>Retry saved preferences</button>
       <button data-openpane-part="button" disabled={saved?.preferences.kind === 'unavailable'} onClick={() => void perform(session.resetPersonalization())}>Reset saved preferences</button>
-      <p>Reset keeps palettes, conversations and drafts, and saves executable UI disabled.</p>
+      <p>Reset clears imported palettes and preferences, keeps conversations and drafts, and saves executable UI disabled.</p>
     </section>
     {message && <p data-openpane-part="status" role="status">{message}</p>}
     {exported && <section aria-label="JSON export"><label data-openpane-part="field-label">Exported JSON<textarea data-openpane-part="textarea" aria-label="Exported JSON" className="personalization-json" readOnly value={exported} /></label>{nativeExport ? <p>Select and copy the JSON to save it in a text file. File downloads are available in a browser.</p> : <button data-openpane-part="button" onClick={download}>Download JSON</button>}<button data-openpane-part="button" onClick={() => {

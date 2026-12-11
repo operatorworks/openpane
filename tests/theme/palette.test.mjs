@@ -1,49 +1,64 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { parseExtensionManifest } from '@openpane/sdk';
-import { canonicalPaletteText, parsePaletteDocument, starterPalette, PALETTE_ROLES_V1, palettes } from '@openpane/theme';
+import { canonicalPaletteText, paletteColors, paletteExtension, paletteRoles, palettes, parsePaletteDocument, starterPalette } from '@openpane/theme';
 
-test('palette canonical identity ignores key order, hex case and label normalization', () => {
+test('canonical identity ignores key order, label normalization and equivalent channel encodings', () => {
   const palette = starterPalette();
-  const reordered = { colors: Object.fromEntries(Object.entries(palette.colors).reverse().map(([mode, colors]) => [mode, Object.fromEntries(Object.entries(colors).reverse().map(([role, value]) => [role, value.toUpperCase()]))])), label: '  Cafe\u0301  ', name: palette.name, namespace: palette.namespace, version: 1, kind: palette.kind };
-  const normalized = { ...palette, label: 'Café' };
+  const metadata = palette.$extensions[paletteExtension];
+  const reordered = {
+    color: { dark: palette.color.dark, light: Object.fromEntries(Object.entries(palette.color.light).reverse()) },
+    $extensions: { [paletteExtension]: { label: '  Cafe\u0301  ', name: metadata.name, namespace: metadata.namespace } },
+  };
+  reordered.color.light.text = { $value: { hex: '#20242C', alpha: 1, colorSpace: 'srgb', components: [.125, .141, .173] } };
+  const normalized = { ...palette, $extensions: { [paletteExtension]: { ...metadata, label: 'Café' } } };
   const canonical = canonicalPaletteText(parsePaletteDocument(reordered));
   assert.equal(canonical, canonicalPaletteText(normalized));
-  assert.equal(createHash('sha256').update(canonical).digest('hex'), createHash('sha256').update(canonicalPaletteText(normalized)).digest('hex'));
-  assert.deepEqual(Object.keys(JSON.parse(canonical)), ['kind', 'version', 'namespace', 'name', 'label', 'colors']);
-  assert.deepEqual(Object.keys(JSON.parse(canonical).colors.light), PALETTE_ROLES_V1);
-  assert.deepEqual([...PALETTE_ROLES_V1].sort(), Object.keys(palettes.light).sort());
+  assert.deepEqual(Object.keys(JSON.parse(canonical).color.light), ['$type', ...paletteRoles]);
 });
 
-for (const [field, change, message] of [
-  ['version', value => ({ ...value, version: 2 }), /palette.version/],
-  ['unknown field', value => ({ ...value, script: 'alert(1)' }), /palette/],
-  ['blank label', value => ({ ...value, label: '  ' }), /palette.label/],
-  ['long label', value => ({ ...value, label: 'x'.repeat(65) }), /palette.label/],
-  ['missing role', value => ({ ...value, colors: { ...value.colors, light: { ...value.colors.light, text: undefined } } }), /palette.colors.light.text/],
-  ['unknown role', value => ({ ...value, colors: { ...value.colors, light: { ...value.colors.light, wallpaper: '#ffffff' } } }), /palette.colors.light/],
-  ['CSS expression', value => ({ ...value, colors: { ...value.colors, dark: { ...value.colors.dark, text: 'url(https://example.com)' } } }), /palette.colors.dark.text/],
-  ['short hex', value => ({ ...value, colors: { ...value.colors, dark: { ...value.colors.dark, text: '#fff' } } }), /palette.colors.dark.text/],
-]) test(`palette rejects ${field}`, () => assert.throws(() => parsePaletteDocument(change(starterPalette())), message));
+test('generated defaults keep all original bytes and feed the starter exchange', () => {
+  const expected = {
+    light: ['f8f9fb', 'ffffff', 'f0f2f5', '20242c', '596273', 'dce1e9', '737e90', '3655c7', 'ffffff', 'b42338', 'ffffff', '3655c7'],
+    dark: ['15171c', '1d2027', '292e38', 'eef0f5', 'adb6c6', '3c4350', '8793a8', 'a9b9ff', '17214b', 'ffacb8', '47111b', 'a9b9ff'],
+  };
+  for (const mode of ['light', 'dark']) assert.deepEqual(paletteRoles.map(role => palettes[mode][role]), expected[mode].map(hex => '#' + hex));
+  assert.deepEqual(paletteColors(starterPalette()), palettes);
+  assert.doesNotThrow(() => parsePaletteDocument(JSON.parse(readFileSync(new URL('../../templates/customization/review-palette.json', import.meta.url)))));
+});
+
+for (const [label, modify, diagnostic] of [
+  ['legacy format', doc => Object.assign(doc, { kind: 'openpane-palette' }), /unknown field/],
+  ['missing color role', doc => delete doc.color.light.text, /required field/],
+  ['unknown color role', doc => { doc.color.light.wallpaper = doc.color.light.text; }, /unknown field/],
+  ['aliases', doc => { doc.color.light.text = '{color.dark.text}'; }, /aliases/],
+  ['inheritance', doc => { doc.color.light.$extends = '{color.dark}'; }, /references/],
+  ['external references', doc => { doc.color.light.text.$value.$ref = 'https://example.test/tokens'; }, /references/],
+  ['transparent colors', doc => { doc.color.light.text.$value.alpha = 0.5; }, /opaque sRGB/],
+  ['nonfinite channels', doc => { doc.color.light.text.$value.components[0] = NaN; }, /opaque sRGB/],
+  ['out of range channels', doc => { doc.color.light.text.$value.components[0] = 1.01; }, /opaque sRGB/],
+  ['inconsistent hex', doc => { doc.color.light.text.$value.hex = '#000000'; }, /hex must match/],
+  ['blank labels', doc => { doc.$extensions[paletteExtension].label = '  '; }, /palette label/],
+  ['long labels', doc => { doc.$extensions[paletteExtension].label = 'x'.repeat(65); }, /palette label/],
+]) test(`palette rejects ${label}`, () => {
+  const doc = starterPalette();
+  modify(doc);
+  assert.throws(() => parsePaletteDocument(doc), diagnostic);
+});
 
 for (const namespace of ['a', 'example-123', 'a'.repeat(32), '', 'A', '-bad', 'bad_name', 'a'.repeat(33), 'white space', 'é', '__proto__']) {
   test(`palette and SDK agree on namespace ${JSON.stringify(namespace)}`, () => {
     const valid = parse => { try { parse(); return true; } catch { return false; } };
     const sdk = valid(() => parseExtensionManifest({ namespace, trust: 'full', sdkVersion: '0.14.0', entries: [{ kind: 'desktop', module: './index.js' }] }));
-    assert.equal(valid(() => parsePaletteDocument({ ...starterPalette(), namespace })), sdk);
-    assert.equal(valid(() => parsePaletteDocument({ ...starterPalette(), name: namespace })), sdk);
+    for (const field of ['namespace', 'name']) {
+      const doc = starterPalette();
+      doc.$extensions[paletteExtension][field] = namespace;
+      assert.equal(valid(() => parsePaletteDocument(doc)), sdk);
+    }
   });
 }
 
-test('palette JSON fields must be present rather than inherited', () => {
+test('palette JSON fields must be own properties', () => {
   assert.throws(() => parsePaletteDocument(Object.create(starterPalette())), /required field/);
-});
-
-
-test('V1 canonical UTF-8 bytes and digest match the independent identity vector', () => {
-  const expectedText = '{"kind":"openpane-palette","version":1,"namespace":"example","name":"fixed","label":"Stable V1","colors":{"light":{"canvas":"#123456","surface":"#123456","raised":"#123456","text":"#123456","muted":"#123456","border":"#123456","controlBorder":"#123456","accent":"#123456","onAccent":"#123456","danger":"#123456","onDanger":"#123456","focus":"#123456"},"dark":{"canvas":"#abcdef","surface":"#abcdef","raised":"#abcdef","text":"#abcdef","muted":"#abcdef","border":"#abcdef","controlBorder":"#abcdef","accent":"#abcdef","onAccent":"#abcdef","danger":"#abcdef","onDanger":"#abcdef","focus":"#abcdef"}}}';
-  const text = canonicalPaletteText(parsePaletteDocument(JSON.parse(expectedText)));
-  assert.equal(text, expectedText);
-  assert.equal(createHash('sha256').update(text, 'utf8').digest('hex'), 'f6401f8ce78bbd47f2fb3cacbed665ff9bcb94e502ac444503b604a5720a248b');
 });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { canonicalPaletteText, palettes, starterPalette } from '@openpane/theme';
+import { canonicalPaletteText, paletteExtension, palettes, starterPalette } from '@openpane/theme';
 import { fixture, connected, draft, wait, customRuntime } from './browser-support.mjs';
 const settings = page => page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Settings', exact: true }).click();
 const chats = page => page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Chats', exact: true }).click();
@@ -15,10 +15,14 @@ test('palette exchange persists without activating code and recovery stays built
   await page.getByLabel('Appearance mode', { exact: true }).selectOption('dark');
   await wait(async () => await rootAppearance(page) === 'dark', 'dark appearance');
   const starter = starterPalette();
-  const document = { ...starter, namespace: 'exchange', name: 'unreadable', label: 'Exchange palette', colors: {
-    light: { ...starter.colors.light, text: starter.colors.light.canvas, accent: '#114477' },
-    dark: { ...starter.colors.dark, text: starter.colors.dark.canvas, accent: '#cc55aa' },
-  } };
+  const token = components => ({ $value: { colorSpace: 'srgb', components: components.map(byte => byte / 255) } });
+  const document = {
+    $extensions: { [paletteExtension]: { namespace: 'exchange', name: 'unreadable', label: 'Exchange palette' } },
+    color: {
+      light: { ...starter.color.light, text: starter.color.light.canvas, accent: token([17, 68, 119]) },
+      dark: { ...starter.color.dark, text: starter.color.dark.canvas, accent: token([204, 85, 170]) },
+    },
+  };
   await page.getByLabel('Palette JSON', { exact: true }).fill(JSON.stringify(document));
   await page.getByRole('button', { name: 'Preview palette', exact: true }).click();
   await page.getByRole('button', { name: 'Import palette', exact: true }).click();
@@ -76,7 +80,7 @@ test('the same JSON editor advances its own saved base across consecutive succes
     assert.equal(await page.getByRole('status').filter({ hasText: 'Saved locally.' }).count(), 1);
   }
   const saved = await page.evaluate(async () => {
-    const opening = indexedDB.open('openpane-personalization', 1), db = await new Promise(resolve => { opening.onsuccess = () => resolve(opening.result); });
+    const opening = indexedDB.open('openpane-personalization', 2), db = await new Promise(resolve => { opening.onsuccess = () => resolve(opening.result); });
     const request = db.transaction('preferences').objectStore('preferences').get('current');
     const row = await new Promise(resolve => { request.onsuccess = () => resolve(request.result); }); db.close(); return row;
   });
