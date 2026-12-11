@@ -89,11 +89,14 @@ test('provider observation wire 5 requires matching artifacts and rejects wire 4
 });
 
 
-test('workspace release requires wire 16 and SDK 0.14.0', () => {
-  assert.equal(SERVICE_WIRE_VERSION, 16);
+test('workspace release requires wire 17 and SDK 0.14.0', () => {
+  assert.equal(SERVICE_WIRE_VERSION, 17);
   assert.equal(EXTENSION_SDK_VERSION, '0.14.0');
   const current = { ...host, wireVersion: SERVICE_WIRE_VERSION, extensionSdkVersion: EXTENSION_SDK_VERSION, nativeRuntime: CODEX_SDK_RUNTIME };
-  for (const [changes, dimension] of [[{ supportedWireVersions: [15] }, 'wire'], [{ supportedExtensionSdkVersions: ['0.12.0'] }, 'extension-sdk']]) {
+  const priorHost = checkCompatibility(SOLO_CLIENT_COMPATIBILITY, { ...current, wireVersion: 16 });
+  assert.equal(priorHost.kind, 'incompatible');
+  assert.deepEqual(priorHost.issues.map(issue => issue.dimension), ['wire']);
+  for (const [changes, dimension] of [[{ supportedWireVersions: [16] }, 'wire'], [{ supportedExtensionSdkVersions: ['0.12.0'] }, 'extension-sdk']]) {
     const result = checkCompatibility({ ...SOLO_CLIENT_COMPATIBILITY, ...changes }, current);
     assert.equal(result.kind, 'incompatible');
     assert.deepEqual(result.issues.map(issue => issue.dimension), [dimension]);

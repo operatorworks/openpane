@@ -1,0 +1,142 @@
+{
+  "name": "@a2ui/web_core",
+  "version": "0.17.0",
+  "description": "A2UI Core Library",
+  "homepage": "https://a2ui.org/",
+  "repository": {
+    "directory": "typescript/core/web_core",
+    "type": "git",
+    "url": "git+https://github.com/a2ui-project/a2ui.git"
+  },
+  "bugs": {
+    "url": "https://github.com/a2ui-project/a2ui/issues"
+  },
+  "keywords": [
+    "a2ui",
+    "web",
+    "ai",
+    "agent",
+    "ui",
+    "renderer"
+  ],
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./catalog": {
+      "types": "./src/catalog/index.d.ts",
+      "default": "./src/catalog/index.js"
+    },
+    "./state": {
+      "types": "./src/state/index.d.ts",
+      "default": "./src/state/index.js"
+    },
+    "./processing": {
+      "types": "./src/processing/index.d.ts",
+      "default": "./src/processing/index.js"
+    },
+    "./resolution": {
+      "types": "./src/resolution/index.d.ts",
+      "default": "./src/resolution/index.js"
+    },
+    "./rendering": {
+      "types": "./src/resolution/index.d.ts",
+      "default": "./src/resolution/index.js"
+    },
+    "./validation": {
+      "types": "./src/validation/index.d.ts",
+      "default": "./src/validation/index.js"
+    },
+    "./validating": {
+      "types": "./src/validation/integrity-checker.d.ts",
+      "default": "./src/validation/integrity-checker.js"
+    },
+    "./reactivity": {
+      "types": "./src/reactivity/index.d.ts",
+      "default": "./src/reactivity/index.js"
+    },
+    "./expressions": {
+      "types": "./src/expressions/index.d.ts",
+      "default": "./src/expressions/index.js"
+    },
+    "./adapters": {
+      "types": "./src/processing/adapters/index.d.ts",
+      "default": "./src/processing/adapters/index.js"
+    },
+    "./rpc": {
+      "types": "./src/rpc/index.d.ts",
+      "default": "./src/rpc/index.js"
+    },
+    "./errors": {
+      "types": "./src/errors.d.ts",
+      "default": "./src/errors.js"
+    },
+    "./events": {
+      "types": "./src/common/events.d.ts",
+      "default": "./src/common/events.js"
+    },
+    "./semver": {
+      "types": "./src/common/semver.d.ts",
+      "default": "./src/common/semver.js"
+    },
+    "./v0_8": {
+      "types": "./src/v0_8/index.d.ts",
+      "default": "./src/v0_8/index.js"
+    },
+    "./v0_8/basic_catalog": {
+      "types": "./src/v0_8/basic_catalog/index.d.ts",
+      "default": "./src/v0_8/basic_catalog/index.js"
+    },
+    "./v0_9": {
+      "types": "./src/v0_9/index.d.ts",
+      "default": "./src/v0_9/index.js"
+    },
+    "./v0_9/universal": {
+      "types": "./src/v0_9/universal/index.d.ts",
+      "default": "./src/v0_9/universal/index.js"
+    },
+    "./v0_9/basic_catalog": {
+      "types": "./src/v0_9/basic_catalog/index.d.ts",
+      "default": "./src/v0_9/basic_catalog/index.js"
+    },
+    "./v1_0": {
+      "types": "./src/v1_0/index.d.ts",
+      "default": "./src/v1_0/index.js"
+    },
+    "./catalogs/basic/v1": {
+      "types": "./src/catalogs/basic/v1/index.d.ts",
+      "default": "./src/catalogs/basic/v1/index.js"
+    },
+    "./universal": {
+      "types": "./src/universal/index.d.ts",
+      "default": "./src/universal/index.js"
+    },
+    "./data/*": {
+      "types": "./src/v0_8/data/*.d.ts",
+      "default": "./src/v0_8/data/*.js"
+    },
+    "./types/*": {
+      "types": "./src/v0_8/types/*.d.ts",
+      "default": "./src/v0_8/types/*.js"
+    },
+    "./styles/*": {
+      "types": "./src/v0_8/styles/*.d.ts",
+      "default": "./src/v0_8/styles/*.js"
+    }
+  },
+  "type": "module",
+  "sideEffects": false,
+  "author": "Google",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@lit/context": "^1.1.6",
+    "@preact/signals-core": "^1.14.2",
+    "lit": "^3.3.3",
+    "validate-color": "^2.2.4",
+    "zod": "^3.25.76",
+    "zod-to-json-schema": "^3.25.2"
+  }
+}

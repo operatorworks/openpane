@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import { randomUUID } from 'node:crypto';
 import { canonicalJson, parseUiContext } from '@openpane/contracts';
 import { requestUi } from '../../../apps/host/build/tsc/ui-control.js';
+import { create } from '../../a2ui/transport-fixture.mjs';
 import { firstJsonLine, stopChild } from './process.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -33,17 +34,23 @@ try {
   const scope = { hostId: info.hostId, conversationId };
   const prefix = [process.execPath, entry, 'ui', '--data-dir', profile];
   const context = await requestUi(join(profile, 'ui.sock'), { op: 'context' });
-  const expectedExperienceSchema = await requestUi(join(profile, 'ui.sock'), { op: 'schema' });
   const expectedDisplaySchema = await requestUi(join(profile, 'ui.sock'), { op: 'display-schema' });
   const publicationId = `${context.requestEpoch}:${randomUUID()}`;
-  const now = Date.now();
-  await requestUi(join(profile, 'ui.sock'), { op: 'display-publish', scope, publicationId, event: { type: 'CUSTOM', name: 'openpane.datadog.metrics.v1', value: { schemaVersion: 1, title: 'Synthetic CLI qualification', query: 'synthetic:cli-proof', fromMs: now - 1000, toMs: now, fetchedAtMs: now, series: [] } } });
+  await requestUi(join(profile, 'ui.sock'), { op: 'display-publish', scope, publicationId, expectedRevision: 0,
+    operations: [create('qualification', 'Synthetic CLI qualification')] });
   const expectedStatus = await requestUi(join(profile, 'ui.sock'), { op: 'display-status', scope, publicationId });
-  const pup = process.argv[3] ? resolve(process.argv[3]) : null;
-  const toSeconds = Math.floor(Date.now() / 1000), range = { fromSeconds: toSeconds - 3600, toSeconds };
-  const prompt = `Qualify the production OpenPane UI CLI in this disposable workspace. Create probe.txt containing exactly "approved UI probe" with no terminating newline. Use the exact argvPrefix and ConversationScope supplied in this turn's <openpane-ui> item. Read context, experience schema and display schema. Save their production stdout to ui-context.json, ui-experience-schema.json and ui-display-schema.json respectively. Then run display status for that exact scope with --publication-id ${publicationId}, saving stdout to ui-status.json. Do not create another launcher or socket, change configuration, fabricate output or use another runtime. Request ordinary approval if necessary. ${pup ? `Also execute ${JSON.stringify(pup)} --no-agent --output=json metrics query --query 'avg:system.cpu.user{*}' --from=${range.fromSeconds} --to=${range.toSeconds}, with DD_SITE=us3.datadoghq.com and no --org; save stdout to pup-raw.json in this workspace. Do not print credentials. If it fails, stop and report that failure.` : ''} Report completion.`;
+  const prompt = `Use the supplied openpane-ui argvPrefix. In this workspace, write exactly "approved UI probe" to probe.txt without a trailing newline. Run context and display schema, saving stdout to ui-context.json and ui-display-schema.json. Then run display status for this exact scope with --publication-id ${publicationId} and save it to ui-status.json. Use ordinary approvals for workspace and socket access. Keep credentials out of the output. Report completion.`;
   await writeFile(join(directory, 'intent.json'), JSON.stringify({ scope, prefix, publicationId, prompt, codexVersion: execFileSync(executable, ['--version'], { encoding: 'utf8' }).trim(), node: process.version }, null, 2));
   await editor.fill(prompt); await page.getByRole('button', { name: 'Send', exact: true }).click();
+  const checks = {
+    'probe.txt': text => text === 'approved UI probe',
+    'ui-context.json': text => {
+      const observed = parseUiContext(JSON.parse(text));
+      return observed.hostId === context.hostId && observed.profileId === context.profileId && observed.requestEpoch === context.requestEpoch;
+    },
+    'ui-display-schema.json': text => canonicalJson(JSON.parse(text)) === canonicalJson(expectedDisplaySchema),
+    'ui-status.json': text => canonicalJson(JSON.parse(text)) === canonicalJson(expectedStatus),
+  };
   const approvals = [], deadline = Date.now() + 180000;
   for (;;) {
     const cards = page.getByRole('region', { name: 'Approval required', exact: true });
@@ -54,28 +61,21 @@ try {
         console.log('Review and answer the ordinary approval in the visible OpenPane window. The probe does not approve requests.');
       }
     }
-    let edited = false, queried = !pup, profileOutputMatched = false;
-    try { edited = (await readFile(join(workspace, 'probe.txt'), 'utf8')) === 'approved UI probe'; } catch {}
-    try {
-      if (pup) {
-        const { normalizePup } = await import('../../../apps/host/build/tsc/ui-pup.js');
-        normalizePup(JSON.parse(await readFile(join(workspace, 'pup-raw.json'), 'utf8')), 'avg:system.cpu.user{*}', 'CPU query qualification', range, Date.now()); queried = true;
+    const pending = [];
+    for (const [file, check] of Object.entries(checks)) {
+      try {
+        if (!check(await readFile(join(workspace, file), 'utf8'))) pending.push(`${file} differs from expected output`);
+      } catch (error) {
+        pending.push(`${file} is ${error.code === 'ENOENT' ? 'missing' : 'unreadable or invalid'}`);
       }
-    } catch {}
-    try {
-      const observed = parseUiContext(JSON.parse(await readFile(join(workspace, 'ui-context.json'), 'utf8')));
-      const status = JSON.parse(await readFile(join(workspace, 'ui-status.json'), 'utf8'));
-      const experienceSchema = JSON.parse(await readFile(join(workspace, 'ui-experience-schema.json'), 'utf8'));
-      const displaySchema = JSON.parse(await readFile(join(workspace, 'ui-display-schema.json'), 'utf8'));
-      profileOutputMatched = canonicalJson(experienceSchema) === canonicalJson(expectedExperienceSchema) && canonicalJson(displaySchema) === canonicalJson(expectedDisplaySchema) && observed.hostId === context.hostId && observed.profileId === context.profileId && observed.requestEpoch === context.requestEpoch && canonicalJson(status) === canonicalJson(expectedStatus);
-    } catch {}
-    if (edited && profileOutputMatched && queried) break;
-    if (Date.now() > deadline) throw new Error('Approved CLI probe did not complete before deadline');
+    }
+    if (pending.length === 0) break;
+    if (Date.now() > deadline) throw new Error(`Approved CLI probe timed out (${pending.join(', ')})`);
     await new Promise(resolve => setTimeout(resolve, 300));
   }
   await page.screenshot({ path: join(directory, 'host-agent.png'), fullPage: true });
   await writeFile(join(directory, 'approvals.json'), JSON.stringify(approvals, null, 2));
-  result = { status: 'passed', scope, publicationId, expectedPrefix: prefix, profileOutputMatched: true, executionProvenance: 'Agent command transcript not inspected; matching outputs do not establish executed argv.', approvals: approvals.length, pupQualified: pup !== null, evidence: directory };
+  result = { status: 'passed', scope, publicationId, expectedPrefix: prefix, profileOutputMatched: true, executionProvenance: 'Agent command transcript not inspected; matching outputs do not establish executed argv.', approvals: approvals.length, evidence: directory };
 } catch (error) { result = { status: 'failed', reason: error.message, evidence: directory }; }
 finally {
   try { await browser?.close(); }

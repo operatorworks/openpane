@@ -1,0 +1,40 @@
+{
+  "sourceCommit": "f30d0c1bf36cdb69e6ed3ed412c17737b7b8575f",
+  "source": "https://github.com/a2ui-project/a2ui",
+  "toolchain": {
+    "node": "24.22.3",
+    "npm": "11.19.1",
+    "typescript": "6.0.3",
+    "prettier": "3.8.4"
+  },
+  "patches": {
+    "pointer-segments.patch": "0ec6f03118fd0f96f54edc24a79cf9d9bf07a01801ee4633a137f94f40e16259",
+    "strict-build.patch": "1bb72f929ef3d7069ea811df0c6eeebe086833f9052f434b318ad935bddde2ae",
+    "strict-declarations.patch": "79267e7012f77a389d9e7080f0a90c996e74938153a0cbdae8b634a829d500d8"
+  },
+  "sourceLockSha256": "6906c577eb65c809f890e0a780956433df268f92628734ea68142d53f828c3c9",
+  "upstream": {
+    "@a2ui/web_core": {
+      "version": "0.17.0",
+      "url": "https://registry.npmjs.org/@a2ui/web_core/-/web_core-0.17.0.tgz",
+      "sha256": "d9d8e174a9280f19cf94c80931e1a8611e649a00d92b8f411acc55f9f7f24f33",
+      "integrity": "sha512-L6csYlyQk5G3JKaYzA1nppDkEk98t0JItB+cHZ6JcQP6+TXpY4nArxXN9i7DMxS1EGeOUx8cgbdjMbWePbCehw==",
+      "manifest": "upstream-web_core.json",
+      "manifestSha256": "609f2f9a2a39d96cec5f2c55b1f0daeb4e020d5e9187eb091da7f04883282847"
+    },
+    "@a2ui/react": {
+      "version": "0.17.0",
+      "url": "https://registry.npmjs.org/@a2ui/react/-/react-0.17.0.tgz",
+      "sha256": "72699135164ad892bdb68e0d65e90ec16e5bb8600f47da664064301749bef858",
+      "integrity": "sha512-mDBFRJ8/qIoIQvPCwLCzZs76vYIPl3qyyFZvBLqDUzTaN7w2FraMWmQ1cbhRz3ZrjC7ez604YuyzlEf2MVXfcg==",
+      "manifest": "upstream-react.json",
+      "manifestSha256": "23629ef9a358003d50b06a255a346693ca130e2c29903ddb40731743ad47accb"
+    }
+  },
+  "fork": {
+    "filename": "a2ui-web_core-0.17.0.tgz",
+    "sha256": "5d203e8095b69e22bc47696473576c4f4d54ada82316effb1b39e9d431a89df7",
+    "integrity": "sha512-rH8optn3oim76XbGPoX1lYItp+5mXPdBqSuYGYFAQxAKKPZd4Y5s+gqEE/Lx0qQsEiCPYGMcuJqkL4vry7B2fA==",
+    "manifest": "fork-web_core.json"
+  }
+}

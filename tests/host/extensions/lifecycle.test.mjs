@@ -263,16 +263,18 @@ test('failed provider shutdown still closes the independent UI store while retai
   await assert.rejects(host.close(), /Host shutdown failed/); assert.equal(closed.length, 1);
 });
 
-test('a drained UI disconnect error closes its store before releasing directory ownership', async t => {
+test('a drained UI socket cleanup error closes its store before releasing directory ownership', async t => {
   const { UiStore } = await import('../../../apps/host/build/tsc/ui-store.js');
   const { requestUi } = await import('../../../apps/host/build/tsc/ui-control.js');
-  const { join } = await import('node:path');
+  const { mkdir, rename } = await import('node:fs/promises');
   const close = UiStore.prototype.close, closed = [];
   t.mock.method(UiStore.prototype, 'close', function () { close.call(this); closed.push(this); });
-  t.mock.method(UiStore.prototype, 'endUiSession', () => { throw new Error('Recorded disconnect persistence failure'); });
   const configured = options(t);
   const host = await startBrowserHost({ agentStartup: { kind: 'recorded' }, ...configured, extensions: { kind: 'transient', entries: [] } });
-  await requestUi(join(configured.directory, 'ui.sock'), { op: 'context' });
+  const socket = join(configured.directory, 'ui.sock');
+  await requestUi(socket, { op: 'context' });
+  await rename(socket, join(configured.directory, 'drained.sock'));
+  await mkdir(socket);
   await assert.rejects(host.close(), /Host shutdown failed/);
   assert.equal(closed.length, 1); assert.throws(() => closed[0].db.prepare('SELECT 1'), /closed|not open/i);
   const released = ownDirectory(configured.directory); released.close();

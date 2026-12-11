@@ -1,5 +1,7 @@
 # Frontend tool coordination
 
+A2UI buttons use the scoped conversation action service. Frontend tool registration and approval remain part of the executable extension lifecycle. [UI format decisions](../architecture/ui-format-decisions.md).
+
 `frontendToolsFor(host)` from `@openpane/host/frontend-tools` coordinates frontend calls in the SQLite database of the supplied `openLocalHost` handle. The core `@openpane/host` entry does not load the AG-UI runtime. The explicit subpath uses the handle's existing connection, transactions and live authorization; it does not open a second database connection. Its producer port belongs to trusted provider and host-policy wiring. Its client port belongs to a transport that has already authenticated the executing device. These ports do not authenticate request payloads themselves.
 
 ```ts

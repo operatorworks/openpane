@@ -1,5 +1,7 @@
 # Customize OpenPane
 
+Executable app and shell customization uses React and TypeScript. For agent-authored conversation surfaces, use the [A2UI catalog and scoped CLI](../customization/agent-experiences.md).
+
 Choose the format that matches the change. A repository is useful for code authoring; it is not required to choose an appearance or exchange colors.
 
 | Change | Owner and format | Apply it |
@@ -18,26 +20,17 @@ Open **Settings → Appearance**. Select System, Light or Dark. System follows O
 
 **Export starter palette** gives you a complete pair based on builtin colors. The template also contains [review-palette.json](../../templates/customization/review-palette.json). The namespace/name declared in an imported file are metadata, not verified publisher identity. The digest identifies content, not safety or authorship.
 
-V1 contains exactly these fields:
+Palette exchange uses the [OpenPane DTCG 2025.10 color profile](../../packages/theme/tokens/README.md). The profile requires both modes and all twelve roles, with opaque sRGB values. The label is trimmed and normalized to NFC. Namespace and name must each start with a lowercase ASCII letter and contain 1–32 lowercase letters, digits or hyphens.
 
-```json
-{
-  "kind": "openpane-palette",
-  "version": 1,
-  "namespace": "personal",
-  "name": "review",
-  "label": "Quiet review",
-  "colors": { "light": {}, "dark": {} }
-}
-```
+To use a hex color in the starter document, convert each red, green and blue byte to decimal and divide by 255. For example, `#236648` gives `[0.13725490196078433, 0.4, 0.2823529411764706]` for `components`.
 
-The empty maps above show structure only. Each must contain every role in this order: `canvas`, `surface`, `raised`, `text`, `muted`, `border`, `controlBorder`, `accent`, `onAccent`, `danger`, `onDanger`, `focus`. Use exactly six hexadecimal digits after `#`. Start from a complete exported document rather than importing the structure example. No extra fields, CSS expressions, scripts, assets or network references are accepted. Namespace and name match `^[a-z][a-z0-9-]{0,31}$`; the trimmed, NFC-normalized label is nonblank and at most 64 characters. Import accepts at most 64 KiB and the library stores at most 64 resources.
+SHA-256 of the canonical UTF-8 document identifies a version. Reordering keys, normalizing labels and changing color values within the same quantized RGB byte produce the same identity. Different versions of a logical name can coexist. Importing a file leaves the current selection in place.
 
-Canonical JSON has the field order shown above, followed by `light` then `dark` and the fixed role order. It has no incidental whitespace; colors are lowercase, labels normalized, and bytes are UTF-8. SHA-256 of those bytes identifies a version. Reordering input keys or changing hex case does not create a new version. Editing a color does; versions with the same logical name coexist, and reimport never replaces a selected version. WebCrypto must be available to verify palette identity; otherwise OpenPane retains data and reports that palette verification is unavailable.
+The active IndexedDB store is `palettes-dtcg`. A profile upgraded from version 1 keeps the old `palettes` store. **Export archived palettes** saves its raw pre-DTCG records for recovery. To recover a color, copy its value into a DTCG starter document and import that document. A saved selection with a missing palette uses builtin colors.
 
 Preferences and palette data belong to this origin and browser/webview profile. Different workspace/launcher ports and bundled native mode can have separate stores. They do not sync. **Edit preferences JSON**, Import and Export provide manual portability. Import preferences before palettes if useful: missing references are retained with builtin fallback. A stale editor refuses to overwrite newer saved changes and keeps your draft.
 
-Recovery and Settings use builtin colors even when content colors are unreadable. **Restore default appearance** immediately restores System/builtin and attempts to save it. **Restore default view** immediately disables executable UI, preserves namespace/slot choices and attempts to save that choice. Both report failed persistence honestly and preserve your conversation/draft. **Reset saved preferences** repairs supported malformed records to safe defaults with executable UI off, while retaining imported resources and host data. Unsupported future versions are preserved. Explicit Retry freshly reads supported saved settings; focus or reconnect cannot silently undo recovery.
+Recovery and Settings use builtin colors even when content colors are unreadable. **Restore default appearance** immediately restores System/builtin and attempts to save it. **Restore default view** immediately disables executable UI, preserves namespace/slot choices and attempts to save that choice. Both report failed persistence honestly and preserve your conversation/draft. **Reset saved preferences** clears the active palette library and restores safe preferences with executable UI off. The archived palette store, conversations and drafts remain available. Unsupported future versions are preserved. Explicit Retry freshly reads supported saved settings; focus or reconnect cannot silently undo recovery.
 
 ## Try a module without committing
 

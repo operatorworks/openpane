@@ -112,6 +112,7 @@ export class PersonalizationSession {
   replacePreferences(input: { readonly expectedEpoch: number; readonly expectedRevision: number; readonly document: DesktopPreferencesV1 }): Promise<PersonalizationOutcome> {
     return this.run(() => this.storage.replacePreferences(input), 'matching');
   }
+  exportArchivedPalettes(): Promise<string | null> { return this.storage.exportArchivedPalettes(); }
   importPalette(text: string): Promise<PersonalizationOutcome> { return this.run(() => this.storage.importPalette(text)); }
   selectPalette(digest: PaletteDigest | null): Promise<PersonalizationOutcome> { return this.run(() => this.storage.selectPalette(digest)); }
   removePalette(key: IDBValidKey): Promise<PersonalizationOutcome> { return this.run(() => this.storage.removePalette(key)); }

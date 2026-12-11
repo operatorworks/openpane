@@ -1,1 +1,1 @@
-export { EventSchema } from '@ag-ui/core/schemas';
+export { ActivitySnapshotEventSchema, EventSchema } from '@ag-ui/core/schemas';

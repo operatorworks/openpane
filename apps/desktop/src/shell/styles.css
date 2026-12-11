@@ -1,5 +1,6 @@
 @layer openpane-foundation, openpane-application, openpane-authored;
 @import '@openpane/ui-primitives/styles.css' layer(openpane-foundation);
+@import '../application/a2ui/surface.css' layer(openpane-application);
 
 @layer openpane-application {
 

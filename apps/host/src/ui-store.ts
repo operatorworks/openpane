@@ -1,12 +1,15 @@
+import { DisplayActions } from './ui-display-actions.js';
+import { ServiceError } from '@openpane/contracts/service';
+import type { ServiceRequest } from '@openpane/contracts/service';
 import { DatabaseSync } from 'node:sqlite';
 import { chmodSync, lstatSync, openSync, closeSync, constants, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ApplyReceipt, NativePlacementTarget, UiClientSnapshot, ExperienceBundle, UiAppearance, UiSelection, WindowContext } from '@openpane/contracts';
-import { canonicalJson, experienceSchema, EXPERIENCE_STYLE_DISCOVERY, HOME_PANE_KINDS, parseUiAppearance, parseUiSelection, parseApplyReceipt, DISPLAY_PAGE_LIMITS, isUiRecoveryRequest, receiptCohortLimit } from '@openpane/contracts';
+import { canonicalJson, parseUiAppearance, parseUiSelection, parseApplyReceipt, DISPLAY_PAGE_LIMITS, sameScope, isUiRecoveryRequest, receiptCohortLimit } from '@openpane/contracts';
 import { count, identifier, record } from '@openpane/contracts/decode';
 import { parseExperienceBundle, sha256 } from './experience-bundle.js';
-import { UiRefusal } from './ui-protocol.js';
+import { checkRequestEpoch, RETIRED_EXPERIENCE, UiRefusal } from './ui-protocol.js';
 import type { UiRequest } from './ui-protocol.js';
 import { UiDisplayStore } from './ui-display-store.js';
 import { displayMetadataUsage } from './ui-display-db.js';
@@ -21,7 +24,7 @@ interface StoreState {
   readonly selection: UiSelection; readonly healthy: UiAppearance;
   readonly recovery: { readonly requestId: string; readonly requestDigest: string; readonly result: ApplyReceipt } | null;
 }
-interface Session { readonly context: WindowContext; readonly visible: boolean; readonly sequence: number; readonly seen: number; readonly digest: string | null; readonly stagedDigest: string | null; readonly initialized: boolean; readonly nativePlacement: boolean; readonly paintedGeneration: number | null }
+interface Session { readonly display: DisplaySubscription | null; readonly context: WindowContext; readonly visible: boolean; readonly sequence: number; readonly seen: number; readonly digest: string | null; readonly stagedDigest: string | null; readonly initialized: boolean; readonly nativePlacement: boolean; readonly paintedGeneration: number | null }
 function text(value: unknown): string { if (typeof value !== 'string') throw new Error('Corrupt UI store text'); return value; }
 function departedParticipant(participant: ApplyReceipt['participants'][number]): ApplyReceipt['participants'][number] {
   return { ...participant, visual: { kind: 'departed' }, placement: participant.placement.kind === 'pending'
@@ -59,6 +62,7 @@ export function receiptStatus(receipt: ApplyReceipt) {
 export class UiStore {
   private readonly db: DatabaseSync;
   private readonly display: UiDisplayStore;
+  private readonly displayActions: DisplayActions;
   private state: StoreState;
   private readonly sessions = new Map<string, Session>();
   private readonly highestPresence = new Map<string, number>();
@@ -95,8 +99,10 @@ export class UiStore {
       this.state = row ? parseState(JSON.parse(text(row.value))) : initial();
       const notice = this.db.prepare('SELECT value FROM ui_recovery_notice WHERE id=1').get();
       this.recoveryReason = notice ? text(notice.value) : null;
+      const displayWrite = <T>(run: () => T) => this.databaseTransaction('BEGIN IMMEDIATE', run);
       this.display = new UiDisplayStore({ db: this.db, hostId, epoch: () => this.state.epoch, checkScope,
-        transaction: run => this.transaction(run), readTransaction: run => this.readTransaction(run), capacity: (bytes, entries) => this.capacity(bytes, entries), notify: () => this.notify() });
+        transaction: displayWrite, readTransaction: run => this.databaseTransaction('BEGIN', run), capacity: (bytes, entries) => this.capacity(bytes, entries), notify: () => this.notify() });
+      this.displayActions = new DisplayActions(this.db, this.display, displayWrite, (bytes, entries) => this.capacity(bytes, entries));
       this.transaction(() => {
         this.recoveryReason = this.validateSelection() ?? this.recoveryReason;
         for (const row of this.db.prepare('SELECT id,result FROM ui_receipts').all()) {
@@ -111,47 +117,43 @@ export class UiStore {
     } catch (error) { this.db.close(); throw error; }
   }
   private validateSelection(): string | null {
-    const normalize = (appearance: UiAppearance): UiAppearance => {
-      if (appearance.kind === 'builtin') return appearance;
-      try { this.bundle(appearance.digest); return appearance; }
-      catch { this.manifests.delete(appearance.digest); return { kind: 'builtin' }; }
-    };
+    const normalize = (appearance: UiAppearance): UiAppearance =>
+      appearance.kind === 'builtin' ? appearance : { kind: 'builtin' };
     const selected = normalize(this.state.selection.selected), previousHealthy = normalize(this.state.selection.previousHealthy), healthy = normalize(this.state.healthy);
     const changed = selected !== this.state.selection.selected;
     const recovered = changed || previousHealthy !== this.state.selection.previousHealthy || healthy !== this.state.healthy;
     this.state = { ...this.state, healthy, selection: { ...this.state.selection, selected, previousHealthy,
       revision: changed ? next(this.state.selection.revision) : this.state.selection.revision,
       deliveryGeneration: changed ? next(this.state.selection.deliveryGeneration) : this.state.selection.deliveryGeneration } };
-    return recovered ? 'A missing or invalid experience reference (including unsupported versions) was restored to builtin. Reauthor the bundle using experience schema; saved conversations and cards are unchanged.' : null;
+    return recovered ? 'A retired declarative experience was restored to builtin. Archived appearance bytes remain in the profile.' : null;
   }
-  private readTransaction<T>(run: () => T): T {
+  private databaseTransaction<T>(begin: 'BEGIN' | 'BEGIN IMMEDIATE', run: () => T): T {
     if (this.closed) throw new UiRefusal('unavailable', 'UI store is closed');
-    this.db.exec('BEGIN');
+    this.db.exec(begin);
     try { const result = run(); this.db.exec('COMMIT'); return result; }
     catch (error) { try { if (this.db.isTransaction) this.db.exec('ROLLBACK'); } catch {} throw error; }
   }
   private transaction<T>(run: () => T): T {
-    if (this.closed) throw new UiRefusal('unavailable', 'UI store is closed');
     const before = this.state, sessions = new Map(this.sessions), highestPresence = new Map(this.highestPresence), recoveryReason = this.recoveryReason;
-    this.db.exec('BEGIN IMMEDIATE');
     try {
-      const result = run();
-      this.db.prepare('INSERT OR REPLACE INTO ui_state(id,value) VALUES (1,?)').run(canonicalJson(this.state));
-      if (this.recoveryReason === null) this.db.exec('DELETE FROM ui_recovery_notice');
-      else this.db.prepare('INSERT OR REPLACE INTO ui_recovery_notice(id,value) VALUES (1,?)').run(this.recoveryReason);
-      this.db.exec('COMMIT'); return result;
+      return this.databaseTransaction('BEGIN IMMEDIATE', () => {
+        const result = run();
+        this.db.prepare('INSERT OR REPLACE INTO ui_state(id,value) VALUES (1,?)').run(canonicalJson(this.state));
+        if (this.recoveryReason === null) this.db.exec('DELETE FROM ui_recovery_notice');
+        else this.db.prepare('INSERT OR REPLACE INTO ui_recovery_notice(id,value) VALUES (1,?)').run(this.recoveryReason);
+        return result;
+      });
     } catch (error) {
       this.state = before; this.recoveryReason = recoveryReason;
       this.highestPresence.clear(); for (const [key, sequence] of highestPresence) this.highestPresence.set(key, sequence);
       this.manifests.clear(); this.sessions.clear(); for (const [id, session] of sessions) this.sessions.set(id, session);
-      try { if (this.db.isTransaction) this.db.exec('ROLLBACK'); } catch {}
       throw error;
     }
   }
   private notify(): void { this.change = next(this.change); for (const listener of this.listeners) listener(); }
   context(): object {
     return { version: 1, hostId: this.hostId, profileId: this.state.profileId, requestEpoch: this.state.epoch, recoveryGeneration: this.state.recoveryGeneration,
-      revision: this.state.selection.revision, selection: this.state.selection, capabilities: ['experiences-v2', 'display-v1'], fault: this.recoveryReason };
+      revision: this.state.selection.revision, selection: this.state.selection, capabilities: ['display-a2ui-v1'], fault: this.recoveryReason };
   }
   bundle(digest: string): ExperienceBundle {
     const row = this.db.prepare('SELECT value FROM ui_bundles WHERE digest=?').get(digest);
@@ -176,10 +178,6 @@ export class UiStore {
     const value = canonicalJson(receipt);
     this.db.prepare(`INSERT INTO ui_receipts(id,request_digest,result,generation,reserved_bytes) VALUES (?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET result=excluded.result`).run(receipt.requestId, receipt.requestDigest, value, receipt.deliveryGeneration, this.receiptBytes(receipt));
-  }
-  private checkEpoch(id: string): void {
-    if (!/^\d+:[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(id)) throw new UiRefusal('invalid-input', 'Request ID must be EPOCH:UUID from ui context');
-    if (id.split(':')[0] !== String(this.state.epoch)) throw new UiRefusal('expired', 'Request epoch expired; inspect ui context');
   }
   private expire(heartbeats: ReadonlySet<string> = new Set()): void {
     const now = Date.now();
@@ -217,7 +215,7 @@ export class UiStore {
     if (request.op === 'restore') {
       if (!new RegExp(`^recovery:${request.expectedRecoveryGeneration}:[\\da-f]{8}-[\\da-f]{4}-[\\da-f]{4}-[\\da-f]{4}-[\\da-f]{12}$`, 'i').test(request.requestId)) throw new UiRefusal('invalid-input', 'Use recovery:GENERATION:UUID');
       if (request.expectedRecoveryGeneration !== this.state.recoveryGeneration) throw new UiRefusal('expired', 'Recovery generation expired');
-    } else { this.checkEpoch(request.requestId); this.capacity(); }
+    } else { checkRequestEpoch(request.requestId, this.state.epoch); this.capacity(); }
     if (request.expectedRevision !== this.state.selection.revision) throw new UiRefusal('stale-revision', `Current UI revision is ${this.state.selection.revision}`);
     this.expire();
     const cohortLimit = receiptCohortLimit(request.requestId);
@@ -262,7 +260,7 @@ export class UiStore {
     const receipt = this.readReceipt(id);
     if (receipt) return { receipt, outcome: receiptStatus(receipt), ...(receipt.participants.length ? {} : { instruction: 'No compatible clients. Run ./openpane to launch a compatible desktop.' }) };
     if (isUiRecoveryRequest(id)) throw new UiRefusal('expired', 'Recovery record expired');
-    this.checkEpoch(id); throw new UiRefusal('not-found', 'UI request not found');
+    checkRequestEpoch(id, this.state.epoch); throw new UiRefusal('not-found', 'UI request not found');
   }
   private present(request: Extract<UiRequest, { op: 'state' }>): void {
     const context = request.context;
@@ -275,7 +273,7 @@ export class UiStore {
     for (const [id, session] of this.sessions) if (id !== context.documentIncarnation && session.context.brokerInstance === context.brokerInstance && session.context.label === context.label) { this.depart(id); this.sessions.delete(id); }
     if (!previous && this.sessions.size >= 64) throw new UiRefusal('capacity', 'Too many UI sessions; close windows');
     this.highestPresence.set(logicalWindow, request.presenceSequence);
-    this.sessions.set(context.documentIncarnation, { context, visible: request.visible, seen: Date.now(), sequence: request.presenceSequence, digest: previous?.digest ?? null, stagedDigest: previous?.stagedDigest ?? null, initialized: previous?.initialized ?? false, nativePlacement: request.nativePlacement === true, paintedGeneration: previous?.paintedGeneration ?? null });
+    this.sessions.set(context.documentIncarnation, { context, display: request.visible ? request.display ?? null : null, visible: request.visible, seen: Date.now(), sequence: request.presenceSequence, digest: previous?.digest ?? null, stagedDigest: previous?.stagedDigest ?? null, initialized: previous?.initialized ?? false, nativePlacement: request.nativePlacement === true, paintedGeneration: previous?.paintedGeneration ?? null });
   }
   private stageSelection(session: string): void {
     const current = this.sessions.get(session), digest = digestOf(this.state.selection.selected);
@@ -347,12 +345,27 @@ export class UiStore {
       if (changed) this.writeReceipt({ ...receipt, participants });
     }
   }
-  endUiSession(owner: string): void { this.display.interrupt(owner); }
+  displayAction(request: Extract<ServiceRequest, { op: 'a2ui-action' }>, actor: string,
+    port: Parameters<DisplayActions['act']>[3]) {
+    return this.displayActions.act(request, actor, () => {
+      const session = this.sessions.get(request.windowId);
+      if (this.closed || !session?.visible || Date.now() - session.seen > PRESENCE_MS ||
+        session.context.hostId !== this.hostId || session.context.profileId !== this.state.profileId ||
+        !session.display || session.display.subscriptionId !== request.subscriptionId ||
+        !sameScope(session.display.scope, request.scope) ||
+        (session.context.role === 'chat' && !sameScope(session.context.scope, request.scope))) {
+        throw new ServiceError('forbidden', 'The window is no longer subscribed to this conversation');
+      }
+    }, port);
+  }
   readDisplay(subscription: DisplaySubscription, options?: { readonly items?: number; readonly bytes?: number }) { return this.display.read(subscription, options); }
   private displayDelivery(subscription: DisplaySubscription | null | undefined, options?: { readonly items?: number; readonly bytes?: number }): DisplayDelivery | null {
     if (!subscription) return null;
     try { const page = this.display.read(subscription, options); return page === null ? null : { kind: 'page', page }; }
-    catch { return { kind: 'unavailable', scope: subscription.scope, subscriptionId: subscription.subscriptionId, from: subscription.cursor, reason: 'Card data is unavailable. Refresh cards, or repair the affected UI data.' }; }
+    catch (error) {
+      return { kind: 'unavailable', scope: subscription.scope, subscriptionId: subscription.subscriptionId, from: subscription.cursor,
+        reason: error instanceof UiRefusal ? error.message : 'Conversation surfaces are unavailable.' };
+    }
   }
   private relay(request: Extract<UiRequest, { readonly op: 'relay' }>): object {
     const pairs = this.transaction(() => {
@@ -400,14 +413,14 @@ export class UiStore {
     this.relayPositions.set(request.main.documentIncarnation, (position + 1) % Math.max(1, pairs.length));
     return response;
   }
-  async execute(request: UiRequest, session?: { readonly owner: string }): Promise<unknown> {
+  async execute(request: UiRequest): Promise<unknown> {
     switch (request.op) {
       case 'context': return this.context();
       case 'placement-reserve': case 'placement-idle': case 'placement-failed': {
         const result = this.transaction(() => this.placement(request)); this.notify(); return result;
       }
       case 'targets': return this.targets(request.after);
-      case 'schema': return { manifest: experienceSchema, ...EXPERIENCE_STYLE_DISCOVERY, panes: HOME_PANE_KINDS, density: ['comfortable', 'compact'], transcript: ['bubbles', 'lines'] };
+      case 'schema': return { kind: 'retired', message: RETIRED_EXPERIENCE };
       case 'apply': case 'refresh': case 'restore': {
         const receipt = this.transaction(() => this.select(request)); this.notify(); return { receipt, outcome: receiptStatus(receipt) };
       }
@@ -417,7 +430,7 @@ export class UiStore {
         const result = this.transaction(() => {
         const abandonWaits = request.abandonWaits === true, previous = this.state.compaction;
         const result = (compact: Compaction) => ({ previousEpoch: compact.fromEpoch, epoch: compact.toEpoch, abandonedWaits: compact.abandonWaits,
-          retained: 'Drafts, active cards, native intents, non-abandoned query attempts and the reserved recovery replay are retained' });
+          retained: 'Drafts, current surfaces and tombstones, action reservations, native intents and the reserved recovery replay are retained' });
         if (previous?.fromEpoch === request.expectedEpoch) {
           if (previous.abandonWaits !== abandonWaits) throw new UiRefusal('conflict', 'Compaction replay changed abandon-waits');
           return result(previous);
@@ -441,7 +454,7 @@ export class UiStore {
         return result;
       }
       case 'prune': return this.transaction(() => {
-        this.checkEpoch(request.requestId);
+        checkRequestEpoch(request.requestId, this.state.epoch);
         const digest = sha256(canonicalJson(request));
         const replay = this.db.prepare('SELECT request_digest,result FROM ui_operations WHERE id=?').get(request.requestId);
         if (replay) {
@@ -514,7 +527,7 @@ export class UiStore {
         });
         this.notify(); return result;
       }
-      default: return this.display.execute(request, session?.owner ?? null);
+      default: return this.display.execute(request);
     }
   }
   close(): void { if (this.closed) return; try { this.display.close(); } finally { this.notify(); this.closed = true; this.db.close(); } }

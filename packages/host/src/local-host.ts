@@ -59,7 +59,8 @@ export interface LocalHost<E, P> {
   installation(scope: ConversationScope): ConversationInstallation | null;
   inspect(scope: ConversationScope): { readonly installation: ConversationInstallation; readonly snapshot: Snapshot<P> };
   append(scope: ConversationScope, output: HostOutput<E>): void;
-  conversation(scope: ConversationScope, actor?: FrontendSendActor): ConversationPort<E, P>;
+  /** A thrown assertion stops admission. It runs before each attempt, including a retry after blocker settlement. */
+  conversation(scope: ConversationScope, actor?: FrontendSendActor, admission?: { readonly beforeAdmission: () => void }): ConversationPort<E, P>;
   reconcile(scope: ConversationScope, id: string, actor?: FrontendSendActor): Promise<Receipt | null>;
   /** Stops waiting on a provider send that blocks its conversation and is not being dispatched. Never says whether it took effect. */
   abandon(scope: ConversationScope, id: string, actor?: FrontendSendActor): Promise<Receipt | null>;
@@ -433,7 +434,7 @@ export function openLocalHost<E, P>(options: LocalHostOptions<E, P>): LocalHost<
     append(scope: ConversationScope, output: HostOutput<E>): void {
       store.append(authorized(scope), output);
     },
-    conversation(value: ConversationScope, actor?: FrontendSendActor): ConversationPort<E, P> {
+    conversation(value: ConversationScope, actor?: FrontendSendActor, admission?: { readonly beforeAdmission: () => void }): ConversationPort<E, P> {
       const scope = authorized(value);
       return {
         scope,
@@ -451,17 +452,20 @@ export function openLocalHost<E, P>(options: LocalHostOptions<E, P>): LocalHost<
           const assertSubmitter = () => { authorized(scope); if (actor) assertFrontendSendActor(actor); };
           const image = command.version === 1 && command.body.kind === 'send' && command.body.imageId !== undefined;
           const inputCapability = imageInput(target);
-          const admit = () => store.admit(command, image && inputCapability.kind === 'unsupported'
-            ? inputCapability : provider ? command.body.kind === 'send' && closure(store.creation(scope))
-            ? { kind: 'unsupported', reason: 'conversation-closed' } : { kind: 'supported' } : command.version === 2
-            ? { kind: 'unsupported', reason: 'frontend-offers-unsupported' } : command.body.kind === 'revoke-permission'
-            ? { kind: 'unsupported', reason: 'permission-management-unsupported' } : driver?.capability(command) ??
-            { kind: 'unsupported', reason: 'This conversation’s agent is unavailable or belongs to a different agent or workspace.' }, driver?.installation,
-            registry ? (original, operation, action) => {
-              const captured = registry.captureCommand(original, action, operation);
-              assertSubmitter();
-              return captured;
-            } : undefined, actor);
+          const admit = () => {
+            admission?.beforeAdmission();
+            return store.admit(command, image && inputCapability.kind === 'unsupported'
+              ? inputCapability : provider ? command.body.kind === 'send' && closure(store.creation(scope))
+              ? { kind: 'unsupported', reason: 'conversation-closed' } : { kind: 'supported' } : command.version === 2
+              ? { kind: 'unsupported', reason: 'frontend-offers-unsupported' } : command.body.kind === 'revoke-permission'
+              ? { kind: 'unsupported', reason: 'permission-management-unsupported' } : driver?.capability(command) ??
+              { kind: 'unsupported', reason: 'This conversation’s agent is unavailable or belongs to a different agent or workspace.' }, driver?.installation,
+              registry ? (original, operation, action) => {
+                const captured = registry.captureCommand(original, action, operation);
+                assertSubmitter();
+                return captured;
+              } : undefined, actor);
+          };
           let admitted = admit();
           if (provider && command.body.kind === 'send' && admitted.kind === 'rejected' && admitted.reason === 'send-awaiting-confirmation') {
             try { if (!await settleSendBlocker(scope, actor)) return admitted; }

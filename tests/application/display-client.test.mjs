@@ -1,76 +1,139 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DisplayClient } from '../../apps/desktop/dist/application/display-client.js';
+import { publication, scope } from '../a2ui/transport-fixture.mjs';
 
-const a = { hostId: 'host', conversationId: 'A' }, b = { ...a, conversationId: 'B' };
-const publication = (scope, n) => ({ scope, publicationId: `pub-${n}`, sequence: n, publishedAtMs: n, digest: 'a'.repeat(64),
-  event: { type: 'CUSTOM', name: 'openpane.datadog.metrics.v1', value: { schemaVersion: 1, title: 'CPU', query: 'metric', fromMs: 0, toMs: 1000, fetchedAtMs: 1000, series: [] } } });
-const snapshot = (subscription, publications, next, snapshotId = 'snapshot', highWater = 20) => ({ kind: 'page', page: { kind: 'snapshot', scope: subscription.scope, subscriptionId: subscription.subscriptionId, from: subscription.cursor, snapshotId, highWater, publications, next } });
-const live = sequence => ({ kind: 'live', epoch: 1, sequence });
-const changes = (subscription, values, sequence) => ({ kind: 'page', page: { kind: 'changes', highWater: sequence, scope: subscription.scope, subscriptionId: subscription.subscriptionId, from: subscription.cursor, changes: values, next: live(sequence) } });
+const live = sequence => ({ kind: 'live', sequence, epoch: 1 });
+function fixture() {
+  const client = new DisplayClient();
+  client.profile('profile', scope.hostId);
+  client.select(scope);
+  const page = data => {
+    const current = client.subscription();
+    return { kind: 'page', page: { scope: current.scope, subscriptionId: current.subscriptionId, from: current.cursor, ...data } };
+  };
+  const snapshot = (publications, highWater, next = live(highWater)) =>
+    page({ kind: 'snapshot', snapshotId: 'snapshot', highWater, publications, next });
+  const delta = (publications, highWater) => page({ kind: 'changes', highWater, next: live(highWater),
+    changes: publications.map(publication => ({ kind: 'published', publication })) });
+  return { client, page, snapshot, delta };
+}
 
-test('a delayed A response cannot enter B, or a newer subscription to A', () => {
-  const client = new DisplayClient(); client.profile('profile', 'host'); client.select(a);
-  const old = client.subscription(), reply = snapshot(old, [publication(a, 1)], live(20));
-  client.select(b); assert.equal(client.accept(reply), false); assert.deepEqual(client.getSnapshot().publications, []);
-  client.select(a); assert.notEqual(client.subscription().subscriptionId, old.subscriptionId);
-  assert.equal(client.accept(reply), false); assert.deepEqual(client.getSnapshot().publications, []);
-  const current = client.subscription(); assert.equal(client.accept(snapshot(current, [publication(a, 1)], live(20))), true);
-  assert.equal(client.getSnapshot().publications[0].scope.conversationId, 'A');
-});
-test('snapshot paging stages a fixed high-water image before later publications and removals', () => {
-  const client = new DisplayClient(); client.profile('profile', 'host'); client.select(a);
-  const first = client.subscription(), one = publication(a, 1), two = publication(a, 2), next = { kind: 'snapshot', snapshotId: 'snapshot', highWater: 20, after: 1 };
-  client.accept(snapshot(first, [one], next)); assert.equal(client.getSnapshot().kind, 'loading'); assert.deepEqual(client.getSnapshot().publications, []);
-  const second = client.subscription(); client.accept(snapshot(second, [two], live(20)));
-  assert.equal(client.getSnapshot().kind, 'ready'); assert.deepEqual(client.getSnapshot().publications, [one, two]);
-  assert.equal(client.accept(snapshot(first, [one], next)), false, 'an old cached page does not replay after the cursor advances');
-  client.accept(changes(client.subscription(), [{ kind: 'published', publication: publication(a, 21) }, { kind: 'removed', publicationId: 'pub-1', sequence: 22 }], 22));
-  assert.deepEqual(client.getSnapshot().publications.map(publication => publication.publicationId), ['pub-2', 'pub-21']);
-});
-test('reset and temporary data failure retain the last complete cards and snapshot refresh preserves their identities', () => {
-  const client = new DisplayClient(); client.profile('profile', 'host'); client.select(a); const one = publication(a, 1);
-  client.accept(snapshot(client.subscription(), [one], live(20))); const shown = client.getSnapshot().publications[0];
-  const current = client.subscription(); client.accept({ kind: 'unavailable', scope: a, subscriptionId: current.subscriptionId, from: current.cursor, reason: 'Storage unavailable' });
-  assert.equal(client.getSnapshot().kind, 'unavailable'); assert.equal(client.getSnapshot().publications[0], shown); assert.equal(client.needsPaging(), false);
-  client.accept({ kind: 'page', page: { kind: 'reset', scope: a, subscriptionId: current.subscriptionId, from: current.cursor } });
-  assert.equal(client.getSnapshot().kind, 'loading'); assert.equal(client.subscription().cursor, null); assert.equal(client.getSnapshot().publications[0], shown);
-  client.accept(snapshot(client.subscription(), [structuredClone(one)], live(20), 'replacement'));
-  assert.equal(client.getSnapshot().publications[0], shown);
-  const ready = client.getSnapshot(); client.accept(changes(client.subscription(), [], 20)); assert.equal(client.getSnapshot(), ready, 'an idle page does not recreate cards');
-});
-test('profile changes drop old staged data and scope objects cannot mutate an in-flight subscription', () => {
-  const client = new DisplayClient(), selected = { ...a }; client.profile('profile', 'host'); client.select(selected);
-  const previous = client.subscription(); selected.conversationId = 'B'; assert.equal(previous.scope.conversationId, 'A');
-  const reply = snapshot(previous, [publication(a, 1)], live(20)); client.profile('replacement-profile', 'host');
-  assert.notEqual(client.subscription().subscriptionId, previous.subscriptionId); assert.equal(client.accept(reply), false); assert.deepEqual(client.getSnapshot().publications, []);
-  client.profile('other-profile', 'other-host'); assert.equal(client.subscription(), null); assert.equal(client.getSnapshot().kind, 'unavailable');
+test('display client stages snapshot pages and applies later revisions in first-publication order', () => {
+  const { client, snapshot, delta } = fixture();
+  const first = publication({ surfaceId: 'first' }), second = publication({ surfaceId: 'second', sequence: 2 });
+  const firstPage = snapshot([first], 2, { kind: 'snapshot', after: 1, highWater: 2, snapshotId: 'snapshot' });
+  assert.equal(client.accept(firstPage), true);
+  assert.equal(client.getSnapshot().kind, 'loading');
+  assert.equal(client.needsPaging(), true);
+  assert.deepEqual(client.getSnapshot().publications, []);
+  assert.equal(client.accept(snapshot([second], 2)), true);
+  assert.deepEqual(client.getSnapshot().publications, [first, second]);
+  assert.equal(client.accept(firstPage), false);
+  assert.deepEqual(client.subscription().cursor, live(2));
+  const revision = publication({ surfaceId: 'first', revision: 2, sequence: 3, position: 1 });
+  const changes = delta([revision], 3);
+  assert.equal(client.accept(changes), true);
+  assert.deepEqual(client.getSnapshot().publications, [revision, second]);
+  const ready = client.getSnapshot();
+  assert.equal(client.accept(changes), false);
+  assert.equal(client.accept(delta([], 3)), false);
+  assert.equal(client.getSnapshot(), ready);
 });
 
-for (const samePage of [false, true]) test(`removed card identity remains immutable across changes (same page ${samePage})`, () => {
-  const client = new DisplayClient(); client.profile('profile', 'host'); client.select(a); const original = publication(a, 1);
-  client.accept(snapshot(client.subscription(), [original], live(20)));
-  const removal = { kind: 'removed', publicationId: original.publicationId, sequence: 21 }, changed = { kind: 'published', publication: { ...original, sequence: 22, digest: 'b'.repeat(64) } };
-  if (samePage) client.accept(changes(client.subscription(), [removal, changed], 22));
-  else { client.accept(changes(client.subscription(), [removal], 21)); client.accept(changes(client.subscription(), [changed], 22)); }
+test('display client ignores stale scopes and subscriptions and rotates after refresh', () => {
+  const { client, snapshot } = fixture();
+  const stale = snapshot([publication()], 1);
+  client.select({ ...scope, conversationId: 'other' });
+  assert.equal(client.accept(stale), false);
+  assert.deepEqual(client.getSnapshot().publications, []);
+  const selected = { ...scope };
+  client.select(selected);
+  selected.conversationId = 'mutated';
+  assert.deepEqual(client.subscription().scope, scope);
+  assert.equal(client.accept(stale), false);
+  const first = publication();
+  const retired = snapshot([publication({ surfaceId: 'retired' })], 1);
+  assert.equal(client.accept(snapshot([first], 1)), true);
+  const { subscriptionId } = client.subscription();
+  client.refresh();
+  assert.notEqual(client.subscription().subscriptionId, subscriptionId);
+  assert.equal(client.accept(retired), false);
+  assert.equal(client.getSnapshot().kind, 'loading');
+  assert.deepEqual(client.getSnapshot().publications, [first]);
+  const inFlight = snapshot([first], 1);
+  client.profile('replacement', 'different-host');
+  assert.equal(client.subscription(), null);
+  assert.equal(client.accept(inFlight), false);
   assert.equal(client.getSnapshot().kind, 'unavailable');
-  assert.equal(client.subscription().cursor.sequence, samePage ? 20 : 21);
-  assert.deepEqual(client.getSnapshot().publications, samePage ? [original] : []);
+  assert.deepEqual(client.getSnapshot().publications, []);
 });
 
+test('display client resets once and preserves last good surfaces when replacement is invalid', () => {
+  const { client, page, snapshot, delta } = fixture();
+  const first = publication();
+  client.accept(snapshot([first], 1));
+  const conflicting = publication({ sequence: 3, revision: 2, position: 2 });
+  assert.equal(client.accept(delta([conflicting], 3)), true);
+  assert.equal(client.subscription().cursor, null);
+  assert.equal(client.getSnapshot().kind, 'loading');
+  assert.equal(client.needsPaging(), true);
+  assert.equal(client.accept(page({ kind: 'reset' })), false);
+  assert.equal(client.getSnapshot().kind, 'unavailable');
+  assert.deepEqual(client.getSnapshot().publications, [first]);
+  assert.equal(client.needsPaging(), false);
+  assert.equal(client.refresh(), true);
+  assert.equal(client.accept(snapshot([first], 1)), true);
+  assert.equal(client.getSnapshot().kind, 'ready');
+  assert.deepEqual(client.getSnapshot().publications, [first]);
+});
 
-test('successful display compaction retires old identity history without exhausting an open reader', () => {
-  const client = new DisplayClient(); client.profile('profile', 'host'); client.select(a); let sequence = 0;
-  client.accept(snapshot(client.subscription(), [], { kind: 'live', epoch: 1, sequence }, 'first', sequence));
-  for (let epoch = 1; epoch <= 9; epoch++) {
-    for (let n = 0; n < 512; n++) {
-      const card = publication(a, ++sequence);
-      const published = changes(client.subscription(), [{ kind: 'published', publication: card }], sequence); published.page.next.epoch = epoch; client.accept(published);
-      assert.equal(client.getSnapshot().kind, 'ready');
-      const removed = changes(client.subscription(), [{ kind: 'removed', publicationId: card.publicationId, sequence: ++sequence }], sequence); removed.page.next.epoch = epoch; client.accept(removed);
-    }
-    const current = client.subscription(); client.accept({ kind: 'page', page: { kind: 'reset', scope: a, subscriptionId: current.subscriptionId, from: current.cursor } });
-    client.accept(snapshot(client.subscription(), [], { kind: 'live', epoch: epoch + 1, sequence }, `epoch-${epoch + 1}`, sequence));
-    assert.equal(client.getSnapshot().kind, 'ready'); assert.deepEqual(client.getSnapshot().publications, []);
-  }
+test('compaction resets the cursor and restores a complete snapshot in the new epoch', () => {
+  const { client, page, snapshot } = fixture();
+  const first = publication();
+  client.accept(snapshot([first], 1));
+  assert.equal(client.accept(page({ kind: 'reset' })), true);
+  assert.equal(client.getSnapshot().kind, 'loading');
+  assert.deepEqual(client.getSnapshot().publications, [first]);
+  client.accept(snapshot([first], 1, { ...live(1), epoch: 2 }));
+  assert.equal(client.getSnapshot().kind, 'ready');
+  assert.deepEqual(client.getSnapshot().publications, [first]);
+  assert.equal(client.subscription().cursor.epoch, 2);
+});
+
+test('a partial changes page keeps content visible while loading and through disconnect', () => {
+  const { client, page, snapshot, delta } = fixture();
+  const first = publication();
+  client.accept(snapshot([first], 1));
+  client.accept(page({ kind: 'changes', highWater: 3, next: live(2), changes: [] }));
+  assert.equal(client.getSnapshot().kind, 'loading');
+  assert.deepEqual(client.getSnapshot().publications, [first]);
+  assert.equal(client.needsPaging(), true);
+  client.disconnected();
+  assert.equal(client.getSnapshot().kind, 'unavailable');
+  assert.deepEqual(client.getSnapshot().publications, [first]);
+  client.accept(delta([], 3));
+  assert.equal(client.getSnapshot().kind, 'ready');
+  assert.deepEqual(client.getSnapshot().publications, [first]);
+  assert.equal(client.needsPaging(), false);
+  assert.deepEqual(client.subscription().cursor, live(3));
+});
+
+test('a valid partial snapshot resumes paging after a disconnected refresh', () => {
+  const { client, snapshot } = fixture();
+  const first = publication({ surfaceId: 'first' });
+  const second = publication({ surfaceId: 'second', sequence: 2 });
+  assert.equal(client.accept(snapshot([first], 1)), true);
+  client.refresh();
+  client.disconnected();
+  assert.equal(client.getSnapshot().kind, 'unavailable');
+  assert.equal(client.needsPaging(), false);
+  assert.equal(client.accept(snapshot([first], 2, { kind: 'snapshot', after: 1, highWater: 2, snapshotId: 'snapshot' })), true);
+  assert.equal(client.getSnapshot().kind, 'loading');
+  assert.deepEqual(client.getSnapshot().publications, [first]);
+  assert.equal(client.needsPaging(), true);
+  assert.equal(client.accept(snapshot([second], 2)), true);
+  assert.equal(client.getSnapshot().kind, 'ready');
+  assert.deepEqual(client.getSnapshot().publications, [first, second]);
+  assert.equal(client.needsPaging(), false);
 });

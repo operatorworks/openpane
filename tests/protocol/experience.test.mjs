@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import Ajv from 'ajv';
-import { parseApplyReceipt, parseExperience, experienceSchema, parseMetricsCard, metricsCardSchema, parseWindowContext, parseUiSelection, parseUiContext, parseUiClientSnapshot, METRICS_EVENT_NAME } from '@openpane/contracts';
-import { EventSchema } from '@openpane/protocol';
+import { parseApplyReceipt, parseExperience, experienceSchema, parseWindowContext, parseUiSelection, parseUiContext, parseUiClientSnapshot } from '@openpane/contracts';
 
 export const experience = () => ({ schemaVersion: 2, id: 'messenger-2002', label: 'Messenger',
   theme: { density: 'comfortable', mode: 'system', light: {}, dark: {} },
   presentation: { home: { kind: 'stack', panes: ['conversations', 'conversation'] }, transcript: 'bubbles', navigation: 'rail', chats: 'separate', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'agent-and-conversation' } }, stylesheet: null, assets: [] });
-const metrics = () => ({ schemaVersion: 1, title: 'CPU', query: 'avg:system.cpu.user{*}', fromMs: 1795374000000, toMs: 1795377600000, fetchedAtMs: 1795377600001,
-  series: [{ label: 'Host A', unit: '%', points: [[1795374000000, 0], [1795374100000, null], [1795374200000, 42]] }] });
 const ajv = new Ajv({ strict: true, strictNumbers: true });
-const validateExperience = ajv.compile(experienceSchema), validateMetrics = ajv.compile(metricsCardSchema);
+const validateExperience = ajv.compile(experienceSchema);
 
 test('experience parsers and exported discovery schema describe bounded visual data', () => {
   const value = experience();
@@ -34,28 +31,6 @@ test('asset inventory rejects duplicates, paths, mismatched CSS and capacity bef
   const css = { ...asset, name: 'style.css', mimeType: 'text/css' };
   assert.deepEqual(parseExperience({ ...experience(), stylesheet: css.name, assets: [css] }).assets, [css]);
 });
-test('metrics preserve millisecond timestamps, raw values and gaps through the pinned CUSTOM event schema', () => {
-  const card = parseMetricsCard(metrics());
-  assert.ok(validateMetrics(card));
-  const event = EventSchema.parse({ type: 'CUSTOM', name: METRICS_EVENT_NAME, value: card });
-  assert.deepEqual(parseMetricsCard(event.value), card);
-  assert.equal(card.series[0].points[0][0], 1795374000000);
-  assert.equal(card.series[0].points[0][1], 0);
-  assert.equal(card.series[0].points[1][1], null);
-  assert.equal(parseMetricsCard({ ...metrics(), series: [] }).series.length, 0);
-  for (const mutate of [v => v.schemaVersion = 3, v => v.extra = true, v => v.fromMs = v.toMs + 1, v => v.toMs = 1.5,
-    v => v.series[0].points.push(v.series[0].points[0]), v => v.series[0].points[0][1] = Infinity,
-    v => v.series[0].points[0][0] = NaN, v => v.series[0].points[0].push(5), v => v.series[0].label = 'x'.repeat(201),
-    v => v.series = Array(9).fill(v.series[0]), v => v.series[0].points = Array(401).fill([1, 1])]) {
-    const value = metrics(); mutate(value); assert.throws(() => parseMetricsCard(value));
-  }
-});
-test('metrics byte budget includes UTF-8 and JSON rather than just text length', () => {
-  const value = metrics();
-  value.query = '😀'.repeat(2000);
-  value.series = Array.from({ length: 8 }, (_, index) => ({ label: `${index}`, unit: null, points: Array.from({ length: 400 }, (_, time) => [1795374000000 + time, 1234567890.123456]) }));
-  assert.throws(() => parseMetricsCard(value), /byte limit/);
-});
 test('window context and UI selection enforce exact host, role and generation fields', () => {
   const main = { role: 'main', hostId: 'host', profileId: 'profile', brokerInstance: 'broker', label: 'main', documentIncarnation: 'doc', viewId: 'view' };
   assert.deepEqual(parseWindowContext(main), main);
@@ -70,9 +45,6 @@ test('window context and UI selection enforce exact host, role and generation fi
 });
 
 test('human text limits agree with JSON Schema for astral Unicode characters', () => {
-  const card = metrics(); card.title = '😀'.repeat(200); card.series[0].label = '😀'.repeat(200);
-  assert.ok(validateMetrics(card)); assert.doesNotThrow(() => parseMetricsCard(card));
-  card.title += '😀'; assert.equal(validateMetrics(card), false); assert.throws(() => parseMetricsCard(card));
   const visual = experience(); visual.label = '😀'.repeat(200);
   assert.ok(validateExperience(visual)); assert.doesNotThrow(() => parseExperience(visual));
 });
@@ -141,12 +113,8 @@ test('home composition and v2 presentation agree with published schema including
 });
 
 const sparse = () => { const values = []; values.length = 1; return values; };
-for (const field of ['assets', 'participants', 'series', 'points']) test(`visual protocol rejects sparse ${field} before returning validated data`, () => {
+for (const field of ['assets', 'participants']) test(`visual protocol rejects sparse ${field} before returning validated data`, () => {
   if (field === 'assets') assert.throws(() => parseExperience({ ...experience(),assets:sparse() }));
-  else if (field === 'participants') assert.throws(() => parseApplyReceipt({ requestId:'1:sparse-receipt',deliveryGeneration:1,selectionRevision:1,digest:null,requestDigest:'b'.repeat(64),participants:sparse() }));
-  else {
-    const value = metrics();
-    if (field === 'series') value.series = sparse(); else value.series[0].points = sparse();
-    assert.throws(() => parseMetricsCard(value));
-  }
+  else assert.throws(() => parseApplyReceipt({ requestId:'1:sparse-receipt',deliveryGeneration:1,selectionRevision:1,digest:null,requestDigest:'b'.repeat(64),participants:sparse() }));
+
 });

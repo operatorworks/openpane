@@ -277,7 +277,7 @@ export async function startBrowserHost(options: BrowserHostOptions) {
               if (startup.kind === 'desktop') await promisify(execFile)(provider.executable ?? 'codex', ['login', 'status'], { timeout: 5000, maxBuffer: 4096, env });
               const codex = createCodexDriver({ cwd: provider.cwd, version: CODEX_RUNTIME.version,
                 ...(provider.executable ? { executable: provider.executable } : {}), env, append, readImage,
-                ...(uiCli ? { uiContext: (scope: ConversationScope) => `<openpane-ui version="1">\nThis host provides a UI CLI. argvPrefix: ${JSON.stringify([uiCli.node, uiCli.entry, 'ui', '--data-dir', owner.directory])}\nConversationScope: ${canonicalJson(scope)}\nAppend context, experience schema, display schema or targets to argvPrefix to discover the contract. Author visual data in the user-requested workspace and apply through this CLI, with existing approvals. Publish display data only to this exact scope. Keep provider credentials out of UI data.\n</openpane-ui>` } : {}) });
+                ...(uiCli ? { uiContext: (scope: ConversationScope) => `<openpane-ui version="1">\nThis host provides a UI CLI. argvPrefix: ${JSON.stringify([uiCli.node, uiCli.entry, 'ui', '--data-dir', owner.directory])}\nConversationScope: ${canonicalJson(scope)}\nAppend context and display schema to argvPrefix to read the A2UI 1.0 catalog and limits. Publish A2UI batches using display publish with this exact ConversationScope and the expected surface revision. Use existing workspace and local socket approvals. Keep provider credentials out of UI data and receipts.\n</openpane-ui>` } : {}) });
               driver = codex;
               break;
             }
@@ -341,17 +341,17 @@ export async function startBrowserHost(options: BrowserHostOptions) {
       : { kind: 'native', defaultInstallation, agents: configured ? agents : [{ installation: recordedInstallation, availability: { kind: 'ready' } }] };
     const isClosing = () => closing;
     try {
-      uiControl = await startUiControl(join(owner.directory, 'ui.sock'), async (request, session) => {
+      uiControl = await startUiControl(join(owner.directory, 'ui.sock'), async request => {
         const startTime = performance.timeOrigin + performance.now(); let outcome: 'ok' | 'unavailable' = 'ok';
-        try { if (closing) throw new UiRefusal('unavailable', 'UI service is shutting down'); if (!uiStore) throw new UiRefusal('unavailable', uiFault ?? 'UI database unavailable'); return await uiStore.execute(request, session); }
+        try { if (closing) throw new UiRefusal('unavailable', 'UI service is shutting down'); if (!uiStore) throw new UiRefusal('unavailable', uiFault ?? 'UI database unavailable'); return await uiStore.execute(request); }
         catch (error) { outcome = 'unavailable'; throw error; }
         finally { observability.record({ operation: 'ui', client: 'local-ui', outcome, startTime, statusCode: null }); }
-      }, { disconnected: owner => uiStore?.endUiSession(owner) });
+      });
     } catch {
       uiStore?.close(); uiStore = undefined;
       uiFault = 'UI control socket unavailable; repair ui.sock without deleting conversation data. Builtin appearance remains available.';
     }
-    const api = createApi({ host, compatibility, feeds: registry, providers, agentSelection, isClosing,
+    const api = createApi({ host, compatibility, feeds: registry, providers, agentSelection, isClosing, ui: () => uiStore,
       extensions: { describe: providers.extensions, call: providers.callOperation } });
     const handler = serviceEndpoint({ client: 'browser-development', hostId, api, files: browser.files, isClosing, observability });
     const native = serviceEndpoint({ client: 'native', hostId, api, isClosing, observability });

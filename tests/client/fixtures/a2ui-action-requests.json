@@ -1,0 +1,27 @@
+{
+  "request": {
+    "op": "a2ui-action",
+    "scope": { "hostId": "host", "conversationId": "conversation" },
+    "windowId": "window",
+    "subscriptionId": "subscription",
+    "surfaceId": "survey",
+    "componentId": "button",
+    "revision": 1,
+    "requestId": "12345678-1234-1234-1234-123456789abc",
+    "value": ""
+  },
+  "invalidFields": [
+    ["surfaceId", "path/segment"],
+    ["componentId", "path/segment"],
+    ["revision", 0],
+    ["requestId", "not-a-uuid"],
+    ["requestId", "12345678-1234-1234-1234-123456789ABC"],
+    ["value", null],
+    ["context", {}]
+  ],
+  "valueCases": [
+    { "text": "é", "repeat": 1024, "valid": true },
+    { "text": "é", "repeat": 1025, "valid": false }
+  ],
+  "foreignHostId": "foreign"
+}

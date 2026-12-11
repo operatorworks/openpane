@@ -20,7 +20,9 @@ import { CustomizationActivity, CustomizationTranscript, type ActivitySelection,
 import { CustomizationContent } from './CustomizationContent.js';
 import { ImageAttachmentCard, imageSize } from './ImageAttachmentCard.js';
 import { dragVerdict, intakeFile, type DropVerdict } from './image-intake.js';
-import { DisplayCards, NewCardNotice, useDisplayCards } from './DisplayCards.js';
+import { SurfaceContent } from './a2ui/SurfaceContent.js';
+import type { DispatchSurfaceAction } from './a2ui/Surface.js';
+import { useDisplayView } from './display-state.js';
 import { Composer } from './Composer.js';
 
 const OBSERVATION_NOTICE: Record<ObservationStopReason, string> = {
@@ -64,8 +66,10 @@ export function ConversationView({ contentPalette = palettes, actions, active, e
   readonly customizationNotices?: boolean;
   readonly composerControls?: (canSwitch: boolean) => ReactNode;
 }) {
-  const cards = useDisplayCards(active.scope);
-  const hasCards = cards.view.kind !== 'none' && cards.view.publications.length > 0;
+  const display = useDisplayView(active.scope);
+  const surfaces = display.view.kind === 'none' ? [] : display.view.publications;
+  const displaySubscription = display.view.kind === 'ready' ? display.view.subscriptionId : null;
+  const hasSurfaces = surfaces.length > 0 || display.view.kind === 'unavailable';
   const presentation = conversationPresentation(active.agent, agent);
   const view = useConversation(active.store);
   const [editor, setEditor] = useState<DraftEditor>({ kind: 'saved', text: view.draft });
@@ -112,6 +116,10 @@ export function ConversationView({ contentPalette = palettes, actions, active, e
   const concluded = observationStatus?.kind === 'concluded';
   const available = active.agent.availability.kind === 'ready';
   const connected = enabled && available && view.connection.kind === 'connected';
+  const displayWindowId = display.documentIncarnation;
+  const dispatchSurfaceAction: DispatchSurfaceAction | undefined = connected && displayWindowId && displaySubscription
+    ? action => actions.a2uiAction({ ...action, windowId: displayWindowId, subscriptionId: displaySubscription })
+    : undefined;
   const live = presentation.live;
   const run = live ? view.document.domain.currentRun : null;
   const responding = conversationResponding(agent, view.document.domain);
@@ -228,7 +236,7 @@ export function ConversationView({ contentPalette = palettes, actions, active, e
     active.agent.availability.kind === 'ready' &&
     transcript.kind === 'default' && activity.kind === 'default' && contentLayout.kind === 'default' &&
     recovery.retained.length === 0 && recovery.uncertain.length === 0 && recovery.pending.length === 0 &&
-    !customizationNotices && !showPermissions && !hasCards;
+    !customizationNotices && !showPermissions && !hasSurfaces;
 
   const experience = useExperience();
   const conversationKey = `${active.viewId}/${active.scope.hostId}/${active.scope.conversationId}`;
@@ -272,7 +280,11 @@ export function ConversationView({ contentPalette = palettes, actions, active, e
       {continuation && <ContinuationChoices continuation={continuation} actions={actions} enabled={enabled && available} />}
     </div>}
     <CustomizationContent contentPalette={contentPalette} before={continuation && <ContinuationHistory continuation={continuation} actions={actions} enabled={enabled} assistant={presentation.assistant} />}
-      after={<DisplayCards cards={cards} />} selection={contentLayout} conversationKey={conversationKey} modules={modules} nativeTranscript={nativeTranscript}
+      after={hasSurfaces && <div className="a2ui-surfaces" role="region" aria-label="Conversation surfaces">
+        {display.view.kind === 'unavailable' && <div><p role="status">{display.view.reason}</p><button type="button" onClick={display.refresh}>Refresh surfaces</button></div>}
+        {surfaces.map(publication => <SurfaceContent key={JSON.stringify([active.scope.hostId, active.scope.conversationId, publication.surfaceId])}
+          entry={{ kind: 'a2ui', publication }} dispatch={dispatchSurfaceAction} />)}
+      </div>} selection={contentLayout} conversationKey={conversationKey} modules={modules} nativeTranscript={nativeTranscript}
       transcript={<CustomizationTranscript selection={transcript} conversationKey={conversationKey}
         context={context}
         fallback={transcript.kind === 'claimed' ? nativeTranscript : selectiveTranscript}
@@ -288,7 +300,6 @@ export function ConversationView({ contentPalette = palettes, actions, active, e
     <Composer id="message" text={editor.text} onText={value => void edit(value)} placeholder={presentation.placeholder} readOnly={Boolean(storageFailure)}
       canSend={canSend} onSend={() => void actions.submit(() => active.store.send())} textareaRef={composer} centred={empty} drop={drop?.kind}
       above={<>
-        <NewCardNotice cards={cards} />
         {drop && <p className="composer-drop-hint" aria-hidden="true">{drop.kind === 'reject' ? drop.reason : image ? `Drop to replace ${image.name}` : 'Drop to attach image'}</p>}
         {image && <div className="composer-image" aria-label="Attached image">
           <span>{image.name} · {imageSize(image.byteLength)}</span>

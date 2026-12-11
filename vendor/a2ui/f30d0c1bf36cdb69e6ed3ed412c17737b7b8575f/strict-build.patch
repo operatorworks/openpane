@@ -1,0 +1,10 @@
+--- a/typescript/core/web_core/tsconfig.json
++++ b/typescript/core/web_core/tsconfig.json
+@@ -16,7 +16,6 @@
+     "module": "esnext",
+     "lib": ["es2023", "DOM", "DOM.Iterable"],
+     "types": ["node"],
+-    "skipLibCheck": true,
+     "useDefineForClassFields": false,
+     "experimentalDecorators": true,
+     "rootDir": ".",
