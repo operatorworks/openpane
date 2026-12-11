@@ -12,7 +12,7 @@ test('archived declarative selection opens the builtin workspace and retains the
   await page.getByRole('button', { name: 'New recorded conversation' }).click();
   await connected(page);
   await draft(page, 'Keep this existing draft');
-  const css = '[data-openpane-part="page-header"] { color: #123456; }';
+  const css = '[data-openpane-part="composer"] { color: #123456; }';
   const archived = createExperienceBundle({
     schemaVersion: 2, id: 'archived', label: 'Archived appearance',
     theme: { density: 'compact', mode: 'dark', light: {}, dark: {} },
@@ -43,13 +43,19 @@ test('archived declarative selection opens the builtin workspace and retains the
   await connected(page);
   assert.equal(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue(), 'Keep this existing draft');
   assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-experience'), null);
+  const composer = page.locator('[data-openpane-part="composer"]');
+  assert.notEqual(await composer.evaluate(element => getComputedStyle(element).color), 'rgb(18, 52, 86)');
   assert.deepEqual(requests, []);
   const restored = await requestUi(socket, { op: 'context' });
   assert.equal(restored.selection.selected.kind, 'builtin');
+  assert.equal(restored.selection.previousHealthy.kind, 'builtin');
   assert.equal(restored.revision, previous.revision + 1);
   assert.match(restored.fault, /retired declarative experience/);
   const retained = new DatabaseSync(file, { readOnly: true });
-  try { assert.equal(retained.prepare('SELECT value FROM ui_bundles WHERE digest=?').get(archived.digest).value, encoded); }
-  finally { retained.close(); }
+  try {
+    assert.equal(retained.prepare('SELECT value FROM ui_bundles WHERE digest=?').get(archived.digest).value, encoded);
+    const state = JSON.parse(retained.prepare('SELECT value FROM ui_state WHERE id=1').get().value);
+    assert.equal(state.healthy.kind, 'builtin');
+  } finally { retained.close(); }
   await page.locator('[data-home-destination="chats"]').waitFor();
 });

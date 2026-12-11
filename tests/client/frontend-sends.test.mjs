@@ -62,6 +62,7 @@ test('public response parsing requires scoped action, binding and output context
     ["function transport<K extends ServiceRequest['op']>(request: ServiceRequest & { readonly op: K }): ServiceResponse<ServiceValueMap[K]> { return parseServiceResponse<K>(request, null); } void transport;", null],
     ["const response: ServiceResponse<ServiceValueMap['output-list']> = parseServiceResponse({ op: 'output-list', scope }, null); void response;", null],
     ["const response: ServiceResponse<ServiceValueMap['output-read']> = parseServiceResponse({ op: 'output-read', scope, outputId }, null); void response;", null],
+    ["const request = { op: 'a2ui-action', scope, windowId: 'window', subscriptionId: 'subscription', surfaceId: 'survey', componentId: 'button', revision: 1, requestId: '12345678-1234-1234-1234-123456789abc', value: '' } satisfies ServiceRequest; const response: ServiceResponse<ServiceValueMap['a2ui-action']> = parseServiceResponse(request, null); void response;", null],
     ["parseServiceResponse({ op: 'a2ui-action' }, null);", /not assignable|missing/u],
     ["parseServiceResponse({ op: 'frontend-binding' }, null);", /not assignable|missing/u],
     ["parseServiceResponse({ op: 'frontend-binding', scope, action: 'recover' }, null);", /not assignable|missing/u],
