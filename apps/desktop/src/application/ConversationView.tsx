@@ -116,7 +116,7 @@ export function ConversationView({ contentPalette = palettes, actions, active, e
   const concluded = observationStatus?.kind === 'concluded';
   const available = active.agent.availability.kind === 'ready';
   const connected = enabled && available && view.connection.kind === 'connected';
-  const displayWindowId = display.windowId;
+  const displayWindowId = display.documentIncarnation;
   const dispatchSurfaceAction: DispatchSurfaceAction | undefined = connected && displayWindowId && displaySubscription
     ? action => actions.a2uiAction({ ...action, windowId: displayWindowId, subscriptionId: displaySubscription })
     : undefined;

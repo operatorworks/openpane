@@ -157,6 +157,33 @@ test('an unavailable palette archive clears an earlier export', async t => {
   assert.equal(await exported.count(), 0);
 });
 
+test('an older archive failure keeps the newer palette preview status', async t => {
+  const host = await fixture(t), page = await host.page();
+  await settings(page);
+  await page.evaluate(() => {
+    const contains = DOMStringList.prototype.contains;
+    DOMStringList.prototype.contains = function (name) { return name === 'palettes' || contains.call(this, name); };
+    const begin = IDBDatabase.prototype.transaction;
+    IDBDatabase.prototype.transaction = function (stores, ...options) {
+      if (stores !== 'palettes') return begin.call(this, stores, ...options);
+      const transaction = { objectStore: () => ({ getAllKeys: () => ({}), getAll: () => ({}) }) };
+      window.failArchiveRead = () => transaction.onabort();
+      return transaction;
+    };
+  });
+  await page.getByRole('button', { name: 'Export archived palettes', exact: true }).click();
+  await page.waitForFunction(() => typeof window.failArchiveRead === 'function');
+  await page.getByRole('textbox', { name: 'Palette JSON', exact: true }).fill(JSON.stringify(starterPalette()));
+  await page.getByRole('button', { name: 'Preview palette', exact: true }).click();
+  const preview = page.getByRole('status').filter({ hasText: 'Preview ready.' });
+  await preview.waitFor();
+  await page.evaluate(async () => {
+    window.failArchiveRead();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  assert.equal(await preview.count(), 1);
+});
+
 test('a reopened JSON editor cannot inherit a prior editor save base while readback is pending', async t => {
   const host = await fixture(t), page = await host.page(); await settings(page);
   await page.getByRole('textbox', { name: 'Palette JSON', exact: true }).fill(JSON.stringify(starterPalette()));

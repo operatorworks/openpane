@@ -1,3 +1,4 @@
+// Strict NodeNext declaration consumer, including Web Core's legacy type entry.
 import { A2uiSurface, createComponentImplementation } from '@a2ui/react';
 import { Catalog, DataModel, MessageProcessor } from '@a2ui/web_core';
 import { A2uiRpcError, type A2uiError } from '@a2ui/web_core/errors';

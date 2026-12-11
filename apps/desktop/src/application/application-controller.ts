@@ -1399,9 +1399,10 @@ export function createApplicationController(deps: {
       });
       return {
         async a2uiAction(input) {
-          if (!owner || session !== owner) throw new Error('Connect the conversation before continuing.');
+          if (!owner || session !== owner) throw new Error('This application has closed.');
+          if (state.busy) throw new ServiceError('unavailable', 'Another operation is in progress.');
           requireTarget(owner, target);
-          if (!applicationEnabled(state) || target.store.getSnapshot().connection.kind !== 'connected') throw new Error('Connect the conversation before continuing.');
+          if (target.store.getSnapshot().connection.kind !== 'connected') throw new ServiceError('unavailable', 'Connect the conversation before continuing.');
           if (target.agent.availability.kind !== 'ready') throw new Error(target.agent.availability.reason);
           return current(owner, owner.connection.a2uiAction({ ...input, scope: target.scope }));
         },

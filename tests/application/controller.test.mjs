@@ -18,6 +18,13 @@ test('A2UI actions require a connected conversation and discard results after di
   const requests = [], reply = deferred();
   f.behavior.a2uiAction = request => { requests.push(request); return reply.promise; };
   const active = f.app.getSnapshot().active;
+  await deliver(f);
+  const catalog = deferred();
+  f.behavior.catalog = () => catalog.promise;
+  const refresh = f.app.refreshCatalog();
+  await assert.rejects(f.app.conversationActions(active).a2uiAction(input), /Another operation is in progress/);
+  catalog.resolve([]);
+  await refresh;
   active.store.disconnect();
   await assert.rejects(f.app.conversationActions(active).a2uiAction(input), /Connect the conversation/);
   assert.deepEqual(requests, []);

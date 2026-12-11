@@ -1,11 +1,18 @@
 import { canonicalJson, sameScope } from '@openpane/contracts';
 import { a2uiLimits } from '@openpane/contracts/a2ui';
-import type { ConversationScope, DisplayDelivery, DisplayPublication, DisplaySubscription } from '@openpane/contracts';
+import type { ConversationScope, DisplayDelivery, DisplayPage, DisplayPublication, DisplaySubscription } from '@openpane/contracts';
 
 export type DisplayView = { readonly kind: 'none' }
   | { readonly kind: 'loading' | 'ready'; readonly scope: ConversationScope; readonly publications: readonly DisplayPublication[]; readonly subscriptionId: string }
   | { readonly kind: 'unavailable'; readonly scope: ConversationScope; readonly publications: readonly DisplayPublication[]; readonly reason: string; readonly subscriptionId: string | null };
 export const NO_DISPLAY: DisplayView = { kind: 'none' };
+export function displayPageNeedsFollowUp(page: DisplayPage): boolean {
+  switch (page.kind) {
+    case 'reset': return true;
+    case 'snapshot': return page.next.kind === 'snapshot';
+    case 'changes': return page.next.sequence < page.highWater;
+  }
+}
 interface Stage { readonly id: string; readonly highWater: number; readonly publications: Map<string, DisplayPublication>; readonly ids: Set<string> }
 /** One subscription belongs to one profile, scope and document-local generation. */
 export class DisplayClient {
@@ -53,7 +60,7 @@ export class DisplayClient {
     }
     try {
       const { page } = delivery;
-      if (page.kind === 'reset') return this.recover();
+      if (page.kind === 'reset') return this.recover('Conversation surface paging was reset. Refresh to retry.');
       if (page.kind === 'snapshot') {
         if (cursor === null) this.stage = { id: page.snapshotId, highWater: page.highWater, publications: new Map(), ids: new Set() };
         const stage = this.stage;
@@ -78,7 +85,7 @@ export class DisplayClient {
         const publications = new Map(existing.map(publication => [publication.surfaceId, publication]));
         for (const change of page.changes) merge(publications, change.publication);
         if (publications.size > a2uiLimits.lifetimeSurfaces) throw new Error('Display changes exceed capacity');
-        const kind = page.next.sequence < page.highWater ? 'loading' : 'ready';
+        const kind = displayPageNeedsFollowUp(page) ? 'loading' : 'ready';
         if (page.changes.length || this.view.kind !== kind) {
           this.view = { kind, scope, subscriptionId, publications: ordered([...publications.values()]) };
         }
@@ -86,7 +93,7 @@ export class DisplayClient {
       this.current = { ...current, cursor: page.next };
       return canonicalJson(cursor) !== canonicalJson(page.next);
     } catch {
-      return this.recover();
+      return this.recover('Conversation surface data could not be validated. Refresh to retry.');
     }
   }
 
@@ -95,14 +102,14 @@ export class DisplayClient {
     this.view = { ...this.view, kind: 'unavailable', reason: 'Connection to conversation surfaces was lost.' };
   }
 
-  private recover(): boolean {
+  private recover(reason: string): boolean {
     const current = this.current;
     if (!current) return false;
     const { scope, subscriptionId } = current;
     const publications = this.view.kind === 'none' ? [] : this.view.publications;
     this.stage = null;
     if (this.resetAttempted) {
-      this.view = { kind: 'unavailable', scope, subscriptionId, publications, reason: 'Conversation surfaces are unavailable. Refresh to retry.' };
+      this.view = { kind: 'unavailable', scope, subscriptionId, publications, reason };
       return false;
     }
     this.resetAttempted = true;

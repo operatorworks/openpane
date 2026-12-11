@@ -1,9 +1,9 @@
-import { validatedDelivery, matchesValidatedDelivery, sameDelivery } from './ui-connection.js';
+import { validatedDelivery, matchesValidatedDelivery, sameDelivery, sameFailureDelivery } from './ui-connection.js';
 import { parseDelivery, parseUiClientSnapshot, parseWindowContext, parseDisplaySubscription, parseDisplayReply, sameScope } from '@openpane/contracts';
 import type { ConversationScope, DisplaySubscription, DeliveryEnvelope, UiClientSnapshot, WindowContext } from '@openpane/contracts';
 import { count, hex, identifier, record } from '@openpane/contracts/decode';
 import type { NativeUiRelayPort, UiConnectionSnapshot, UiTransport } from './ui-connection.js';
-import { DisplayClient, NO_DISPLAY } from './display-client.js';
+import { DisplayClient, displayPageNeedsFollowUp, NO_DISPLAY } from './display-client.js';
 import { DesktopWindowPort } from './window-context.js';
 import type { UiRecoveryHost } from './ui-recovery.js';
 
@@ -85,8 +85,7 @@ export class NativeMainUiRelay implements NativeUiRelayPort {
       const delivery = scoped.find(value => value.incarnation === child.context.documentIncarnation)?.display;
       if (!delivery) return true;
       if (delivery.kind === 'unavailable') return false;
-      const page = delivery.page;
-      return page.kind === 'reset' || page.kind === 'snapshot' && page.next.kind === 'snapshot' || page.kind === 'changes' && page.next.sequence < page.highWater;
+      return displayPageNeedsFollowUp(delivery.page);
     });
   }
   close(): void {}
@@ -161,7 +160,7 @@ export class ChildUiConnection implements UiTransport {
           const state = value.state === null ? null : parseUiClientSnapshot(value.state, display => parseDisplayReply(display, this.displayClient.subscription()));
           const advanced = this.displayClient.accept(state?.display ?? null);
           const matches = (saved: { readonly state: UiClientSnapshot; readonly context: string | null }) => this.current(saved.state, saved.context, { state, deliveryContext });
-          if (this.failure && !matches(this.failure)) this.failure = null;
+          if (this.failure && (this.failure.context !== deliveryContext || !state || !sameFailureDelivery(this.failure.state, state))) this.failure = null;
           let validation = {};
           if (this.painted && !matches(this.painted)) {
             this.painted = null; this.confirmed = null;
@@ -171,9 +170,12 @@ export class ChildUiConnection implements UiTransport {
           this.update({ state, deliveryContext, displayView: this.displayClient.getSnapshot(), localBuiltin: value.localBuiltin || this.restoring !== null,
             diagnostic: this.restoreDiagnostic() ?? state?.fault ?? null, ...validation });
           if (profileChanged || advanced || this.presencePending) await this.presence();
-          if (this.failure && document.visibilityState === 'visible') await this.reportFailure();
+          const reportError = (error: unknown) => this.update({
+            diagnostic: this.restoreDiagnostic() ?? (error instanceof Error ? error.message : 'Appearance report unavailable'),
+          });
+          if (this.failure && document.visibilityState === 'visible') await this.reportFailure().catch(reportError);
           const painted = this.painted;
-          if (state && painted && document.visibilityState === 'visible') await this.rendered(state, painted.localBuiltin, painted.context);
+          if (state && painted && document.visibilityState === 'visible') await this.rendered(state, painted.localBuiltin, painted.context).catch(reportError);
         } catch (error) { this.displayClient.disconnected(); this.update({ displayView: this.displayClient.getSnapshot(), diagnostic: this.restoreDiagnostic() ?? (error instanceof Error ? error.message : 'Native UI relay unavailable') }); }
       }
       this.reading = false;
@@ -205,7 +207,7 @@ export class ChildUiConnection implements UiTransport {
     this.confirmed = key; this.update({ confirmedGeneration: state.selection.deliveryGeneration });
   }
   async failed(state: UiClientSnapshot, reason: string, context = this.snapshot.deliveryContext): Promise<void> {
-    if (!this.current(state, context)) return;
+    if (context !== this.snapshot.deliveryContext || !this.snapshot.state || !sameFailureDelivery(state, this.snapshot.state)) return;
     this.confirmed = null;
     this.update({ validatedVisual: { kind: 'none' }, confirmedGeneration: null });
     this.painted = null; this.failure = { state, context, reason: reason.slice(0, 500) || 'Appearance failed' };
@@ -213,7 +215,7 @@ export class ChildUiConnection implements UiTransport {
   }
   private async reportFailure(): Promise<void> {
     const failure = this.failure;
-    if (!failure || !this.current(failure.state, failure.context)) return;
+    if (!failure || failure.context !== this.snapshot.deliveryContext || !this.snapshot.state || !sameFailureDelivery(failure.state, this.snapshot.state)) return;
     await this.report(failure.state, failure.reason);
     if (this.failure === failure) this.failure = null;
   }

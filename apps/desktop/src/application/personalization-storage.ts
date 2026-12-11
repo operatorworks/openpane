@@ -21,7 +21,10 @@ export type PersonalizationOutcome =
 type StoredRow = { readonly kind: 'absent' } | { readonly kind: 'present'; readonly value: unknown };
 interface RawSnapshot { readonly preferences: StoredRow; readonly epoch: StoredRow; readonly paletteGeneration: StoredRow; readonly palettes: readonly { readonly key: IDBValidKey; readonly value: unknown }[] }
 interface Envelope { readonly storageVersion: 1; readonly revision: number; readonly document: DesktopPreferencesV1 }
-type WriteDecision = { readonly kind: 'write'; readonly preferences?: Envelope; readonly epoch?: number; readonly supersedesPalette?: true; readonly put?: { readonly digest: PaletteDigest; readonly text: string }; readonly remove?: IDBValidKey; readonly clearPalettes?: true }
+type PaletteMutation = { readonly kind: 'put'; readonly digest: PaletteDigest; readonly text: string }
+  | { readonly kind: 'remove'; readonly key: IDBValidKey }
+  | { readonly kind: 'clear' };
+type WriteDecision = { readonly kind: 'write'; readonly preferences?: Envelope; readonly epoch?: number; readonly supersedesPalette?: true; readonly palette?: PaletteMutation }
   | { readonly kind: 'refused'; readonly diagnostic: string };
 const SAVE_FAILURE = 'Could not save this change.';
 const STORAGE_UNAVAILABLE = 'Saved personalization is unavailable. Retry to read it again.';
@@ -123,13 +126,18 @@ export class PersonalizationStorage {
     this.snapshot = snapshot;
     for (const listener of this.listeners) listener(snapshot);
   }
+  private beginTransaction(database: IDBDatabase, stores: string | string[], mode: IDBTransactionMode): IDBTransaction {
+    if (this.closed) throw new Error('closed');
+    try { return database.transaction(stores, mode); }
+    catch (error) {
+      if (error instanceof DOMException && error.name === 'InvalidStateError') this.database = null;
+      throw error;
+    }
+  }
   private async transaction(mode: IDBTransactionMode, write?: (snapshot: RawSnapshot) => WriteDecision): Promise<{ readonly raw: RawSnapshot; readonly decision: WriteDecision | undefined }> {
     const database = await this.open();
-    if (this.closed) throw new Error('closed');
     return new Promise((resolve, reject) => {
-      let transaction: IDBTransaction;
-      try { transaction = database.transaction(['preferences', PERSONALIZATION_DATABASE.paletteStore], mode); }
-      catch (error) { if (error instanceof DOMException && error.name === 'InvalidStateError') this.database = null; reject(error); return; }
+      const transaction = this.beginTransaction(database, ['preferences', PERSONALIZATION_DATABASE.paletteStore], mode);
       const preferences = transaction.objectStore('preferences'), palettes = transaction.objectStore(PERSONALIZATION_DATABASE.paletteStore);
       const document = preferences.get('current'), presence = preferences.getKey('current'), epoch = preferences.get('epoch'), epochPresence = preferences.getKey('epoch'), paletteGeneration = preferences.get('palette-generation'), paletteGenerationPresence = preferences.getKey('palette-generation'), keys = palettes.getAllKeys(), values = palettes.getAll();
       let remaining = 8, raw: RawSnapshot | undefined, decision: WriteDecision | undefined;
@@ -150,9 +158,10 @@ export class PersonalizationStorage {
               preferences.put(decision.preferences, 'current');
               preferences.put({ version: 1, value: epoch }, 'epoch');
             }
-            if (decision.clearPalettes) palettes.clear();
-            if (decision.put) palettes.put(decision.put.text, decision.put.digest);
-            if ('remove' in decision) palettes.delete(decision.remove);
+            const palette = decision.palette;
+            if (palette?.kind === 'clear') palettes.clear();
+            if (palette?.kind === 'put') palettes.put(palette.text, palette.digest);
+            if (palette?.kind === 'remove') palettes.delete(palette.key);
           }
         } catch { transaction.abort(); }
       };
@@ -210,13 +219,15 @@ export class PersonalizationStorage {
   }
   async exportArchivedPalettes(): Promise<string | null> {
     const database = await this.open();
+    if (this.closed) throw new Error('closed');
+    // The pre-DTCG store remains available only as a raw recovery export.
     if (!database.objectStoreNames.contains('palettes')) return null;
     return new Promise((resolve, reject) => {
-      const transaction = database.transaction('palettes', 'readonly');
+      const transaction = this.beginTransaction(database, 'palettes', 'readonly');
       const archive = transaction.objectStore('palettes');
       const keys = archive.getAllKeys();
       const values = archive.getAll();
-      transaction.onabort = () => reject(new Error(STORAGE_UNAVAILABLE));
+      transaction.onabort = transaction.onerror = () => reject(new Error(STORAGE_UNAVAILABLE));
       transaction.oncomplete = () => {
         try { resolve(JSON.stringify(keys.result.map((key, index) => ({ key, value: values.result[index] })))); }
         catch { reject(new Error('Could not export archived palettes.')); }
@@ -235,7 +246,7 @@ export class PersonalizationStorage {
       const existing = raw.palettes.find(row => row.key === digest);
       if (existing) return existing.value === canonical ? { kind: 'write' } : refusal('This palette row is damaged. Remove it before reimporting.');
       if (raw.palettes.length >= MAX_PALETTES) return refusal('The palette library is full (64 resources). Remove one before importing.');
-      return { kind: 'write', put: { digest, text: canonical } };
+      return { kind: 'write', palette: { kind: 'put', digest, text: canonical } };
     });
   }
   async selectPalette(digest: PaletteDigest | null): Promise<PersonalizationOutcome> {
@@ -264,9 +275,9 @@ export class PersonalizationStorage {
       const current = classify(raw);
       if (current.kind === 'unavailable') return refusal(current.diagnostic);
       if (current.kind === 'valid' && current.document.palette.kind === 'imported' && current.document.palette.digest === key) {
-        return { kind: 'write', supersedesPalette: true, remove: key, preferences: envelope(current, { ...current.document, palette: { kind: 'builtin' } }) };
+        return { kind: 'write', supersedesPalette: true, palette: { kind: 'remove', key }, preferences: envelope(current, { ...current.document, palette: { kind: 'builtin' } }) };
       }
-      return { kind: 'write', remove: key };
+      return { kind: 'write', palette: { kind: 'remove', key } };
     });
   }
   resetAppearance(): Promise<PersonalizationOutcome> {
@@ -288,7 +299,7 @@ export class PersonalizationStorage {
       const next = current.revision === null ? 0 : current.revision + 1;
       const epoch = current.revision === null ? current.epoch + 1 : current.epoch;
       if (!revision(next) || !revision(epoch)) return refusal(SAVE_FAILURE);
-      return { kind: 'write', supersedesPalette: true, clearPalettes: true, epoch, preferences: { storageVersion: 1, revision: next, document: safeDesktopPreferences } };
+      return { kind: 'write', supersedesPalette: true, palette: { kind: 'clear' }, epoch, preferences: { storageVersion: 1, revision: next, document: safeDesktopPreferences } };
     });
   }
   close(): void {

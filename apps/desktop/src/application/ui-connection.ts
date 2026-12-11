@@ -10,6 +10,8 @@ import type { DisplayView } from './display-client.js';
 const recoveryStorageKey = (host: UiRecoveryHost): string => `${UI_RECOVERY_KEY}:${JSON.stringify([host.hostId, host.profileId])}`;
 
 export const sameDelivery = (a: UiClientSnapshot, b: UiClientSnapshot): boolean => a.selection.deliveryGeneration === b.selection.deliveryGeneration && a.selection.revision === b.selection.revision && a.bundle?.digest === b.bundle?.digest;
+export const sameFailureDelivery = (failed: UiClientSnapshot, current: UiClientSnapshot): boolean =>
+  sameDelivery(failed, current) && (!failed.envelope || failed.envelope.requestId === current.envelope?.requestId);
 
 class UiServiceError extends Error { constructor(readonly code: string, message: string) { super(message); } }
 const definitiveRecoveryConflict = (error: unknown): error is UiServiceError => error instanceof UiServiceError && ['stale-revision', 'expired', 'conflict', 'invalid-input'].includes(error.code);
@@ -220,8 +222,11 @@ export class UiConnection {
         const recoveryNotice = this.nativeFallback ? this.nativeFallback.notice ?? 'Saving builtin appearance selection…' : !this.recoveryBelongsTo(this.context) ? null : this.recovery?.kind === 'conflicted' ? this.recovery.reason : this.recovery?.kind === 'needs-context' ? 'Builtin appearance is local. Retry restore when connected to save it.' : null;
         this.displayClient.accept(state.display);
         this.update({ state, displayView: this.displayClient.getSnapshot(), diagnostic: state.fault ?? recoveryNotice });
-        this.relayPaging = await this.relay.publish(state, this.window, request => this.post(request));
-        if (this.failure && (!sameDelivery(this.failure.state, state) || this.failure.state.envelope && this.failure.state.envelope.requestId !== state.envelope?.requestId)) this.failure = null;
+        this.relayPaging = await this.relay.publish(state, this.window, request => this.post(request)).catch((error: unknown) => {
+          this.update({ diagnostic: error instanceof Error ? error.message : 'Native window relay unavailable' });
+          return false;
+        });
+        if (this.failure && !sameFailureDelivery(this.failure.state, state)) this.failure = null;
         if (this.failure && document.visibilityState === 'visible') await this.reportFailure().catch(() => {});
         if (this.painted && sameDelivery(this.painted, state) && document.visibilityState === 'visible' && !this.snapshot.localBuiltin) await this.reportPaint(state).catch(() => {});
         delay = 300;
@@ -288,7 +293,7 @@ export class UiConnection {
     this.confirmed = key; this.update({ confirmedGeneration: state.selection.deliveryGeneration });
   }
   async failed(state: UiClientSnapshot, reason: string, context = this.snapshot.deliveryContext): Promise<void> {
-    if (context !== this.snapshot.deliveryContext || !this.snapshot.state || !sameDelivery(state, this.snapshot.state)) return;
+    if (context !== this.snapshot.deliveryContext || !this.snapshot.state || !sameFailureDelivery(state, this.snapshot.state)) return;
     this.paintAttempt++;
     this.confirmed = null;
     this.update({ diagnostic: reason, validatedVisual: { kind: 'none' }, confirmedGeneration: null });

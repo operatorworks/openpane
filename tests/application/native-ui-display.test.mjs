@@ -116,7 +116,37 @@ test('a native child advances only its scoped cache cursor, reports presence and
   assert.equal(subscription.cursor, null); assert.equal(child.getSnapshot().displayView.kind, 'loading');
 });
 
-test('the native main relay forwards exact child subscriptions and refuses a cross-scope card cache', async () => {
+test('native appearance report failure preserves successfully delivered surfaces', async t => {
+  const originalDocument = globalThis.document;
+  globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  let subscription, cached = null, reportAttempts = 0;
+  const child = new ChildUiConnection({ context: native, async request(command) {
+    if (command.kind === 'presence') subscription = command.display;
+    if (command.kind === 'read-ui') return { state: cached, localBuiltin: false, recoveryFloor: null, context };
+    if (command.kind === 'report-ui') { reportAttempts++; throw new Error('Appearance report refused'); }
+    return { ok: true };
+  } });
+  t.after(() => { child.close(); globalThis.document = originalDocument; });
+  child.selectScope(scope);
+  await wait(() => child.getSnapshot().deliveryContext !== null);
+  const batch = page(subscription, 1);
+  batch.page.publications.push(publication({ target: scope }));
+  const envelope = { requestId: 'initial', deliveryGeneration: 0, selectionRevision: 0, digest: null };
+  cached = { ...state(batch), envelope };
+  child.refresh();
+  await wait(() => child.getSnapshot().displayView.kind === 'ready');
+  await assert.rejects(child.failed(child.getSnapshot().state, 'Fixture appearance failure'), /Appearance report refused/);
+  child.refresh();
+  await wait(() => reportAttempts === 2 && child.getSnapshot().diagnostic === 'Appearance report refused');
+  assert.equal(child.getSnapshot().displayView.kind, 'ready');
+  assert.deepEqual(child.getSnapshot().displayView.publications, batch.page.publications);
+  cached = { ...cached, envelope: { ...envelope, requestId: 'replacement' } };
+  child.refresh();
+  await wait(() => child.getSnapshot().state?.envelope?.requestId === 'replacement');
+  assert.equal(reportAttempts, 2);
+});
+
+test('the native main relay forwards exact child subscriptions and refuses a cross-scope display cache', async () => {
   const main = { ...context, role: 'main', label: 'main', documentIncarnation: 'main' }; delete main.scope;
   const subscription = { scope, subscriptionId: 'sub', cursor: null }, commands = [];
   const port = { async request(command) { commands.push(command); if (command.kind === 'drain-ui') return { children: [{ context, display: subscription, visible: true, presenceSequence: 1, placement: null }], reports: [], localBuiltin: false }; return { ok: true }; } };

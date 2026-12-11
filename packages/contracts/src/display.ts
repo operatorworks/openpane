@@ -29,7 +29,7 @@ export function parseDisplayDelivery(value: unknown): DisplayDelivery {
   if (input.kind !== 'unavailable') throw new Error('Invalid display delivery');
   return { kind: 'unavailable', scope: parseScope(input.scope), subscriptionId: identifier(input.subscriptionId, 128), from: input.from === null ? null : parseDisplayCursor(input.from), reason: boundedText(input.reason, 500) };
 }
-/** Reject a damaged page without losing the request's scoped reset information. */
+/** Convert a damaged reply to a reset for the supplied subscription. Consumers fence valid reply identities. */
 export function parseDisplayReply(value: unknown, requested: DisplaySubscription | null): DisplayDelivery {
   try { return parseDisplayDelivery(value); }
   catch (error) {

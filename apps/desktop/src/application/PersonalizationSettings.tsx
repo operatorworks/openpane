@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { canonicalPaletteText, paletteColors, paletteExtension, parsePaletteDocument, starterPalette, type PaletteDocument } from '@openpane/theme';
 import { ThemeScope } from '@openpane/ui-primitives/desktop';
 import { parseDesktopPreferences, parseNamespace, type GlobalSlot, type SlotPreference } from './personalization.js';
@@ -24,6 +24,7 @@ export function PersonalizationSettings({ state, customizations, namespaces }: {
   readonly state: State; readonly customizations: readonly DesktopCustomization[]; readonly namespaces: readonly NamespaceActivation[];
 }) {
   const { session, document, saved } = state;
+  const resetDescription = useId();
   const experience = useExperience(), uiActions = useUiActions();
   const [message, setMessage] = useState('');
   const [paletteText, setPaletteText] = useState('');
@@ -173,8 +174,8 @@ export function PersonalizationSettings({ state, customizations, namespaces }: {
           catch (error) { report(error instanceof Error ? error.message : 'Invalid preferences JSON.'); }
         }}>Save JSON</button><button data-openpane-part="button" onClick={() => { fileIntents.current.preferences++; setEditor(null); }}>Close editor</button></>}
       <button data-openpane-part="button" onClick={() => void session.retry().then(() => report('Saved preferences checked.'))}>Retry saved preferences</button>
-      <button data-openpane-part="button" disabled={saved?.preferences.kind === 'unavailable'} onClick={() => void perform(session.resetPersonalization())}>Reset saved preferences</button>
-      <p>Reset clears imported palettes and preferences, keeps conversations and drafts, and saves executable UI disabled.</p>
+      <button data-openpane-part="button" aria-describedby={resetDescription} disabled={saved?.preferences.kind === 'unavailable'} onClick={() => void perform(session.resetPersonalization())}>Reset saved preferences</button>
+      <p id={resetDescription}>Reset clears the active palette library and preferences and disables executable UI. It keeps archived palettes, conversations and drafts.</p>
     </section>
     {message && <p data-openpane-part="status" role="status">{message}</p>}
     {exported && <section aria-label="JSON export"><label data-openpane-part="field-label">Exported JSON<textarea data-openpane-part="textarea" aria-label="Exported JSON" className="personalization-json" readOnly value={exported} /></label>{nativeExport ? <p>Select and copy the JSON to save it in a text file. File downloads are available in a browser.</p> : <button data-openpane-part="button" onClick={download}>Download JSON</button>}<button data-openpane-part="button" onClick={() => {

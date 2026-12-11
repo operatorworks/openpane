@@ -11,7 +11,7 @@ export function useDisplayScope(scope: ConversationScope | null): void {
   const transport = useContext(DisplayTransportContext);
   useEffect(() => { transport?.selectScope(scope); return () => transport?.selectScope(null); }, [transport, scope?.hostId, scope?.conversationId]);
 }
-export function useDisplayView(scope: ConversationScope): { readonly view: DisplayView; readonly refresh: () => void; readonly windowId: string | null } {
+export function useDisplayView(scope: ConversationScope): { readonly view: DisplayView; readonly refresh: () => void; readonly documentIncarnation: string | null } {
   const transport = useContext(DisplayTransportContext);
   const subscribe = transport?.subscribe ?? noSubscription;
   const view = useSyncExternalStore(subscribe, () => transport?.getSnapshot().displayView ?? NO_DISPLAY, () => NO_DISPLAY);
@@ -20,6 +20,6 @@ export function useDisplayView(scope: ConversationScope): { readonly view: Displ
   return {
     view: view.kind !== 'none' && sameScope(view.scope, scope) ? view : NO_DISPLAY,
     refresh: () => transport?.refreshDisplay(),
-    windowId: window?.hostId === scope.hostId ? window.documentIncarnation : null,
+    documentIncarnation: window?.hostId === scope.hostId ? window.documentIncarnation : null,
   };
 }

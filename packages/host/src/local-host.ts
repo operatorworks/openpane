@@ -59,7 +59,8 @@ export interface LocalHost<E, P> {
   installation(scope: ConversationScope): ConversationInstallation | null;
   inspect(scope: ConversationScope): { readonly installation: ConversationInstallation; readonly snapshot: Snapshot<P> };
   append(scope: ConversationScope, output: HostOutput<E>): void;
-  conversation(scope: ConversationScope, actor?: FrontendSendActor, beforeAdmission?: () => void): ConversationPort<E, P>;
+  /** The assertion runs before each conversation-store admission attempt, including a retry after blocker settlement. */
+  conversation(scope: ConversationScope, actor?: FrontendSendActor, admission?: { readonly beforeAdmission: () => void }): ConversationPort<E, P>;
   reconcile(scope: ConversationScope, id: string, actor?: FrontendSendActor): Promise<Receipt | null>;
   /** Stops waiting on a provider send that blocks its conversation and is not being dispatched. Never says whether it took effect. */
   abandon(scope: ConversationScope, id: string, actor?: FrontendSendActor): Promise<Receipt | null>;
@@ -433,7 +434,7 @@ export function openLocalHost<E, P>(options: LocalHostOptions<E, P>): LocalHost<
     append(scope: ConversationScope, output: HostOutput<E>): void {
       store.append(authorized(scope), output);
     },
-    conversation(value: ConversationScope, actor?: FrontendSendActor, beforeAdmission?: () => void): ConversationPort<E, P> {
+    conversation(value: ConversationScope, actor?: FrontendSendActor, admission?: { readonly beforeAdmission: () => void }): ConversationPort<E, P> {
       const scope = authorized(value);
       return {
         scope,
@@ -452,7 +453,7 @@ export function openLocalHost<E, P>(options: LocalHostOptions<E, P>): LocalHost<
           const image = command.version === 1 && command.body.kind === 'send' && command.body.imageId !== undefined;
           const inputCapability = imageInput(target);
           const admit = () => {
-            beforeAdmission?.();
+            admission?.beforeAdmission();
             return store.admit(command, image && inputCapability.kind === 'unsupported'
               ? inputCapability : provider ? command.body.kind === 'send' && closure(store.creation(scope))
               ? { kind: 'unsupported', reason: 'conversation-closed' } : { kind: 'supported' } : command.version === 2

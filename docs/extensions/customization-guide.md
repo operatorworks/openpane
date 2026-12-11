@@ -22,6 +22,8 @@ Open **Settings → Appearance**. Select System, Light or Dark. System follows O
 
 Palette exchange uses the [OpenPane DTCG 2025.10 color profile](../../packages/theme/tokens/README.md). The profile requires both modes and all twelve roles, with opaque sRGB values. The label is trimmed and normalized to NFC. Namespace and name must each start with a lowercase ASCII letter and contain 1–32 lowercase letters, digits or hyphens.
 
+To use a hex color in the starter document, convert each red, green and blue byte to decimal and divide by 255. For example, `#236648` gives `[0.13725490196078433, 0.4, 0.2823529411764706]` for `components`.
+
 SHA-256 of the canonical UTF-8 document identifies a version. Reordering keys, normalizing labels and changing color values within the same quantized RGB byte produce the same identity. Different versions of a logical name can coexist. Importing a file leaves the current selection in place.
 
 The active IndexedDB store is `palettes-dtcg`. A profile upgraded from version 1 keeps the old `palettes` store. **Export archived palettes** saves its raw pre-DTCG records for recovery. To recover a color, copy its value into a DTCG starter document and import that document. A saved selection with a missing palette uses builtin colors.

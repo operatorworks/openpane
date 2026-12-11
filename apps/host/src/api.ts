@@ -158,7 +158,7 @@ export function createApi(options: {
         const ui = options.ui?.();
         if (!ui) throw new ServiceError('unavailable', 'Display actions are unavailable');
         try {
-          return await ui.displayAction(request, actor.id, (id, beforeAdmission) => host.conversation(request.scope, { ...actor, id }, beforeAdmission));
+          return await ui.displayAction(request, actor.id, (id, beforeAdmission) => host.conversation(request.scope, { ...actor, id }, { beforeAdmission }));
         } catch (error) {
           if (!(error instanceof UiRefusal)) throw error;
           const kind = error.code === 'forbidden-scope' ? 'forbidden'
