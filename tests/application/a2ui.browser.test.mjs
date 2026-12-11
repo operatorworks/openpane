@@ -69,7 +69,40 @@ test('vendor React renderer handles every portable fixture and supports keyboard
   await harness.draw(invalid);
   await region.getByText('Surface unavailable').waitFor();
   assert.equal(await submit.count(), 0);
+  assert.equal(await region.getByRole('button', { name: 'Retry interaction' }).count(), 0);
+  await harness.draw(update.publication);
+  await region.getByText('Surface unavailable').waitFor();
+  assert.equal(await submit.count(), 0);
   assert.deepEqual(harness.requests, []);
+  assert.deepEqual(harness.errors, []);
+});
+
+test('renderer allows a corrected action after pre-admission refusal and keeps tombstones inert', async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const harness = await fixturePage(browser);
+  const checkpoints = fixtureCheckpoints(fixtures[0]);
+  const { publication } = checkpoints[0];
+  const deleted = checkpoints.find(checkpoint => checkpoint.expect.kind === 'deleted');
+  const region = await harness.draw(publication);
+  const field = region.getByRole('textbox', { name: 'Search' });
+  const submit = region.getByRole('button', { name: 'Submit', exact: true });
+  await harness.page.evaluate(() => window.refuseNextAction());
+  await submit.press('Enter');
+  await region.getByText('Action value refused.').waitFor();
+  assert.equal(await submit.isEnabled(), true);
+  await field.fill('Corrected');
+  await submit.press('Enter');
+  await region.getByRole('button', { name: 'Retry interaction' }).waitFor();
+  const [first, second] = await harness.page.evaluate(() => window.actions);
+  assert.notEqual(first.requestId, second.requestId);
+  assert.equal(second.value, 'Corrected');
+  await harness.draw(deleted.publication);
+  await region.getByText('Surface removed').waitFor();
+  assert.equal(await region.getByRole('button', { name: 'Retry interaction' }).count(), 0);
+  await harness.draw(publication);
+  await region.getByText('Surface removed').waitFor();
+  assert.equal(await submit.count(), 0);
   assert.deepEqual(harness.errors, []);
 });
 

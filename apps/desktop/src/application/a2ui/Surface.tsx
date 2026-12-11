@@ -73,6 +73,7 @@ function outcome(result: A2uiActionResult): { readonly message: string; readonly
 export function ConversationSurface({ publication, dispatch }: { readonly publication: DisplayPublication; readonly dispatch?: DispatchSurfaceAction | undefined }) {
   const section = useRef<HTMLElement>(null), heading = useRef<HTMLHeadingElement>(null);
   const current = useRef<Rendered | null>(null);
+  const lastRevision = useRef(0);
   const send = useRef<DispatchSurfaceAction | undefined>(dispatch);
   const focus = useRef<{ readonly id: string | null; readonly tag: string; readonly selection?: readonly [number, number, 'forward' | 'backward' | 'none'] } | null>(null);
   const [rendered, setRendered] = useState<Rendered | null>(null);
@@ -85,6 +86,7 @@ export function ConversationSurface({ publication, dispatch }: { readonly public
   useLayoutEffect(() => () => {
     current.current?.processor.dispose();
     current.current = null;
+    lastRevision.current = 0;
     interactions.current.clear();
   }, []);
 
@@ -113,9 +115,14 @@ export function ConversationSurface({ publication, dispatch }: { readonly public
       if (response.kind === 'in-flight' && response.requestId !== action.requestId) result = { ...result, retry: false };
     }
     catch (error) {
-      result = error instanceof ServiceError && (error.kind === 'invalid' || error.kind === 'forbidden')
-        ? { message: error.message, retry: false }
-        : { message: error instanceof ServiceError ? error.message : 'Interaction could not be confirmed.', retry: true };
+      if (error instanceof ServiceError && (error.kind === 'invalid' || error.kind === 'forbidden')) {
+        if (interactions.current.get(action.componentId) !== sending) return;
+        interactions.current.delete(action.componentId);
+        setActionError(error.message);
+        refresh(value => value + 1);
+        return;
+      }
+      result = { message: error instanceof ServiceError ? error.message : 'Interaction could not be confirmed.', retry: true };
     }
     if (interactions.current.get(action.componentId) !== sending) return;
     interactions.current.set(action.componentId, { action: retryAction, ...result });
@@ -124,7 +131,8 @@ export function ConversationSurface({ publication, dispatch }: { readonly public
 
   useLayoutEffect(() => {
     const prior = current.current;
-    if (prior && publication.revision <= prior.revision) return;
+    if (publication.revision <= lastRevision.current) return;
+    lastRevision.current = publication.revision;
     const active = document.activeElement;
     if (active instanceof HTMLElement && section.current?.contains(active)) {
       const selection = active instanceof HTMLInputElement && active.selectionStart !== null && active.selectionEnd !== null
@@ -142,6 +150,7 @@ export function ConversationSurface({ publication, dispatch }: { readonly public
       if (state.kind === 'deleted') {
         prior?.processor.dispose();
         current.current = null;
+        interactions.current.clear();
         setRendered(null);
         setStatus('deleted');
         return;
@@ -179,6 +188,7 @@ export function ConversationSurface({ publication, dispatch }: { readonly public
     } catch {
       prior?.processor.dispose();
       current.current = null;
+      interactions.current.clear();
       setRendered(null);
       setStatus('unavailable');
     }
