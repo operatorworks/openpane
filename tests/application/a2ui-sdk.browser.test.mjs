@@ -23,7 +23,9 @@ test('A2UI SDK exposes strict NodeNext types and shares desktop dependencies', (
   }
   const fromCore = createRequire(desktopRequire.resolve('@a2ui/web_core'));
   const fromRenderer = createRequire(desktopRequire.resolve('@a2ui/react'));
+  const fromSchemaConverter = createRequire(fromCore.resolve('zod-to-json-schema'));
   assert.equal(fromRenderer.resolve('@a2ui/web_core'), desktopRequire.resolve('@a2ui/web_core'));
+  assert.equal(fromSchemaConverter.resolve('zod/package.json'), desktopRequire.resolve('zod/package.json'));
   for (const resolve of [fromCore, fromRenderer]) {
     assert.equal(resolve('zod/package.json').version, '3.25.76');
     for (const dependency of ['react', 'react-dom', 'zod/package.json']) {

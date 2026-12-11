@@ -48,7 +48,7 @@ export async function runUiCli(args: readonly string[]): Promise<void> {
   const expectedRevision = () => integer(values['expected-revision']);
   const requestId = () => { if (!values['request-id']) throw new UiRefusal('invalid-input', 'Provide --request-id from ui context'); return values['request-id']; };
   let request: unknown;
-  switch (`${category ?? ''} ${action ?? ''}`.trim()) {
+  switch (commandName) {
     case 'targets': request = { op: 'targets', after: values.after ?? null }; break;
     case 'context': request = { op: 'context' }; break;
     case 'experience schema': request = { op: 'schema' }; break;

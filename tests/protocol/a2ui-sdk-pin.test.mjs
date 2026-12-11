@@ -26,13 +26,14 @@ test('A2UI package lock selects the pinned archive and original React package', 
   assert.equal(react.version, desktop.dependencies['@a2ui/react']);
   assert.equal(react.resolved, pinned.upstream['@a2ui/react'].url);
   assert.equal(react.integrity, pinned.upstream['@a2ui/react'].integrity);
+  assert.deepEqual(readFileSync(new URL('apps/desktop/node_modules/@a2ui/react/package.json', repo)),
+    readFileSync(new URL(pinned.upstream['@a2ui/react'].manifest, archive)));
 
   for (const [name, upstream] of Object.entries(pinned.upstream)) {
     const manifest = readFileSync(new URL(upstream.manifest, archive));
     assert.equal(createHash('sha256').update(manifest).digest('hex'), upstream.manifestSha256);
     assert.equal(JSON.parse(manifest).name, name);
     assert.equal(JSON.parse(manifest).version, upstream.version);
-    if (name === '@a2ui/react') assert.deepEqual(manifest, readFileSync(new URL('apps/desktop/node_modules/@a2ui/react/package.json', repo)));
   }
   const packed = name => execFileSync('tar', ['-xOzf', fileURLToPath(archive), 'package/' + name]);
   assert.deepEqual(packed('package.json'), readFileSync(new URL(pinned.fork.manifest, archive)));

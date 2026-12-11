@@ -1,6 +1,6 @@
 import { boundedText, count, hex, identifier, record, utf8Bytes } from './decode.js';
 import { copyJson, parseScope, sameScope } from './durable.js';
-import { a2uiLimits } from './a2ui.js';
+import { A2UI_JSON_NODE_LIMIT, a2uiLimits } from './a2ui.js';
 import type { ConversationScope } from './index.js';
 import type { DisplayChange, DisplayPublication } from './ui-state.js';
 
@@ -46,7 +46,7 @@ export function parseDisplayPublication(value: unknown): DisplayPublication {
   const content = record(event.content, ['a2ui_operations']);
   const publication: DisplayPublication = { ...parseDisplayReceipt(receipt), event: {
     type: event.type, activityType: event.activityType, replace: event.replace, messageId: identifier(event.messageId, 128),
-    content: { a2ui_operations: copyJson(content.a2ui_operations, { maxDepth: a2uiLimits.depth, maxNodes: a2uiLimits.bytes }) },
+    content: { a2ui_operations: copyJson(content.a2ui_operations, { maxDepth: a2uiLimits.depth, maxNodes: A2UI_JSON_NODE_LIMIT }) },
   } };
   if (utf8Bytes(JSON.stringify(publication)) > a2uiLimits.bytes) throw new Error('Display publication exceeds its byte limit');
   return publication;

@@ -59,7 +59,7 @@ export interface LocalHost<E, P> {
   installation(scope: ConversationScope): ConversationInstallation | null;
   inspect(scope: ConversationScope): { readonly installation: ConversationInstallation; readonly snapshot: Snapshot<P> };
   append(scope: ConversationScope, output: HostOutput<E>): void;
-  /** The assertion runs before each conversation-store admission attempt, including a retry after blocker settlement. */
+  /** A thrown assertion stops admission. It runs before each attempt, including a retry after blocker settlement. */
   conversation(scope: ConversationScope, actor?: FrontendSendActor, admission?: { readonly beforeAdmission: () => void }): ConversationPort<E, P>;
   reconcile(scope: ConversationScope, id: string, actor?: FrontendSendActor): Promise<Receipt | null>;
   /** Stops waiting on a provider send that blocks its conversation and is not being dispatched. Never says whether it took effect. */

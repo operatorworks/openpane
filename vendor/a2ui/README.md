@@ -6,7 +6,8 @@ Both upstream npm release tags identify this commit. The
 [pin record](f30d0c1bf36cdb69e6ed3ed412c17737b7b8575f/pin.json) records the
 SHA-256 and verified npm integrity of both upstream archives, the fork
 archive, the patch files and the build lock. The adjacent JSON manifests
-are byte copies from the three archives.
+are byte copies from the three archives. The fork retains the upstream Web
+Core manifest bytes and package version.
 
 - `pointer-segments.patch` preserves empty JSON Pointer segments in reads, writes,
   signal identities and relative context resolution. A2UI's `/` root convention
@@ -33,20 +34,14 @@ patches above identify the OpenPane modifications. No package was published.
 
 ## Rebuild in scratch space
 
-Extract the upstream source archive for the pinned commit into an empty
-directory and apply the three patches with `git apply` from that directory.
-Use the Node and npm versions from the pin record. The local source build
-uses the retained npm lock for the Web Core workspace, with Prettier added
-at 3.8.4. Temporarily move the upstream root `package.json` aside to install
-that workspace in isolation. From `typescript/core/web_core`, copy the retained
-lock to `package-lock.json`, run `npm pkg set devDependencies.prettier=3.8.4`
-and `npm ci --ignore-scripts`, and restore the root manifest. Run the upstream build and publish preparation locally:
+Download the upstream source archive for the pinned commit and run the rebuild
+verifier from the repository root using the Node and npm versions in the pin.
+The verifier installs the locked build dependencies and Prettier in scratch
+space. Upstream publish preparation removes development dependencies before
+the verifier compares the packed manifest and archive digest.
 
 ```sh
-npm run build
-node ../../scripts/prepare-publish.mjs
-cd dist
-npm pack
+node vendor/a2ui/verify-rebuild.mjs /path/to/a2ui-f30d0c1bf36cdb69e6ed3ed412c17737b7b8575f.tar.gz
 ```
 
 Compare the resulting archive digest with the recorded pin. Downstream

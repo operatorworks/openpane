@@ -54,12 +54,15 @@ export class DisplayPages {
       const issued = this.issued.get(subscriptionKey(subscription));
       if (cursor.epoch !== this.epoch() || !issued?.sequences.has(cursor.sequence)) return reset();
       const highWater = this.data.sequence();
+      const changesPage = (changes: readonly DisplayChange[], sequence: number): DisplayPage => ({
+        ...identity, kind: 'changes', highWater, changes, next: { kind: 'live', epoch: this.epoch(), sequence },
+      });
       const rows = this.data.db.prepare('SELECT sequence FROM a2ui_display_revisions WHERE scope=? AND sequence>? ORDER BY sequence LIMIT ?').all(scope, cursor.sequence, maximumItems + 1);
       const changes: DisplayChange[] = []; let next = highWater, more = rows.length > maximumItems;
       for (const [index, row] of rows.slice(0, maximumItems).entries()) {
         const sequence = count(row.sequence);
         const change: DisplayChange = { kind: 'published', publication: this.data.publication(subscription.scope, sequence) };
-        const candidate: DisplayPage = { ...identity, kind: 'changes', highWater, changes: [...changes, change], next: { kind: 'live', epoch: this.epoch(), sequence: index + 1 < rows.length ? sequence : highWater } };
+        const candidate = changesPage([...changes, change], index + 1 < rows.length ? sequence : highWater);
         if (bytes(candidate) > maximumBytes) { more = true; break; }
         changes.push(change);
       }
@@ -67,7 +70,7 @@ export class DisplayPages {
         const last = changes.at(-1); if (!last) return null;
         next = last.publication.sequence;
       }
-      const page: DisplayPage = { ...identity, kind: 'changes', highWater, changes, next: { kind: 'live', epoch: this.epoch(), sequence: next } };
+      const page = changesPage(changes, next);
       if (bytes(page) > maximumBytes) return null;
       parseDisplayPage(page); this.issue(subscription, next); return page;
     }
@@ -90,6 +93,9 @@ export class DisplayPages {
     }
     snapshot.expires = Date.now() + lifetime;
     const highWater = snapshot.highWater;
+    const snapshotPage = (publications: readonly DisplayPublication[], next: DisplayCursor): DisplayPage => ({
+      ...identity, kind: 'snapshot', snapshotId: id, highWater, publications, next,
+    });
     const rows = this.data.db.prepare(`SELECT max(sequence) AS sequence FROM a2ui_display_revisions
       WHERE scope=? AND sequence<=? GROUP BY surface_id HAVING max(sequence)>?
       ORDER BY sequence LIMIT ?`).all(scope, highWater, after, maximumItems + 1);
@@ -97,14 +103,14 @@ export class DisplayPages {
     for (const [index, row] of rows.slice(0, maximumItems).entries()) {
       const publication = this.data.publication(subscription.scope, count(row.sequence));
       const next: DisplayCursor = index + 1 < rows.length ? { kind: 'snapshot', snapshotId: id, highWater, after: publication.sequence } : { kind: 'live', epoch: this.epoch(), sequence: highWater };
-      const candidate: DisplayPage = { ...identity, kind: 'snapshot', snapshotId: id, highWater, publications: [...publications, publication], next };
+      const candidate = snapshotPage([...publications, publication], next);
       if (bytes(candidate) > maximumBytes) { more = true; break; }
       publications.push(publication);
     }
     const last = publications.at(-1);
     if (more && !last) return null;
     const next: DisplayCursor = more && last ? { kind: 'snapshot', snapshotId: id, highWater, after: last.sequence } : { kind: 'live', epoch: this.epoch(), sequence: highWater };
-    const page: DisplayPage = { ...identity, kind: 'snapshot', snapshotId: id, highWater, publications, next };
+    const page = snapshotPage(publications, next);
     if (bytes(page) > maximumBytes) return null;
     parseDisplayPage(page);
     if (next.kind === 'snapshot') snapshot.afters.add(next.after); else { this.issue(subscription, next.sequence); snapshot.complete = true; }

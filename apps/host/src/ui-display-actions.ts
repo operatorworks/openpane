@@ -10,12 +10,10 @@ import type { UiDisplayStore } from './ui-display-store.js';
 
 type Action = Extract<ServiceRequest, { op: 'a2ui-action' }>;
 type Port = Pick<ConversationPort<unknown, unknown>, 'receipt' | 'submit'>;
+type ReceiptResult = Extract<SubmitResult, { kind: 'receipt' }>;
 interface Reservation {
   readonly id: string;
-  readonly actor: string;
-  readonly digest: string;
   readonly command: ClientCommand;
-  readonly result: SubmitResult | null;
 }
 
 export class DisplayActions {
@@ -34,7 +32,7 @@ export class DisplayActions {
   async act(input: Action, actor: string, authorized: () => void, port: (actor: string, beforeAdmission: () => void) => Port): Promise<A2uiActionResult> {
     const beforeAdmission = () => {
       authorized();
-      this.currentCommand(input);
+      this.currentPublication(input);
     };
     authorized();
     const { requestId, scope, windowId: _window, subscriptionId: _subscription, ...candidate } = input;
@@ -49,25 +47,26 @@ export class DisplayActions {
       const command = parseCommand(JSON.parse(displayText(row.command)));
       if (command.clientCommandId !== a2uiCommandId(id) || !sameScope(command.scope, scope)) throw new Error('Invalid stored action command identity');
       const parsed = row.result === null ? null : parseServiceResponse({ op: 'submit' }, { ok: true, value: JSON.parse(displayText(row.result)) });
-      const reservation = { id, actor, digest, command, result: parsed?.ok ? parsed.value : null };
+      const result = parsed?.ok ? parsed.value : null;
+      if (result?.kind === 'rejected') throw new Error('Stored display action result must be a receipt');
+      const reservation = { id, command };
       const outcome = (result: SubmitResult): A2uiActionResult => sameRequest ? result : { kind: 'prior', requestId: id, result };
-      if (reservation.result && (reservation.result.kind !== 'receipt' ||
-        !['pending', 'uncertain'].includes(reservation.result.receipt.state.kind))) return outcome(reservation.result);
+      if (result && !['pending', 'uncertain'].includes(result.receipt.state.kind)) return outcome(result);
       const key = canonicalJson([scoped, id]);
       if (this.inFlight.has(key)) return { kind: 'in-flight', requestId: id };
       this.inFlight.add(key);
       try {
-        const conversation = port(reservation.actor, beforeAdmission);
+        const conversation = port(actor, beforeAdmission);
         const receipt = await conversation.receipt(command.clientCommandId);
         authorized();
-        if (receipt) return outcome(this.bind(scoped, id, { kind: 'receipt', receipt }));
-        if (reservation.result) return outcome(reservation.result);
+        if (receipt) return outcome(this.bind(scoped, id, receipt));
+        if (result) return outcome(result);
         if (!sameRequest) {
           return row.digest === displayDigest([scope, id, candidate])
             ? { kind: 'not-admitted', requestId: id }
             : { kind: 'prior', requestId: id, result: { kind: 'rejected', reason: 'An earlier interaction reserved this control with different input' } };
         }
-        this.currentCommand(input);
+        this.currentPublication(input);
         return await this.dispatch(scoped, reservation, conversation);
       } finally { this.inFlight.delete(key); }
     }
@@ -81,7 +80,7 @@ export class DisplayActions {
       this.capacity(bytes, 1);
       this.db.prepare('INSERT INTO a2ui_display_actions VALUES (?,?,?,?,?,?,?,?,NULL,?,?)')
         .run(scoped, requestId, input.surfaceId, input.componentId, input.revision, actor, digest, encoded, bytes, now);
-      return { id: requestId, actor, digest, command, result: null };
+      return { id: requestId, command };
     });
     const key = canonicalJson([scoped, requestId]);
     this.inFlight.add(key);
@@ -89,10 +88,14 @@ export class DisplayActions {
     finally { this.inFlight.delete(key); }
   }
 
-  private currentCommand(input: Action): ClientCommand {
+  private currentPublication(input: Action) {
     const publication = this.display.latest(input.scope, input.surfaceId);
     if (!publication || publication.revision !== input.revision) throw new ServiceError('invalid', 'Display revision changed');
-    const surface = decodeA2uiSnapshot(publication.event.content.a2ui_operations);
+    return publication;
+  }
+
+  private currentCommand(input: Action): ClientCommand {
+    const surface = decodeA2uiSnapshot(this.currentPublication(input).event.content.a2ui_operations);
     const source = surface.kind === 'live' ? surface.components.find(component => component.id === input.componentId) : undefined;
     if (surface.kind !== 'live' || source?.component !== 'Button' ||
       (typeof source.disabled === 'object' ? a2uiBindingValue(surface.dataModel, source.disabled) : source.disabled) === true) {
@@ -112,16 +115,12 @@ export class DisplayActions {
     if (result.kind === 'rejected') {
       return { kind: 'not-admitted', requestId: reservation.id };
     }
-    return this.bind(scope, reservation.id, result);
+    return this.bind(scope, reservation.id, result.receipt);
   }
-  private bind(scope: string, id: string, result: SubmitResult): SubmitResult {
-    const receipt: Receipt | null = result.kind === 'receipt' ? result.receipt : null;
-    if (receipt && (receipt.clientCommandId !== a2uiCommandId(id) || displayScope(receipt.scope) !== scope)) throw new Error('Display receipt identity mismatch');
-    const bounded: SubmitResult = result.kind === 'rejected'
-      ? { ...result, reason: result.reason.slice(0, 256) }
-      : 'reason' in result.receipt.state
-        ? { kind: 'receipt', receipt: { ...result.receipt, state: { ...result.receipt.state, reason: result.receipt.state.reason.slice(0, 256) } } }
-        : result;
+  private bind(scope: string, id: string, receipt: Receipt): ReceiptResult {
+    if (receipt.clientCommandId !== a2uiCommandId(id) || displayScope(receipt.scope) !== scope) throw new Error('Display receipt identity mismatch');
+    const state = 'reason' in receipt.state ? { ...receipt.state, reason: receipt.state.reason.slice(0, 256) } : receipt.state;
+    const bounded: ReceiptResult = { kind: 'receipt', receipt: { ...receipt, state } };
     this.transaction(() => {
       this.db.prepare('UPDATE a2ui_display_actions SET result=? WHERE scope=? AND id=?').run(canonicalJson(bounded), scope, id);
     });

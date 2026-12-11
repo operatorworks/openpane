@@ -9,7 +9,8 @@ export const a2uiLimits = Object.freeze({
   bytes: 64 * 1024, messages: 32, components: a2uiCatalogDocument.$defs.childList.maxItems, depth: 16, text: 2048,
   actionBytes: 4096, liveSurfaces: 16, lifetimeSurfaces: 128,
 });
-const jsonBudget = { maxDepth: a2uiLimits.depth - 1, maxNodes: a2uiLimits.bytes };
+export const A2UI_JSON_NODE_LIMIT = 64 * 1024;
+const jsonBudget = { maxDepth: a2uiLimits.depth - 1, maxNodes: A2UI_JSON_NODE_LIMIT };
 export const A2UI_IDENTIFIER_PATTERN = new RegExp(a2uiCatalogDocument.$defs.identifier.pattern, 'u');
 const reserved = new Set(['__proto__', 'prototype', 'constructor']);
 type Model = { readonly [key: string]: Json };
