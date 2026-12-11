@@ -1,96 +1,148 @@
-# A2UI shared format implementation and gauntlet status
+# A2UI shared-format delivery and review
 
-The implementation stopped at the WP2 SDK qualification gate. Plan commit
-`17cbb5c` is the approved scope on `feat/a2ui-shared-format`.
+WP1 through WP5 are implemented and pushed on `feat/a2ui-shared-format`. Full repository verification passed for the reviewed fixes at `6cd0a2f76b9cdee90069309ab5f5846a76a59e4a`. The correctness pass stopped at the repeated Grok timeout. Maintainability remains pending.
 
-## Delivered work
+## Delivery
 
-The checkout had no effective Git author or committer configuration. The
-implementation commits reused the Codex identity from the approved plan commit
-through per-command environment variables. Git configuration stayed intact.
+- WP1 shipped DTCG sRGB palette exchange and generated shared roles in `9937887` and `ad6a0a7`. All 24 builtin RGB values are preserved.
+- WP2 shipped the React-free catalog, offline validator, assets and portable fixtures in `9a1ae7d`. The SDK gate passed at `079f0b1`.
+- WP3 shipped scoped CLI ingress, SQLite revisions and tombstones, AG-UI snapshot delivery and receipt-backed actions in `92192da`. Service wire 17 carries the bounded action request.
+- WP4 shipped the scoped custom React renderer and browser and screenshot harnesses in `107eab5`. The 20 PNGs entered at `04b0964`.
+- WP5 retired legacy declarative and metrics admission and added the unavailable MCP App boundary in `7bde5a4`. `d6e4f19` verifies archived styles remain inert through the React lifecycle.
 
-- **WP1** (`9937887`) replaced the desktop palette exchange with the opaque 8-bit sRGB DTCG
-  profile. Generated TypeScript and CSS preserve all 24 builtin values. The
-  origin-local version 2 store keeps preferences and exports legacy palette rows
-  as raw recovery data. Desktop requires explicit activation of a saved palette.
-  React Native consumes the shared builtin maps. The browser consumer fixture
-  update is in `ad6a0a7`.
-- **WP2, offline portion** (`9a1ae7d`) added the portable catalog, source-pinned schema
-  bundle, packaged test image, renderer and ingress fixtures, and a React-free
-  standalone validator and surface state reducer. The host and client do not
-  use these contracts yet. The SDK pins and draft renderer remained in the
-  qualification workspace because the SDK gate failed.
-- **WP3–WP5** did not start. Host publication, transport, action admission,
-  desktop rendering and screenshots remain pending. The policy and authoring
-  cutover, metrics retirement and MCP Apps unavailable hook remain pending.
+## SDK and plan decisions
 
-## SDK stop gate
+Matt approved the local Web Core fork from upstream release commit `f30d0c1bf36cdb69e6ed3ed412c17737b7b8575f`. Registry React 0.17.0 qualified with the fork and the desktop-scoped Zod 3.25.76 copy. The existing Zod 4 consumers retain their versions. [Provenance and checksums](../../vendor/a2ui/README.md).
 
-The exact registry artifacts `@a2ui/react@0.17.0` and
-`@a2ui/web_core@0.17.0` both resolved Zod 3.25.76 and one React 19.3.1
-installation. The public ESM imports worked. A Chromium smoke probe using a
-custom-only catalog in a page without eval permission rendered the initial
-surface, updated its data model and emitted one submit event with the edited
-field value.
+- `pointer-segments.patch` preserves empty segments in reads, writes, reactive signal identities and relative paths.
+- `strict-declarations.patch` initializes the optional RPC call ID in the base class and adds `.js` extensions to two legacy type imports.
+- `strict-build.patch` enables strict dependency declaration checks in the fork build.
 
-| Finding | Reproduction and actual result | Disposition |
-| --- | --- | --- |
-| The pinned SDK resolves an accepted RFC 6901 path to the wrong key | Use a Text binding to `/empty//label` with model `{"empty":{"":{"label":"RFC pointer"},"label":"Different key"}}`. The shared validator accepts the batch and resolves `RFC pointer`. The SDK `DataModel.get('/empty//label')` and the Chromium renderer both return `Different key`. The SDK removes the empty path segment. | Verified gate failure. Preserve the approved path semantics and require an SDK pin or approved renderer qualification that preserves them. |
-| The pinned web core declarations fail desktop type checking | With the exact SDK packages installed, `npm run check --workspace=@openpane/desktop` fails with TS2415 in `src/errors.d.ts` and TS2835 twice in `src/v0_8/types/types.d.ts`. A clean consumer with `tsc --noEmit --strict --exactOptionalPropertyTypes --module NodeNext --target ES2023 type-exports.ts` independently reproduces all three errors from the public imports. | Verified gate failure. Qualify compatible declarations under the existing desktop settings alongside the binding fix. |
+The registry pointer, NodeNext declaration and CSP browser smoke regressions passed. A clean source rebuild reproduced the checked-in tarball at SHA-256 `5d203e8095b69e22bc47696473576c4f4d54ada82316effb1b39e9d431a89df7`.
 
-Qualification artifacts are in `/tmp/openpane-a2ui-sdk-gate.oXc8eo`, including
-the isolated package manifest, `type-exports.mjs`, `type-exports.ts` and
-`sdk-qualification.log`.
+## Screenshot verification
 
-## Verification and review
+The reviewed PNGs are in `tests/a2ui/baselines/linux-arm64/`. Playwright 1.65.1 and Chromium 159.0.8154.6 ran in the pinned arm64 container. [Fixture runtime and font details](../../tests/a2ui/README.md).
 
-| Command | Result |
+| Verify run | Result |
 | --- | --- |
-| `node scripts/check-toolchain.mjs` | Passed with Node 24.22.3 and npm 11.19.1. |
-| `npm run tokens:generate && npm run tokens:check && npm run build` | Passed. |
-| `npm run setup:browser` | Passed with Playwright 1.65.1 Chromium. |
-| `node --test tests/theme/*.test.mjs tests/application/palette-exchange.browser.test.mjs tests/application/personalization.browser.test.mjs` | 107 passed after browser installation and a completed build. |
-| `npm run check --workspace=@openpane/ios` | Passed. |
-| `npm run build && node --test tests/protocol/a2ui.test.mjs && npm run protocol:check` | Passed. All 30 offline A2UI cases passed. |
-| `npm run verify` | The initial run passed build, type checking and lint. Its test phase reported 5,014 passes, 55 failures and 20 skips. See the rerun notes below. |
-| Fresh `npm run build && npm run check && npm run lint && npm run protocol:check` with the paired toolchain | Passed at `ad6a0a7`. |
-| `node --test --test-concurrency=4` on the 11 files with initial failures | All 171 cases passed on the rebuilt branch, including every case reported as failed in the initial run. |
-| Token drift probe in a scratch directory | An altered generated stylesheet failed the byte comparison. Regenerating it restored a passing comparison. |
-| `git diff --check` and `git diff --cached --check` | Passed. |
+| [48845567406](https://github.com/operatorworks/openpane/actions/runs/48845567406) | Container checkout ownership failed. A job-local Git trust setting scoped to the checkout fixed it. |
+| [48845940639](https://github.com/operatorworks/openpane/actions/runs/48845940639) | Missing-baseline check uploaded 20 candidates, reviewed in both modes and checked by SHA-256 before the PNG-only commit. |
+| [48846425108](https://github.com/operatorworks/openpane/actions/runs/48846425108) | Exact comparison found 28 one-level RGB changes on antialiased borders. |
+| [48846975893](https://github.com/operatorworks/openpane/actions/runs/48846975893) | All three Linux jobs passed. The read-only comparison after the software rasterization fix at `0b0cb2e` matched all original PNG bytes. `a579465` removed the temporary trigger. |
 
-Three browser cases in the initial run still used the legacy palette shape.
-Those fixtures were converted and their two test files passed all 25 cases.
-One agent-routing timeout passed on isolated retry. The other 51 failures
-came from customization npm preparation and MCP source revision checks.
-Customization preparation resolves npm next to `process.execPath`, where the
-machine's default npm was 11.21.1 even though the shell used 11.19.1. A private
-toolchain now pairs Node 24.22.3 and npm 11.19.1. The revision checks failed
-because a checkpoint changed HEAD during the run. The subsequent build and
-reruns kept HEAD fixed.
+## Platform verification
 
-No screenshot baselines were generated. The machine is x86_64 and had no
-running Docker daemon. The planned fallback is the feature-branch Linux arm64
-CI bootstrap once the SDK qualifies and the screenshot harness exists.
+- Pinned Node 24.22.3 and npm 11.19.1. Clean `npm ci`, `npm run setup:browser`, `npm run desktop:build`, and strict desktop checking passed during qualification.
+- WP3 protocol, CLI, SQLite, native wire and relay coverage passed. The real browser and recorded host verified draft retention, one continuation after a keyboard action, history replay, tombstones and scope switching.
+- `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml` reached existing Apple-only framework imports and linking on Linux after Linux dependencies were installed. The complete isolated Rust wire suite passed 20 cases with the same Serde versions and cross-language fixtures. The full Tauri binary remains unqualified on this Linux host.
+- WP5 covered CLI and raw socket refusal, archived bytes with builtin fallback, executable extensions and an inert MCP App boundary alongside escaped tool output.
 
-The required pre-gauntlet chain could not complete because it depends on the
-gated renderer and its screenshot command. The correctness and maintainability
-passes did not start. There are no planner or seat reports, review findings,
-seat replacements or gauntlet checkpoints. The findings above are
-implementation qualification results.
-
-## Decisions and deferred work
-
-The approved scope assumes no active users or backward compatibility requirement
-and adds no feature flags. The owner accepted retiring the metrics card in
-WP3. Flutter and iOS A2UI rendering are deferred. Native shared colors shipped
-in WP1. The shared Beans documentation is assigned separately.
+## Deferred work
 
 | Follow-up title | Proposed acceptance |
 | --- | --- |
-| **WP-F1 — Remove retired experience internals** | After admission cutover, remove unreachable experience manifest, placement and style internals and their tests. Preserve executable customization, native window controls and recovery. |
-| **WP-F2 — Restore Datadog metrics through A2UI** | Reuse the existing Datadog query and permission path. Present results through the portable catalog and use ordinary text for unsupported data. Remove remaining legacy metrics display internals. |
-| **WP-F3 — Qualify MCP Apps isolation and negotiation** | Admit server-owned resources from configured MCP tools after explicit activation. Verify opaque-origin isolation, deny-by-default CSP, exact source binding, scoped bounded messages and teardown in browser and packaged webview. |
-| **Flutter foundation — Consume the OpenPane A2UI catalog and colors** | Pin an OpenPane revision for catalog, schemas, fixtures, assets and DTCG roles. Requalify a pinned Flutter A2UI 1.0 SDK and verify native tree order, roles, lifecycle, actions and resolved color bytes. |
+| WP-F1 — Remove retired experience internals | Delete unreachable manifest, layout, style and placement internals and their dedicated tests. Preserve executable customization, native window controls and recovery. |
+| WP-F2 — Restore Datadog metrics through A2UI | Reuse the query and permission path, project results through the portable catalog, use text for unsupported data, and remove remaining legacy display internals. |
+| WP-F3 — Qualify MCP Apps isolation and negotiation | Admit verified server-owned resources after explicit activation. Verify opaque-origin sandbox, deny-by-default CSP, exact source binding, scoped messages and teardown in browser and packaged webview. |
+| Flutter foundation — Consume the OpenPane A2UI catalog and colors | Pin an OpenPane revision for catalog, schemas, fixtures, assets and DTCG roles. Qualify a Flutter SDK and test tree order, roles, lifecycle, actions and resolved color bytes. |
 
-A later iOS renderer also needs a qualified native implementation, a connected
-client, catalog conformance and native action admission.
+iOS consumes the shared colors. Native A2UI rendering requires a qualified SDK, equivalent catalog conformance and scoped action admission. The shared Beans docs are assigned separately.
+
+## Verification commands
+
+- `npm ci`, `npm run setup:browser`, `npm run desktop:build`, and `npm run check --workspace apps/desktop` qualified the installed desktop dependencies. `node --test tests/protocol/a2ui-sdk-pin.test.mjs tests/application/a2ui-sdk.browser.test.mjs` checked archive integrity, ESM exports, strict type consumer imports, scoped Zod, React resolution, CSP, the custom catalog, binding updates and action callbacks.
+- `npm run build && npm run protocol:check` passed for host transport. The targeted host, native relay, contract, desktop client and browser tests exercised the real CLI, SQLite, exact snapshot identity through the vendored AG-UI encoder, scope, compaction, restart and action admission.
+- `npm run tokens:check && npm run verify && npm run protocol:check` and `git diff --check` passed before correctness review at `d6e4f19`. The suite reported 4,990 passed, 20 skipped and zero failures.
+- `npm run a2ui:screenshots` ran in read-only mode in Linux arm64 Verify run 48846975893. The workspace is Linux x86_64 without Docker, so the plan's feature-branch bootstrap supplied the required runtime. The image digest, Chromium revision 1255 and Inter font hash are recorded with the fixtures. The 20 PNGs were inspected, committed and checked by SHA-256.
+- `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml` cannot link the complete desktop app on this host. The same Rust wire source and fixtures passed 20 tests in an isolated crate before and after the shared A2UI action test vector. The packaged macOS webview remains outside this Linux verification.
+
+## Review gauntlet
+
+Target `feat/a2ui-shared-format` against merge base `739814af7147e6fb303003a593d72eecf0982fab` from `origin/main`. Opus selected all three requested seats for both passes because the branch spans renderer, protocol, durable authority and dependency boundaries. The planned review used the Opus, Sol and Grok subscription CLIs with `CLAUDE_CODE_OAUTH_TOKEN` removed for each call. No reviewer substitution was used. Planning, packet hashes, reports and retry manifests are in `/tmp/openpane-a2ui-gauntlet.K3Icjz`.
+
+The correctness gate is incomplete. Grok completed catalog, host and decisions packets and the augmented decisions packet. It timed out on the dependencies packet after 600 seconds and again on the identical packet after 720 seconds. The original desktop packet also exceeded Sol's 1,048,576-character input limit on both attempts, and Grok timed out on that packet twice. The desktop split restored Opus and Sol coverage for renderer, native wire and desktop tests. Grok timed out on those split packets and on the augmented catalog, dependencies, host, desktop and native packets. Sol's augmented dependency reply failed request-ID validation. The repeated dependency timeout triggered the skill's stop gate. It was a timeout rather than documented subscriber exhaustion. The outstanding Grok retry for the desktop tests was cancelled at that gate. Maintainability remains pending behind the correctness checkpoint.
+
+### Coverage limits
+
+- The lead inspected the shared pointer decoder, packaged Web Core model and relative-context handling, exact production renderer, native request decoder and test vectors. The generated Ajv module has no runtime imports. The patched base RPC error constructor assigns the optional call ID supplied by its subclass.
+- Host producer and desktop consumer evidence was split between units. The lead traced expected revision, scopes, API actor, active window subscription, command admission, receipt recovery and compaction through the host and native code. Browser and host fixtures exercise the boundary. Full packaged macOS behavior remains platform-limited, and the successful Rust wire probe covers request shape and host identity only.
+- The lead traced the CLI discovery prompt, paging, restore and status through their callers. Registry metadata, manifests and source patches were verified in the dependency unit. Prior palette selection follows the specified builtin fallback and retains the raw store for archive export.
+- The cross-unit supplements supplied the missing caller excerpts for first-round findings. Remaining seat-specific gaps and proposed checks are retained in the reports. The timeouts above prevent claiming three-seat review coverage on those packets.
+
+The fixes below reflect verified findings from completed reports. A tested remediation commit exists independently of the incomplete pass. The listed findings group duplicates by behavior.
+
+The remediation checkpoint was committed with the tested tree and parent `d6e4f19dbcb55da453212acebd5ad16c304218d8`. The explicit feature-branch push was verified with `git ls-remote`. On that tree, `npm run tokens:check && npm run verify && npm run protocol:check` passed with **5,011 passing, 20 skipped, and zero failures**. The focused rerun passed **130 tests**, and `git diff --check` passed. The baseline PNG hashes still match the successful arm64 comparison. This is the verified remediation checkpoint. The skill requires complete reports before marking a review checkpoint complete.
+
+| Correctness packet | SHA-256 prefix | Opus | Sol | Grok |
+| --- | --- | --- | --- | --- |
+| catalog | `87ea594eb8411f2f` | complete | complete | complete |
+| context-catalog | `9305512f4c1d3912` | complete | complete | failed |
+| context-decisions | `8886ecb83daff375` | complete | complete | complete |
+| context-dependencies | `10ff854d92c501cc` | complete | failed | failed |
+| context-desktop | `852e5ba57bfd4df1` | complete | complete | failed |
+| context-host | `6ae00bff06cba718` | complete | complete | failed |
+| context-native | `7a20f51cdc59b4d5` | complete | complete | failed |
+| decisions | `a5781e563a7bebef` | complete | complete | complete |
+| dependencies | `3cba7a78c600213a` | complete | complete | failed |
+| dependencies-retry | `3cba7a78c600213a` | — | — | failed |
+| desktop | `70ee9d3d08bb39fa` | complete | failed | failed |
+| desktop-retry | `70ee9d3d08bb39fa` | — | failed | failed |
+| host | `abb93a1255867ea5` | complete | complete | complete |
+| partition-desktop | `32c671816d6dfa8b` | complete | complete | failed |
+| partition-desktop-coverage | `b56d757e210c5d0a` | complete | complete | failed |
+| partition-desktop-coverage-retry | `b56d757e210c5d0a` | — | — | failed |
+| partition-native | `9158dea0ee6eae7e` | complete | complete | failed |
+
+## Correctness findings and dispositions
+
+| Finding and seats | Disposition and evidence |
+| --- | --- |
+| Publication body could pass ingress and exceed delivery limit (Opus, Grok) | Rejected as a delivery defect. The real host commit measures the complete canonical publication before saving and refuses oversized values atomically. Paging also measures the complete encoded candidate. Clarified the dual limit in the catalog guide. |
+| Aggregate snapshot writes escape the metadata capacity callback (Grok) | Rejected. The callback accounts for separately capped metadata. The database independently sums complete stored snapshots against its 32 MiB cap inside the write transaction. The capacity regression exercises this path directly. |
+| Foreign delivery parsed as local (Grok) | Rejected after reproducing the native transport. The desktop already fences scope, subscription and cursor before applying a page. The native main relay refuses foreign replies and the child ignores cached pages for an older cursor. Converting valid foreign replies into local resets broke both behaviors in three native tests, so the proposed parser change was dropped. |
+| Page can contain a repeated publication ID or rewrite surface identity (Grok) | Added same-page revision/position/ID checks and snapshot continuation ID checks. The desktop already rejects cross-page revision and position rollback before applying updates. |
+| Prior action result has a different ID (Grok) | Enforced UUID syntax for all response IDs. A prior result intentionally identifies the earlier action on the same host-owned control and revision. The response parser binds any receipt to its declared ID and scope, and the client will only retry its own request ID. |
+| Content and envelope surface IDs can disagree (Opus) | Rejected as a display defect. The renderer explicitly checks the two IDs and fails that surface locally, leaving sibling rendering and delivery cursor progress intact. |
+| Null deletion of a missing array descendant creates a slot, and inherited names prevent valid object writes (Opus, Sol) | Fixed with own-property reads and a missing-array deletion guard. Both cases are covered in the same model-write regression. |
+| A complete graph replacement cannot use all 128 final component slots (Sol) | Moved the limit to reachable traversal. Kept the operation count, per-operation size and byte caps. The regression replaces all 128 definitions. |
+| The top-level empty key cannot be bound using a bare slash (Sol) | Accepted as the A2UI root convention used by the qualified SDK and plan. Documented this convention separately from preserving empty segments within paths. |
+| List relationships and SDK status were absent or stale in the catalog docs (Sol, Opus) | Added relationships to schema annotations and documented the host graph rules and qualified SDK fork. The portable host ingress fixture now runs all seven cases. |
+| A window can lose authority while its action is waiting for a prior send to settle (Sol) | Added a fence before each conversation admission attempt. The receipt lookup path can still recover an already-admitted action. The regression withdraws presence between the first and final admission checks. |
+| Resolved pre-admission refusal permanently consumes the control (Opus, Sol, Grok) | Leave the original request unbound and retryable on resolved submit refusal. Receipt recovery still precedes a retry. The test exercises `send-awaiting-confirmation` followed by successful admission. |
+| Recovered reservations offered an endless retry with a new ID (Opus) | The host returns the original retryable ID only for the same input digest. The desktop offers an explicit retry with that ID and payload. A changed value or another in-flight request never becomes an implicit submission. |
+| Receipt binding can fail on capacity after real admission (Opus) | Reserve storage before admission and cap the copied diagnostic, using the receipt identity and state as authority. Binding has no follow-up capacity check. |
+| UI capacity and scope refusals lose their actionable reason (Opus) | Map controlled display refusals into typed service errors. |
+| Superseded actions and current tombstones permanently consume all 4,096 receipt slots (Opus, Sol, Grok) | Count active or unresolved action reservations, historical publication receipts and live removal reserves against the entry limit. Keep action replay evidence and current receipts under the metadata byte cap. Compaction still discards superseded publications and their receipts. |
+| A full database can strand a surface by refusing its tombstone (Sol) | Reserve each live surface's payload and receipt allowance. The regression fills the payload budget and proves ordinary updates fail while removal succeeds. |
+| Stored publication and durable receipt can disagree (Sol) | Compare the full receipt identity during delivery. The regression corrupts only the stored publication timestamp and checks that status remains authoritative. |
+| Ordinary empty chats acquire a disconnected surface region (Opus) | Leave an empty ready display unchanged on disconnect. |
+| Idle transport updates refresh the transcript and reparse the window context (Opus) | Subscribe to cards and delivery-context string independently. Parse only when the context changes. |
+| Missing upstream manifests in the consumer check and missing browser setup in the recipe (Opus, Sol) | Check both upstream manifest hashes and the installed React manifest bytes. Add browser setup to the clean qualification recipe. |
+| Manual screenshot candidate runs can replace the read-only CI comparison (Sol) | Give candidate runs a distinct workflow concurrency group and job status name. Comparison inputs and the reviewed image inventory keep the pinned runtime. |
+| Palette iteration differs from quantization, and canonical bytes lack a fixed vector (Sol) | Validate the same indexed values that are quantized. Test a misleading iterator and independently computed SHA-256 fixture. |
+| Retired palette exchange lacks V1 import compatibility (Opus) | Rejected by owner policy. Prior raw palette bytes remain available for recovery export. |
+| WP4 still specifies a registry Web Core pin; handoff quotes the stale hub paragraph (Grok) | Corrected the plan to the approved fork and removed the stale replacement quote from the local handoff. |
+| Incomplete recovery and paging commands and stale V1 guide heading (Opus, Sol, Grok) | Added exact builtin recovery parameters, paging continuation and reset guidance, and deleted the stale V1 sentence. Source inspection used the CLI option table and host recovery admission checks. |
+
+| Pending receipts never refresh, and model-only revisions discard pending interactions (Opus, Sol) | The host refreshes intermediate receipts without resubmission. The desktop retains unresolved interactions across revisions and keeps the original input and request ID for an explicit check. |
+| Wire accepts a field value whose escaped action envelope is too large (Opus, Sol) | Share the exact envelope encoder and byte check between desktop and host. The browser regression verifies an oversize quoted value leaves the control usable and produces no action. |
+| Partial deltas show controls before reaching high water (Sol) | Keep the surface visible but inert while paging. A client test covers reactivation when the cursor catches up. |
+| Object form binding can point into an SDK-unwritable array index (Sol) | Require the `form` model entry to be an object for editable bindings. Preserve numeric object keys. |
+| Late archive export overrides another selection (Sol) | Use a single export generation across all explicit export selections. |
+| Full snapshot identity comparison could block recovery after sequence renumbering (Opus) | Rejected. The live database preserves the sequence, position and identity across compaction. Profile change creates a fresh subscription, and a valid epoch-reset replay is exercised directly. |
+| Window recovery assertions were vacuous after navigation changes (Opus, Sol) | Verify scope and draft survive reload after the recovery completes. The unmatched legacy view still proves the original input node remains mounted and its stored data is unchanged. |
+| Legacy appearance is never acknowledged after startup (Opus) | Rejected. The host normalizes the stored selection to builtin and settles departed participants transactionally. Existing startup and cutover tests exercise this with archived bytes retained. |
+| V1 palette selection can remain dangling and reset deletes imported resources (Opus) | Intentional decisions from WP1. The missing selection falls back to builtin with a diagnostic and permits explicit recovery. Full reset clears the active store and preserves raw archived resources. |
+| Module-control test describes retired appearance authority (Opus) | Renamed the case to the builtin appearance behavior that it asserts. |
+| Portable renderer reuses the revision of rejected ingress operations (Opus) | Skip rejected ingress checkpoints in the positive renderer loop. The separate malformed new publication still proves that renderer fallback is visible. |
+| Detached component definitions are unavailable for later reattachment (Sol) | Intentional. WP2 prunes unreachable definitions at the batch boundary and instructs authors to resubmit a detached definition. |
+| Array deletion semantics differ from direct Web Core incremental mutation (Sol) | The host owns array deletion and canonicalization. Desktop reconciliation always applies full normalized root models and never replays raw agent operations, which keeps bindings consistent. |
+| Retry with no receipt could redispatch an earlier action (Sol) | Rejected against the real conversation admission path. Durable receipt admission precedes every provider execution, the service probes that receipt first, and the same namespaced command ID remains the idempotency key. |
+| Native wire parity has no shared golden vectors (Opus, Sol) | TypeScript and Rust now run the same accepted and rejected A2UI action fixture. The isolated Rust suite passed all 20 cases. |
+| Local UI qualification prompt tolerates a newline but compares exact bytes (Sol) | Specify exact file bytes in the prompt. |
+| Empty surface check misses invisible wrappers (Sol) | Assert no actual surface container as well as no accessible region. |
+| Codex SDK turns have no supplied CLI prefix (Sol) | Document launcher and host-operator discovery for those sessions. |
+| Rebuilding a focused control loses text selection (Sol) | Restore selection offsets and direction along with focus on the surviving control. |
+| Conversation-level CSS overrides primary and secondary A2UI button tones (Sol) | Exclude controls within the A2UI surface from generic conversation button rules. |
+| Local handoff still suggested opening a PR and the old review status hid the completed WPs (Grok) | Updated the handoff to stop at the feature push. This report records the completed implementation and the actual review gate. |
