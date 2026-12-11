@@ -89,7 +89,7 @@ test('provider observation wire 5 requires matching artifacts and rejects wire 4
 });
 
 
-test('workspace release requires wire 16 and SDK 0.14.0', () => {
+test('workspace release requires wire 17 and SDK 0.14.0', () => {
   assert.equal(SERVICE_WIRE_VERSION, 17);
   assert.equal(EXTENSION_SDK_VERSION, '0.14.0');
   const current = { ...host, wireVersion: SERVICE_WIRE_VERSION, extensionSdkVersion: EXTENSION_SDK_VERSION, nativeRuntime: CODEX_SDK_RUNTIME };

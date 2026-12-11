@@ -2,9 +2,18 @@ name: Verify
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/a2ui-shared-format]
   pull_request:
   workflow_dispatch:
+    inputs:
+      generate_a2ui:
+        description: Generate candidate A2UI screenshots
+        type: boolean
+        default: false
+      a2ui_fixtures:
+        description: Comma-separated fixture IDs (empty captures all)
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -59,3 +68,44 @@ jobs:
           path: ${{ runner.temp }}/agui-fork-qualification.log
           if-no-files-found: warn
           retention-days: 90
+
+
+  a2ui-screenshots:
+    name: A2UI Chromium screenshots
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright@sha256:56be08aca06bf736a928da2e3235a3b63ef71ee97313beb18c6019fea791aba4
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - name: Build and check screenshots
+        if: ${{ !inputs.generate_a2ui }}
+        run: npx --yes --package=npm@11.19.1 -c 'node scripts/check-toolchain.mjs && npm ci && npm run build && npm run a2ui:screenshots'
+      - name: Build and capture candidates
+        if: ${{ inputs.generate_a2ui }}
+        env:
+          A2UI_SCREENSHOT_FIXTURES: ${{ inputs.a2ui_fixtures }}
+        run: npx --yes --package=npm@11.19.1 -c 'node scripts/check-toolchain.mjs && npm ci && npm run build && npm run a2ui:screenshots:update'
+      - name: Upload A2UI candidates
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: a2ui-candidates-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results/a2ui/candidate/
+          if-no-files-found: ignore
+      - name: Upload comparison diagnostics
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: a2ui-comparison-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            test-results/a2ui/actual/
+            test-results/a2ui/diff/
+            test-results/a2ui/metadata.json
+          if-no-files-found: ignore

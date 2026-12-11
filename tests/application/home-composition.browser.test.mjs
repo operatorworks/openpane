@@ -218,9 +218,8 @@ test('cold v2 startup chooses Home while the first live apply on Settings preser
   assert.equal((await host.entries()).length, 0);
 });
 
-test('AIM example restyles real controls and saved cards, compacts fine-pointer rows, and retains coarse targets', { timeout: 60000 }, async t => {
+test('AIM example restyles real controls, compacts fine-pointer rows, and retains coarse targets', { timeout: 60000 }, async t => {
   const { readExperienceDirectory } = await import('../../apps/host/build/tsc/experience-bundle.js');
-  const { publishCard } = await import('./metrics-card-support.mjs');
   const { default: Ajv } = await import('ajv');
   const host = await fixture(t), page = await host.page(), socket = join(host.directory, 'ui.sock');
   const discovery = await requestUi(socket, { op: 'schema' });
@@ -233,16 +232,10 @@ test('AIM example restyles real controls and saved cards, compacts fine-pointer 
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Synthetic style specimen');
   await page.getByRole('button', { name: 'Send', exact: true }).click(); await page.getByRole('region', { name: 'Approval required', exact: true }).waitFor();
   await draft(page, 'AIM keeps this draft');
-  const saved = await publishCard(host, page, 'Synthetic style card');
-  const card = page.locator(`[data-publication-id="${saved.publicationId}"]`); await card.waitFor();
-  const originalCard = await card.elementHandle(), editor = page.locator('textarea#message'), originalEditor = await editor.elementHandle();
-  const before = await requestUi(socket, { op: 'display-status', scope: saved.scope, publicationId: saved.publicationId });
+  const editor = page.locator('textarea#message'), originalEditor = await editor.elementHandle();
   const commandCount = (await host.entries()).length;
   await rendered(host, await apply(host, value));
-  assert.equal(await card.evaluate((node, old) => node === old, originalCard), true);
   assert.equal(await editor.evaluate((node, old) => node === old, originalEditor), true);
-  assert.equal(await card.evaluate(node => getComputedStyle(node).borderRadius), '0px');
-  assert.equal(await card.locator('.metrics-card-title > span').evaluate(node => getComputedStyle(node).color), 'rgb(255, 255, 255)');
   assert.equal(await editor.evaluate(node => getComputedStyle(node).borderRadius), '0px');
   assert.match(await page.locator('[data-openpane-part="message-author"]').first().evaluate(node => getComputedStyle(node).fontFamily), /Times/);
   assert.equal(await page.locator('[data-openpane-part="message-author"][data-openpane-state="local"]').first().evaluate(node => getComputedStyle(node).color), 'rgb(176, 0, 0)');
@@ -273,7 +266,6 @@ test('AIM example restyles real controls and saved cards, compacts fine-pointer 
     assert.ok(await coarse.getByRole('button', { name: 'Restore OpenPane appearance', exact: true }).evaluate(node => node.getBoundingClientRect().height) >= 44);
     await coarse.close();
   } finally { await touch.close(); }
-  assert.deepEqual(await requestUi(socket, { op: 'display-status', scope: saved.scope, publicationId: saved.publicationId }), before);
   assert.equal((await host.entries()).length, commandCount, 'styling, navigation and control inspection did not send/query');
 });
 

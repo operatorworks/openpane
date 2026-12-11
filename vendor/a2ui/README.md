@@ -39,8 +39,8 @@ Use the Node and npm versions from the pin record. The local source build
 uses the retained npm lock for the Web Core workspace, with Prettier added
 at 3.8.4. Temporarily move the upstream root `package.json` aside to install
 that workspace in isolation. From `typescript/core/web_core`, copy the retained
-lock to `package-lock.json`, run `npm ci --ignore-scripts`, and restore the root
-manifest. Run the upstream build and publish preparation locally:
+lock to `package-lock.json`, run `npm pkg set devDependencies.prettier=3.8.4`
+and `npm ci --ignore-scripts`, and restore the root manifest. Run the upstream build and publish preparation locally:
 
 ```sh
 npm run build

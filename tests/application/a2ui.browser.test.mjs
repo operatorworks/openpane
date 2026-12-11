@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { chromium } from 'playwright';
+import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
+import { fixture, connected, wait } from './browser-support.mjs';
+import { fixtureCheckpoints, fixturePage, fixtures } from '../a2ui/browser-harness.mjs';
+import { create, update } from '../a2ui/transport-fixture.mjs';
+
+test('vendor React renderer handles every portable fixture and supports keyboard actions with accessible controls', async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const harness = await fixturePage(browser);
+  for (const fixture of fixtures) {
+    const page = await fixturePage(browser);
+    for (const checkpoint of fixtureCheckpoints(fixture)) {
+      const region = await page.draw(checkpoint.publication);
+      for (const text of checkpoint.expect.visible ?? []) await region.getByText(text, { exact: true }).waitFor();
+      if (checkpoint.expect.kind === 'deleted') await region.getByText('Surface removed').waitFor();
+      if (checkpoint.expect.kind === 'live' && checkpoint.expect.order.length === 0) await region.getByText('Waiting for surface content…').waitFor();
+      for (const { role, name } of checkpoint.expect.accessibility ?? []) {
+        await region.getByRole(role, name ? { name, exact: true } : {}).waitFor();
+      }
+      assert.equal(await region.getByText('Surface unavailable').count(), 0);
+    }
+    assert.deepEqual(page.requests, []);
+    assert.deepEqual(page.errors, []);
+    await page.context.close();
+  }
+
+  const [initial, update] = fixtureCheckpoints(fixtures[0]);
+  const region = await harness.draw(initial.publication);
+  const field = region.getByRole('textbox', { name: 'Search' });
+  const submit = region.getByRole('button', { name: 'Submit', exact: true });
+  const image = region.getByRole('img', { name: 'OpenPane mark' });
+  await image.evaluate(node => node.decode());
+  await field.fill('Example input');
+  await field.focus();
+  const original = await field.elementHandle();
+  await harness.draw(update.publication);
+  assert.equal(await field.evaluate((element, old) => element === old && element === document.activeElement, original), true);
+  assert.equal(await field.inputValue(), 'Example input');
+  assert.ok((await field.boundingBox()).height >= 44);
+  assert.ok((await submit.boundingBox()).height >= 44);
+  assert.deepEqual(await harness.page.evaluate(() => window.actions), []);
+  await submit.press('Enter');
+  await wait(async () => (await harness.page.evaluate(() => window.actions)).length === 1, 'keyboard A2UI action');
+  const [action] = await harness.page.evaluate(() => window.actions);
+  assert.deepEqual({ componentId: action.componentId, revision: action.revision, value: action.value }, { componentId: 'submit', revision: 2, value: 'Example input' });
+  assert.equal(await submit.isDisabled(), true);
+
+  const axe = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
+  await harness.page.route('http://localhost/axe.js', route => route.fulfill({ contentType: 'text/javascript', path: axe }));
+  await harness.page.addScriptTag({ url: 'http://localhost/axe.js' });
+  const violations = await harness.page.evaluate(async () => (await window.axe.run()).violations.map(({ id }) => id));
+  assert.deepEqual(violations, []);
+  const invalid = { ...update.publication, revision: 3, event: { ...update.publication.event, content: { a2ui_operations: [{}] } } };
+  await harness.draw(invalid);
+  await region.getByText('Surface unavailable').waitFor();
+  assert.equal(await submit.count(), 0);
+  assert.deepEqual(harness.requests, []);
+  assert.deepEqual(harness.errors, []);
+});
+
+test('real host and browser deliver revisions, continue from a keyboard action and replay with no side effects', async t => {
+  const host = await fixture(t), page = await host.page();
+  await page.getByRole('button', { name: 'New recorded conversation' }).click();
+  await connected(page);
+  const scope = { hostId: host.hostId, conversationId: await page.locator('.scope-label').textContent() };
+  const socket = join(host.directory, 'ui.sock'), { requestEpoch } = await requestUi(socket, { op: 'context' });
+  const id = () => `${requestEpoch}:${randomUUID()}`;
+  const publish = (expectedRevision, operations) => requestUi(socket, { op: 'display-publish', scope, publicationId: id(), expectedRevision, operations });
+  await publish(0, [create()]);
+  const region = page.getByRole('region', { name: 'Conversation surfaces' });
+  await region.getByText('First').waitFor();
+  const field = region.getByRole('textbox', { name: 'Name' });
+  await field.fill('Edited in browser');
+  await publish(1, [update()]);
+  await region.getByText('Updated').waitFor();
+  assert.equal(await field.inputValue(), 'Edited in browser');
+  await region.getByRole('button', { name: 'Submit' }).press('Enter');
+  await wait(async () => (await host.entries()).filter(entry => JSON.stringify(entry).includes('Edited in browser')).length === 1, 'one recorded action');
+  await page.reload();
+  await region.getByText('Updated').waitFor();
+  assert.equal(await field.inputValue(), 'Original');
+  assert.equal((await host.entries()).filter(entry => JSON.stringify(entry).includes('Edited in browser')).length, 1);
+  await requestUi(socket, { op: 'display-remove', scope, publicationId: id(), surfaceId: 'survey', expectedRevision: 2 });
+  await region.getByText('Surface removed').waitFor();
+  assert.equal(await field.count(), 0);
+});
