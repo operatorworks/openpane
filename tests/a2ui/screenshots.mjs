@@ -27,7 +27,8 @@ const approvedFixtures = new Set(fixtures.map(fixture => fixture.id));
 for (const id of selected) assert.ok(approvedFixtures.has(id), 'Unknown screenshot fixture: ' + id);
 assert.ok(!selected.size || update, 'Comparison always qualifies the full fixture set.');
 
-const browser = await chromium.launch();
+// Use the CPU rasterizer consistently across hosted ARM runner instances.
+const browser = await chromium.launch({ args: ['--disable-gpu', '--disable-skia-runtime-opts'] });
 const missing = [], changed = [], captures = [];
 async function outputFile(location, name, value) {
   const directory = join(output, location);
@@ -50,10 +51,20 @@ try {
         }
         for (const checkpoint of passing) {
           const locator = await harness.draw(checkpoint.publication);
-          await harness.page.evaluate(async () => {
+          await locator.evaluate(async element => {
             await document.fonts.ready;
             await Promise.all([...document.images].map(image => image.decode()));
-            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const frame = () => new Promise(resolve => requestAnimationFrame(() => {
+              const { x, y, width, height } = element.getBoundingClientRect();
+              resolve(JSON.stringify([x, y, width, height]));
+            }));
+            let previous = await frame();
+            for (let attempt = 0; attempt < 8; attempt++) {
+              const current = await frame();
+              if (current === previous) return;
+              previous = current;
+            }
+            throw new Error('Surface geometry did not stabilize');
           });
           const name = `${fixture.id}-${checkpoint.id}-${scheme}.png`;
           const actual = await locator.screenshot({ animations: 'disabled', caret: 'hide', scale: 'css' });

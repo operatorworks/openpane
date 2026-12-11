@@ -6,7 +6,8 @@ also exercise the real host and the scope-bound action service.
 
 The screenshot harness captures both color schemes at 1024×768, DPR 1, UTC,
 en-US, fixed time and reduced motion. The harness waits for fonts, images and
-two frames before capturing the surface. It aborts requests outside the fixture
+matching geometry across successive frames before capturing the surface. The
+comparison uses software rasterization across ARM runners. It aborts requests outside the fixture
 inventory. Pixel comparison includes antialiasing at threshold zero.
 
 - Runtime: Linux arm64, Playwright 1.65.1, Node 24.22.3 and npm 11.19.1.
