@@ -149,6 +149,17 @@ test('Copy JSON explains the selectable fallback when clipboard capability is ab
   assert.equal(await exported.inputValue(), text);
 });
 
+test('an unavailable palette archive clears an earlier export', async t => {
+  const host = await fixture(t), page = await host.page();
+  await settings(page);
+  const exported = page.getByRole('textbox', { name: 'Exported JSON', exact: true });
+  await page.getByRole('button', { name: 'Export starter palette', exact: true }).click();
+  assert.deepEqual(JSON.parse(await exported.inputValue()), starterPalette());
+  await page.getByRole('button', { name: 'Export archived palettes', exact: true }).click();
+  await page.getByRole('status').filter({ hasText: 'This profile has no archived palette store.' }).waitFor();
+  assert.equal(await exported.count(), 0);
+});
+
 test('a reopened JSON editor cannot inherit a prior editor save base while readback is pending', async t => {
   const host = await fixture(t), page = await host.page(); await settings(page);
   await page.getByRole('textbox', { name: 'Palette JSON', exact: true }).fill(JSON.stringify(starterPalette()));

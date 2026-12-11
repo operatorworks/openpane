@@ -45,6 +45,7 @@ export function PersonalizationSettings({ state, customizations, namespaces }: {
   function selectExport(text: string) { exportRequest.current++; setExported(text); }
   async function exportArchivedPalettes() {
     const request = ++exportRequest.current;
+    setExported('');
     try {
       const text = await session.exportArchivedPalettes();
       if (request !== exportRequest.current) return;
