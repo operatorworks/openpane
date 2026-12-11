@@ -87,14 +87,13 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: .node-version
-      - name: Build and check screenshots
-        if: ${{ !inputs.generate_a2ui }}
-        run: npx --yes --package=npm@11.19.1 -c 'node scripts/check-toolchain.mjs && npm ci && npm run build && npm run a2ui:screenshots'
-      - name: Build and capture candidates
-        if: ${{ inputs.generate_a2ui }}
+      - name: Build and run screenshot verification
         env:
-          A2UI_SCREENSHOT_FIXTURES: ${{ inputs.a2ui_fixtures }}
-        run: npx --yes --package=npm@11.19.1 -c 'node scripts/check-toolchain.mjs && npm ci && npm run build && npm run a2ui:screenshots:update'
+          A2UI_SCREENSHOT_SCRIPT: ${{ inputs.generate_a2ui && 'a2ui:screenshots:update' || 'a2ui:screenshots' }}
+          A2UI_SCREENSHOT_FIXTURES: ${{ inputs.generate_a2ui && inputs.a2ui_fixtures || '' }}
+        run: |
+          npm_pin=$(node -p "require('./package.json').packageManager")
+          npx --yes --package="$npm_pin" -c "node scripts/check-toolchain.mjs && npm ci && npm run build && npm run $A2UI_SCREENSHOT_SCRIPT"
       - name: Upload A2UI candidates
         if: always()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4

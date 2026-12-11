@@ -357,11 +357,9 @@ fn output_id(value: &str) -> bool {
                 .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
     })
 }
-fn image_id(value: &str) -> bool {
+fn lowercase_uuid(value: &str) -> bool {
     let bytes = value.as_bytes();
     bytes.len() == 36
-        && bytes[14] == b'4'
-        && matches!(bytes[19], b'8' | b'9' | b'a' | b'b')
         && bytes.iter().enumerate().all(|(index, byte)| {
             if matches!(index, 8 | 13 | 18 | 23) {
                 *byte == b'-'
@@ -369,6 +367,11 @@ fn image_id(value: &str) -> bool {
                 byte.is_ascii_digit() || matches!(byte, b'a'..=b'f')
             }
         })
+}
+fn image_id(value: &str) -> bool {
+    lowercase_uuid(value)
+        && value.as_bytes()[14] == b'4'
+        && matches!(value.as_bytes()[19], b'8' | b'9' | b'a' | b'b')
 }
 fn image_name(value: &str) -> bool {
     value.len() <= 160
@@ -484,20 +487,12 @@ pub fn request(value: Value, host_id: &str) -> Result<Value, &'static str> {
                         .bytes()
                         .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
             };
-            let uuid = request_id.0.as_bytes();
             if window_id.0.encode_utf16().count() > 200
                 || subscription_id.0.encode_utf16().count() > 128
                 || !valid_component(surface_id)
                 || !valid_component(component_id)
                 || revision.0 == 0
-                || uuid.len() != 36
-                || !uuid.iter().enumerate().all(|(index, char)| {
-                    if matches!(index, 8 | 13 | 18 | 23) {
-                        *char == b'-'
-                    } else {
-                        char.is_ascii_digit() || (b'a'..=b'f').contains(char)
-                    }
-                })
+                || !lowercase_uuid(&request_id.0)
                 || value.as_ref().is_some_and(|value| value.len() > 2048)
             {
                 return Err(INVALID);
@@ -671,22 +666,27 @@ mod tests {
         .unwrap();
         let action = fixture["request"].clone();
         valid(action.clone());
+        assert!(!image_id(action["requestId"].as_str().unwrap()));
         for fields in fixture["invalidFields"].as_array().unwrap() {
             let mut changed = action.clone();
             changed[fields[0].as_str().unwrap()] = fields[1].clone();
             invalid(changed);
         }
-        for (key, value) in [
-            (
-                "scope",
-                json!({"hostId":"foreign", "conversationId":"conversation"}),
-            ),
-            ("value", json!("é".repeat(1025))),
-        ] {
+        for case in fixture["valueCases"].as_array().unwrap() {
             let mut changed = action.clone();
-            changed[key] = value;
-            invalid(changed);
+            changed["value"] = json!(case["text"]
+                .as_str()
+                .unwrap()
+                .repeat(usize::try_from(case["repeat"].as_u64().unwrap()).unwrap()));
+            if case["valid"] == true {
+                valid(changed);
+            } else {
+                invalid(changed);
+            }
         }
+        let mut foreign = action;
+        foreign["scope"]["hostId"] = fixture["foreignHostId"].clone();
+        invalid(foreign);
     }
 
     #[test]

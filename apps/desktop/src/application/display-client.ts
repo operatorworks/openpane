@@ -1,4 +1,4 @@
-import { canonicalJson, sameScope } from '@openpane/contracts';
+import { canonicalJson, sameDisplaySurfaceIdentity, sameScope } from '@openpane/contracts';
 import { a2uiLimits } from '@openpane/contracts/a2ui';
 import type { ConversationScope, DisplayDelivery, DisplayPage, DisplayPublication, DisplaySubscription } from '@openpane/contracts';
 
@@ -125,7 +125,7 @@ function ordered(publications: DisplayPublication[]): readonly DisplayPublicatio
 
 function merge(publications: Map<string, DisplayPublication>, next: DisplayPublication): void {
   const prior = publications.get(next.surfaceId);
-  if (prior && (prior.position !== next.position || prior.event.messageId !== next.event.messageId ||
+  if (prior && (!sameDisplaySurfaceIdentity(prior, next) ||
     prior.revision > next.revision || prior.revision === next.revision &&
     (prior.digest !== next.digest || prior.sequence !== next.sequence || prior.publicationId !== next.publicationId))) {
     throw new Error('Display surface identity changed');

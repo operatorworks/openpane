@@ -14,11 +14,13 @@ export interface DisplaySubscription {
   readonly subscriptionId: string;
   readonly cursor: DisplayCursor | null;
 }
-type PageIdentity = { readonly scope: ConversationScope; readonly subscriptionId: string; readonly from: DisplayCursor | null };
+type PageIdentity = { readonly scope: ConversationScope; readonly subscriptionId: string };
+type LiveCursor = Extract<DisplayCursor, { readonly kind: 'live' }>;
+type SnapshotCursor = Extract<DisplayCursor, { readonly kind: 'snapshot' }>;
 export type DisplayPage = PageIdentity & (
-  | { readonly kind: 'reset' }
-  | { readonly kind: 'snapshot'; readonly snapshotId: string; readonly highWater: number; readonly publications: readonly DisplayPublication[]; readonly next: DisplayCursor }
-  | { readonly kind: 'changes'; readonly highWater: number; readonly changes: readonly DisplayChange[]; readonly next: Extract<DisplayCursor, { readonly kind: 'live' }> }
+  | { readonly kind: 'reset'; readonly from: DisplayCursor | null }
+  | { readonly kind: 'snapshot'; readonly from: SnapshotCursor | null; readonly snapshotId: string; readonly highWater: number; readonly publications: readonly DisplayPublication[]; readonly next: DisplayCursor }
+  | { readonly kind: 'changes'; readonly from: LiveCursor; readonly highWater: number; readonly changes: readonly DisplayChange[]; readonly next: LiveCursor }
 );
 export type DisplayDelivery = { readonly kind: 'page'; readonly page: DisplayPage }
   | { readonly kind: 'unavailable'; readonly scope: ConversationScope; readonly subscriptionId: string; readonly from: DisplayCursor | null; readonly reason: string };
@@ -76,33 +78,38 @@ export function parseDisplaySubscription(value: unknown): DisplaySubscription {
   const input = record(value, ['scope', 'subscriptionId', 'cursor']);
   return { scope: parseScope(input.scope), subscriptionId: identifier(input.subscriptionId, 128), cursor: input.cursor === null ? null : parseDisplayCursor(input.cursor) };
 }
+export function sameDisplaySurfaceIdentity(left: DisplayPublication, right: DisplayPublication): boolean {
+  return sameScope(left.scope, right.scope) && left.surfaceId === right.surfaceId &&
+    left.position === right.position && left.event.messageId === right.event.messageId;
+}
 export function parseDisplayPage(value: unknown): DisplayPage {
   const input = record(value);
-  const identity = { scope: parseScope(input.scope), subscriptionId: identifier(input.subscriptionId, 128), from: input.from === null ? null : parseDisplayCursor(input.from) };
+  const identity = { scope: parseScope(input.scope), subscriptionId: identifier(input.subscriptionId, 128) };
+  const from = input.from === null ? null : parseDisplayCursor(input.from);
   const next = input.kind === 'reset' ? null : parseDisplayCursor(input.next);
   let page: DisplayPage;
-  if (input.kind === 'reset') { record(input, ['kind', 'scope', 'subscriptionId', 'from']); page = { ...identity, kind: 'reset' }; }
+  if (input.kind === 'reset') { record(input, ['kind', 'scope', 'subscriptionId', 'from']); page = { ...identity, from, kind: 'reset' }; }
   else if (input.kind === 'snapshot' && next) {
     record(input, ['kind', 'scope', 'subscriptionId', 'from', 'snapshotId', 'highWater', 'publications', 'next']);
     if (!Array.isArray(input.publications) || input.publications.length > DISPLAY_PAGE_LIMITS.items) throw new Error('Display snapshot exceeds its item limit');
     const snapshotId = identifier(input.snapshotId, 128), highWater = count(input.highWater);
     const publications = input.publications.map(parseDisplayPublication);
-    if (identity.from?.kind === 'live' || new Set(publications.map(publication => publication.surfaceId)).size !== publications.length) throw new Error('Invalid display snapshot publications');
+    if (from?.kind === 'live' || new Set(publications.map(publication => publication.surfaceId)).size !== publications.length) throw new Error('Invalid display snapshot publications');
     if (new Set(publications.map(publication => publication.publicationId)).size !== publications.length) throw new Error('Duplicate display publication ID');
-    let previous = identity.from?.kind === 'snapshot' ? identity.from.after : 0;
+    let previous = from?.kind === 'snapshot' ? from.after : 0;
     for (const publication of publications) {
       if (!sameScope(publication.scope, identity.scope) || publication.sequence <= previous || publication.sequence > highWater) throw new Error('Invalid scoped display snapshot order');
       previous = publication.sequence;
     }
-    if (identity.from?.kind === 'snapshot' && (identity.from.snapshotId !== snapshotId || identity.from.highWater !== highWater)) throw new Error('Display snapshot identity changed');
+    if (from?.kind === 'snapshot' && (from.snapshotId !== snapshotId || from.highWater !== highWater)) throw new Error('Display snapshot identity changed');
     if (next.kind === 'snapshot' ? !publications.length || next.snapshotId !== snapshotId || next.highWater !== highWater || next.after !== previous : next.sequence !== highWater) throw new Error('Invalid display snapshot continuation');
-    page = { ...identity, kind: 'snapshot', snapshotId, highWater, publications, next };
+    page = { ...identity, from, kind: 'snapshot', snapshotId, highWater, publications, next };
   } else if (input.kind === 'changes' && next?.kind === 'live') {
     record(input, ['kind', 'scope', 'subscriptionId', 'from', 'highWater', 'changes', 'next']);
-    if (identity.from?.kind !== 'live' || next.epoch !== identity.from.epoch || !Array.isArray(input.changes) || input.changes.length > DISPLAY_PAGE_LIMITS.items) throw new Error('Invalid display change page');
+    if (from?.kind !== 'live' || next.epoch !== from.epoch || !Array.isArray(input.changes) || input.changes.length > DISPLAY_PAGE_LIMITS.items) throw new Error('Invalid display change page');
     const highWater = count(input.highWater);
     if (next.sequence > highWater) throw new Error('Display cursor exceeds its high-water mark');
-    let previous = identity.from.sequence;
+    let previous = from.sequence;
     const seen = new Map<string, DisplayPublication>();
     const ids = new Set<string>();
     const changes = input.changes.map((value: unknown): DisplayChange => {
@@ -114,15 +121,14 @@ export function parseDisplayPage(value: unknown): DisplayPage {
       const sequence = publication.sequence;
       if (sequence <= previous || sequence > next.sequence) throw new Error('Invalid display change order');
       const prior = seen.get(publication.surfaceId);
-      if (ids.has(publication.publicationId) || (prior && (publication.position !== prior.position ||
-        publication.event.messageId !== prior.event.messageId || publication.revision <= prior.revision))) throw new Error('Invalid display change identity');
+      if (ids.has(publication.publicationId) || (prior && (!sameDisplaySurfaceIdentity(prior, publication) || publication.revision <= prior.revision))) throw new Error('Invalid display change identity');
       ids.add(publication.publicationId);
       seen.set(publication.surfaceId, publication);
       previous = sequence;
       return parsed;
     });
     if (next.sequence < previous) throw new Error('Display cursor moved backwards');
-    page = { ...identity, kind: 'changes', highWater, changes, next };
+    page = { ...identity, from, kind: 'changes', highWater, changes, next };
   } else throw new Error('Invalid display page');
   if (utf8Bytes(JSON.stringify({ ok: true, value: page })) > DISPLAY_PAGE_LIMITS.bytes) throw new Error('Display page exceeds its byte limit');
   return page;

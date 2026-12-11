@@ -137,7 +137,9 @@ test('one main relay registers children, preserves fixed paint cohorts and filte
   const relay = (children, departed = []) => f.store.execute({ op: 'relay', main, children, departed });
   const present = (context, sequence, visible = true) => ({ context, presenceSequence: sequence, visible });
   await relay([present(one, 1), present(hidden, 1, false)]);
-  const selected = await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 0, bundle: bundle('relay') });
+  const context = f.store.context();
+  const selected = await f.store.execute({ op: 'restore', requestId: `recovery:${context.recoveryGeneration}:${randomUUID()}`,
+    expectedRevision: context.revision, expectedRecoveryGeneration: context.recoveryGeneration });
   assert.equal(selected.receipt.participants.length, 3);
   const late = child('late'), delivered = await relay([present(one, 2), present(hidden, 2, false), present(late, 1)]);
   assert.deepEqual(delivered.children.map(child => child.envelope?.requestId ?? null), [selected.receipt.requestId, selected.receipt.requestId, null]);
@@ -437,10 +439,10 @@ test('archived selections and previous appearances recover once and preserve UI 
     assert.equal(context.selection.previousHealthy.kind, 'builtin'); assert.match(context.fault, /retired declarative experience/);
     assert.throws(() => f.store.bundle(old.digest), error => error.code === 'unavailable');
     assert.equal(f.store.context().revision, context.revision); f.restart(); assert.equal(f.store.context().revision, context.revision);
-    assert.equal(f.store.context().fault, context.fault, 'recovery remains visible until an explicit valid selection');
+    assert.equal(f.store.context().fault, context.fault, 'recovery remains visible until builtin restore');
     await f.store.execute({ op: 'refresh', requestId: f.id(), expectedRevision: context.revision });
     assert.equal(f.store.context().fault, context.fault);
-    f.restart(); assert.equal(f.store.context().fault, context.fault, 'refresh does not acknowledge an unsupported saved bundle');
+    f.restart(); assert.equal(f.store.context().fault, context.fault, 'refresh leaves the retired appearance recovery notice visible');
     await f.store.execute({ op: 'restore', requestId: `recovery:${context.recoveryGeneration}:${randomUUID()}`,
       expectedRevision: context.revision, expectedRecoveryGeneration: context.recoveryGeneration });
     f.restart(); assert.equal(f.store.context().selection.selected.kind, 'builtin');
@@ -466,7 +468,7 @@ test('a superseded reservation is an authoritative no-op so an already transferr
   assert.equal(current.outcome, 'pending');
 });
 
-test('restore context guards host and profile before replay without changing legacy operation identity', async t => {
+test('restore context guards host and profile before replay of the same durable operation', async t => {
   const f = await fixture(t), context = f.store.context(), request = { op: 'restore', requestId: `recovery:${context.recoveryGeneration}:${randomUUID()}`, expectedRevision: context.revision, expectedRecoveryGeneration: context.recoveryGeneration };
   const { parseUiRequest } = await import('../../apps/host/build/tsc/ui-protocol.js');
   const expectedContext = { hostId: 'host', profileId: context.profileId };

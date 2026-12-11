@@ -55,8 +55,12 @@ test('delivery rejects reused publication IDs and changing surface identity', ()
 });
 
 test('native and TypeScript parsers use the same A2UI action request vectors', () => {
-  const { request, invalidFields } = JSON.parse(readFileSync(new URL('../client/fixtures/a2ui-action-requests.json', import.meta.url)));
+  const { request, invalidFields, valueCases } = JSON.parse(readFileSync(new URL('../client/fixtures/a2ui-action-requests.json', import.meta.url)));
   assert.deepEqual(parseServiceRequest(request), request);
   for (const [key, value] of invalidFields) assert.throws(() => parseServiceRequest({ ...request, [key]: value }));
-  assert.throws(() => parseServiceRequest({ ...request, value: 'é'.repeat(1025) }));
+  for (const { text, repeat, valid } of valueCases) {
+    const changed = { ...request, value: text.repeat(repeat) };
+    if (valid) assert.deepEqual(parseServiceRequest(changed), changed);
+    else assert.throws(() => parseServiceRequest(changed));
+  }
 });

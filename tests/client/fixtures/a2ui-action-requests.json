@@ -15,7 +15,13 @@
     ["componentId", "path/segment"],
     ["revision", 0],
     ["requestId", "not-a-uuid"],
+    ["requestId", "12345678-1234-1234-1234-123456789ABC"],
     ["value", null],
     ["context", {}]
-  ]
+  ],
+  "valueCases": [
+    { "text": "é", "repeat": 1024, "valid": true },
+    { "text": "é", "repeat": 1025, "valid": false }
+  ],
+  "foreignHostId": "foreign"
 }

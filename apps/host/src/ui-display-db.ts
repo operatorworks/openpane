@@ -5,10 +5,13 @@ import type { ConversationScope, DisplayPublication, DisplayReceipt } from '@ope
 import { count } from '@openpane/contracts/decode';
 import { UiRefusal } from './ui-protocol.js';
 
-const DISPLAY_HISTORY_BYTES = 32 * 1024 * 1024;
+export const DISPLAY_HISTORY_BYTES = 32 * 1024 * 1024;
 const TOMBSTONE_SCOPE_COPIES = 2;
 const TOMBSTONE_BASE_BYTES = 1024;
 const tombstoneReserveSql = `${TOMBSTONE_SCOPE_COPIES} * length(CAST(scope AS BLOB)) + ${TOMBSTONE_BASE_BYTES}`;
+
+export const displayTombstoneReserve = (scope: ConversationScope): number =>
+  TOMBSTONE_SCOPE_COPIES * Buffer.byteLength(displayScope(scope)) + TOMBSTONE_BASE_BYTES;
 
 export const displayDigest = (value: unknown): string => createHash('sha256').update(canonicalJson(value)).digest('hex');
 export const displayScope = (scope: ConversationScope): string => canonicalJson(scope);
@@ -71,7 +74,7 @@ export class DisplayDatabase {
     const value = canonicalJson(publication), bytes = Buffer.byteLength(value);
     const { scope, surfaceId, sequence, publicationId } = publication, scoped = displayScope(scope);
     // Each live surface reserves enough room for its own encoded tombstone and receipt.
-    const reserve = TOMBSTONE_SCOPE_COPIES * Buffer.byteLength(scoped) + TOMBSTONE_BASE_BYTES;
+    const reserve = displayTombstoneReserve(scope);
     const reserveChange = previous ? (live ? 0 : -reserve) : reserve;
     const totals = this.db.prepare(`SELECT
       (SELECT coalesce(sum(bytes),0) FROM a2ui_display_revisions) +

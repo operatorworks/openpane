@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { canonicalJson, parseDisplayPage } from '@openpane/contracts';
 import { decodeA2uiSnapshot } from '@openpane/contracts/a2ui';
+import { DISPLAY_HISTORY_BYTES, displayTombstoneReserve } from '../../apps/host/build/tsc/ui-display-db.js';
 import { UiStore } from '../../apps/host/build/tsc/ui-store.js';
 import { parseUiRequest } from '../../apps/host/build/tsc/ui-protocol.js';
 import { create, update, scope } from '../a2ui/transport-fixture.mjs';
@@ -196,10 +198,39 @@ test('the display budget preserves space for a tombstone at the live payload lim
   const f = await fixture(t);
   await f.publish([create()]);
   const db = f.store.db;
-  const scopeBytes = Buffer.byteLength(JSON.stringify(scope));
-  db.prepare('UPDATE a2ui_display_revisions SET bytes=? WHERE sequence=1').run(32 * 1024 * 1024 - 2 * scopeBytes - 1024);
+  db.prepare('UPDATE a2ui_display_revisions SET bytes=? WHERE sequence=1').run(DISPLAY_HISTORY_BYTES - displayTombstoneReserve(scope));
   await assert.rejects(f.publish([update()], 1), { code: 'capacity' });
   assert.equal((await f.execute({ op: 'display-remove', scope, surfaceId: 'survey', publicationId: f.id(), expectedRevision: 1 })).revision, 2);
+});
+
+test('display pages honor the serialized wire budget, including continuation cursors', async t => {
+  const f = await fixture(t);
+  const wireBytes = page => Buffer.byteLength(canonicalJson({ ok: true, value: page }));
+  const check = (subscription, options, kind) => {
+    const page = f.store.readDisplay(subscription, options);
+    assert.equal(page.kind, kind);
+    const bytes = wireBytes(page);
+    const exact = f.store.readDisplay(subscription, { ...options, bytes });
+    assert.equal(exact.kind, kind);
+    assert.equal(wireBytes(exact), bytes);
+    assert.deepEqual(parseDisplayPage(exact), exact);
+    const smaller = f.store.readDisplay(subscription, { ...options, bytes: bytes - 1 });
+    if (smaller) {
+      assert.ok(wireBytes(smaller) < bytes);
+      assert.deepEqual(parseDisplayPage(smaller), smaller);
+    }
+    return exact;
+  };
+  await f.publish([create()]);
+  await f.publish([create('second')]);
+  const subscription = f.subscription();
+  const first = check(subscription, { items: 1 }, 'snapshot');
+  assert.equal(first.next.kind, 'snapshot');
+  const last = check({ ...subscription, cursor: first.next }, {}, 'snapshot');
+  assert.equal(last.next.kind, 'live');
+  await f.publish([update()], 1);
+  check({ ...subscription, cursor: last.next }, {}, 'changes');
+  check({ ...subscription, subscriptionId: 'reset-'.padEnd(120, 'x'), cursor: { ...last.next, epoch: last.next.epoch + 1 } }, {}, 'reset');
 });
 
 test('delivery refuses a publication whose metadata disagrees with its receipt', async t => {

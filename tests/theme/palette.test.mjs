@@ -8,15 +8,18 @@ import { canonicalPaletteText, paletteColors, paletteExtension, paletteRoles, pa
 test('canonical identity ignores key order, label normalization and equivalent channel encodings', () => {
   const palette = starterPalette();
   const metadata = palette.$extensions[paletteExtension];
+  const reverseRoles = group => Object.fromEntries(Object.entries(structuredClone(group)).reverse());
   const reordered = {
-    color: { dark: palette.color.dark, light: Object.fromEntries(Object.entries(palette.color.light).reverse()) },
+    color: { dark: reverseRoles(palette.color.dark), light: reverseRoles(palette.color.light) },
     $extensions: { [paletteExtension]: { label: '  Cafe\u0301  ', name: metadata.name, namespace: metadata.namespace } },
   };
   reordered.color.light.text = { $value: { hex: '#20242C', alpha: 1, colorSpace: 'srgb', components: [.125, .141, .173] } };
   const normalized = { ...palette, $extensions: { [paletteExtension]: { ...metadata, label: 'Café' } } };
   const canonical = canonicalPaletteText(parsePaletteDocument(reordered));
   assert.equal(canonical, canonicalPaletteText(normalized));
-  assert.deepEqual(Object.keys(JSON.parse(canonical).color.light), ['$type', ...paletteRoles]);
+  const { light, dark } = JSON.parse(canonical).color;
+  assert.deepEqual(Object.keys(light), ['$type', ...paletteRoles]);
+  assert.deepEqual(Object.keys(dark), ['$type', ...paletteRoles]);
 });
 
 test('generated defaults keep all original bytes and feed the starter exchange', () => {
@@ -65,11 +68,19 @@ test('palette JSON fields must be own properties', () => {
 });
 
 test('canonical DTCG bytes match a fixed digest for a two-color document', () => {
-  const doc = starterPalette();
-  for (const [mode, components] of [['light', [0, 1, 0]], ['dark', [1, 0, 1]]]) {
-    for (const role of paletteRoles) doc.color[mode][role].$value.components = components;
-  }
-  assert.equal(createHash('sha256').update(canonicalPaletteText(doc)).digest('hex'),
+  const roles = ['canvas', 'surface', 'raised', 'text', 'muted', 'border', 'controlBorder', 'accent', 'onAccent', 'danger', 'onDanger', 'focus'];
+  const group = components => ({
+    $type: 'color',
+    ...Object.fromEntries(roles.map(role => [role, { $value: { colorSpace: 'srgb', components } }])),
+  });
+  const vector = {
+    $extensions: { 'org.operatorworks.openpane.palette': { namespace: 'my-palette', name: 'starter', label: 'My palette' } },
+    color: { light: group([0, 1, 0]), dark: group([1, 0, 1]) },
+  };
+  assert.deepEqual(parsePaletteDocument(vector), vector);
+  const canonical = canonicalPaletteText(vector);
+  assert.equal(canonical, JSON.stringify(vector));
+  assert.equal(createHash('sha256').update(canonical).digest('hex'),
     '4849bba6e2303d16ebb7aa4571bf440d651d61c5f67298d0f7e2d52b4191db63');
 });
 

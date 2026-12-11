@@ -46,16 +46,16 @@ export class DisplayPages {
     const maximumBytes = Math.min(DISPLAY_PAGE_LIMITS.bytes, options.bytes ?? DISPLAY_PAGE_LIMITS.bytes);
     if (maximumItems < 1 || maximumBytes < 256) return null;
     const cursor = subscription.cursor, scope = displayScope(subscription.scope);
-    const identity = { scope: subscription.scope, subscriptionId: subscription.subscriptionId, from: cursor };
+    const identity = { scope: subscription.scope, subscriptionId: subscription.subscriptionId };
     const reset = (): DisplayPage | null => {
-      const page: DisplayPage = { ...identity, kind: 'reset' }; return bytes(page) <= maximumBytes ? page : null;
+      const page: DisplayPage = { ...identity, from: cursor, kind: 'reset' }; return bytes(page) <= maximumBytes ? page : null;
     };
     if (cursor?.kind === 'live') {
       const issued = this.issued.get(subscriptionKey(subscription));
       if (cursor.epoch !== this.epoch() || !issued?.sequences.has(cursor.sequence)) return reset();
       const highWater = this.data.sequence();
       const changesPage = (changes: readonly DisplayChange[], sequence: number): DisplayPage => ({
-        ...identity, kind: 'changes', highWater, changes, next: { kind: 'live', epoch: this.epoch(), sequence },
+        ...identity, from: cursor, kind: 'changes', highWater, changes, next: { kind: 'live', epoch: this.epoch(), sequence },
       });
       const rows = this.data.db.prepare('SELECT sequence FROM a2ui_display_revisions WHERE scope=? AND sequence>? ORDER BY sequence LIMIT ?').all(scope, cursor.sequence, maximumItems + 1);
       const changes: DisplayChange[] = []; let next = highWater, more = rows.length > maximumItems;
@@ -94,7 +94,7 @@ export class DisplayPages {
     snapshot.expires = Date.now() + lifetime;
     const highWater = snapshot.highWater;
     const snapshotPage = (publications: readonly DisplayPublication[], next: DisplayCursor): DisplayPage => ({
-      ...identity, kind: 'snapshot', snapshotId: id, highWater, publications, next,
+      ...identity, from: cursor, kind: 'snapshot', snapshotId: id, highWater, publications, next,
     });
     const rows = this.data.db.prepare(`SELECT max(sequence) AS sequence FROM a2ui_display_revisions
       WHERE scope=? AND sequence<=? GROUP BY surface_id HAVING max(sequence)>?
