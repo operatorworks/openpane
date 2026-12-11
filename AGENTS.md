@@ -12,6 +12,11 @@ Pairing was removed once and came back. Keep it out.
 
 Credentials that OpenPane uses to call other services, such as the Crew owner token, stay protected. This rule covers how clients reach OpenPane, not how OpenPane reaches its providers.
 
-## Live experience authoring
+## UI format decisions
 
-Use the per-turn `openpane-ui` CLI prefix and exact ConversationScope for live UI edits or card publication. Read `ui context`, `experience schema` and `display schema` before authoring. Follow [the agent experience guide](docs/customization/agent-experiences.md); keep provider credentials out of bundles and receipts.
+- Agent-authored UI uses A2UI 1.0 with openpane's custom catalog. A2UI is the only allowed declarative UI format. There is still no openpane-specific config or layout DSL.
+- Customization of the app itself (extensions, shell) stays React/TypeScript. Agents describe UI in A2UI, which any renderer can draw.
+
+## Live conversation surfaces
+
+Use the per-turn `openpane-ui` CLI prefix and exact ConversationScope for surface publications. Read `ui context` and `display schema` before authoring. Follow [the A2UI authoring guide](docs/customization/agent-experiences.md) and keep provider credentials out of surfaces and receipts.

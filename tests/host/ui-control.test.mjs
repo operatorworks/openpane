@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, readdir, rm, cp } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fixture, root } from '../application/browser-support.mjs';
+import { root } from '../application/browser-support.mjs';
 const cli = join(root, 'apps/host/dist/main.js');
 async function command(entry, args) {
   const child = spawn(process.execPath, [entry, ...args], { stdio: 'pipe' }); let stdout = '', stderr = '';
@@ -21,31 +21,27 @@ test('bundled UI dispatch touches no data directory when no owner socket exists'
   assert.equal((await command(cli, ['ui', '--data-dir', empty, 'context'])).code, 1);
   assert.deepEqual(await readdir(empty), []);
 });
-test('installed UI chunks include runtime CSS validation without importing host startup', async t => {
-  const host = await fixture(t);
-  const directory = await mkdtemp('/tmp/op-installed-'); t.after(() => rm(directory, { recursive: true, force: true }));
-  await cp(join(root, 'apps/host/dist'), join(directory, 'host'), { recursive: true });
-  const installed = join(directory, 'host/main.js');
-  const result = await command(installed, ['ui', '--data-dir', host.directory, 'context']);
-  assert.equal(result.code, 0, result.stderr); const context = JSON.parse(result.stdout);
-  assert.equal(context.hostId, host.hostId);
-  const schema = await command(installed, ['ui', '--data-dir', host.directory, 'experience', 'schema']);
-  assert.equal(schema.code, 0, schema.stderr); assert.equal(JSON.parse(schema.stdout).manifest.type, 'object');
-  const targets = await command(installed, ['ui', '--data-dir', host.directory, 'targets']);
-  assert.equal(targets.code, 0, targets.stderr); assert.ok(Array.isArray(JSON.parse(targets.stdout).items));
-  const source = join(directory, 'source'); await mkdir(source);
-  const { writeFile } = await import('node:fs/promises');
-  const { sha256 } = await import('../../apps/host/build/tsc/experience-bundle.js');
-  const css = '[data-openpane-part="button"] { color: #123456; }';
-  await writeFile(join(source, 'style.css'), css);
-  await writeFile(join(source, 'experience.json'), JSON.stringify({ schemaVersion: 2, id: 'installed', label: 'Installed CLI', theme: { density: 'comfortable', mode: 'system', light: {}, dark: {} },
-    presentation: { home: { kind: 'stack', panes: ['conversations', 'conversation'] }, transcript: 'bubbles', navigation: 'rail', chats: 'inline', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } },
-    stylesheet: 'style.css', assets: [{ name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(css), sha256: sha256(css) }] }));
-  const { randomUUID } = await import('node:crypto');
-  const applied = await command(installed, ['ui', '--data-dir', host.directory, 'experience', 'apply', '--directory', source, '--request-id', `${context.requestEpoch}:${randomUUID()}`, '--expected-revision', String(context.revision)]);
-  assert.equal(applied.code, 0, applied.stderr); assert.equal(JSON.parse(applied.stdout).outcome, 'selected-with-no-clients');
-  const response = await fetch(`${host.origin}/api/ui/v1`, { method: 'POST', headers: { Origin: 'http://other', 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'context' }) });
-  assert.equal(response.status, 400);
+test('installed CLI and raw socket retire declarative authoring without reading authored files', async t => {
+  const { startBrowserHost } = await import('./extensions/fixtures.mjs');
+  const { requestUi } = await import('../../apps/host/build/tsc/ui-control.js');
+  const directory = await mkdtemp('/tmp/op-ui-retired-');
+  const host = await startBrowserHost({ directory, port: 0, assetsDirectory: join(root, 'apps/desktop/web-dist-browser'), agentStartup: { kind: 'recorded' } });
+  t.after(async () => { await host.close(); await rm(directory, { recursive: true, force: true }); });
+  const socket = join(directory, 'ui.sock'), before = await requestUi(socket, { op: 'context' });
+  const diagnosis = await command(cli, ['ui', '--data-dir', directory, 'experience', 'schema']);
+  assert.equal(diagnosis.code, 0);
+  assert.equal(JSON.parse(diagnosis.stdout).kind, 'retired');
+  assert.deepEqual(JSON.parse(diagnosis.stdout), await requestUi(socket, { op: 'schema' }));
+  const refused = await command(cli, ['ui', '--data-dir', directory, 'experience', 'apply', '--directory', 'absent']);
+  assert.equal(refused.code, 1);
+  assert.match(JSON.parse(refused.stderr).error, /Declarative experiences are retired/);
+  for (const op of ['apply', 'refresh', 'prune']) {
+    await assert.rejects(requestUi(socket, { op, bundle: {} }), error => error.code === 'invalid-input' && /retired/.test(error.message));
+  }
+  assert.equal((await requestUi(socket, { op: 'display-schema' })).version, '1.0');
+  assert.deepEqual(await requestUi(socket, { op: 'context' }), before);
+  const archived = await fetch(host.origin + '/ui-assets/' + 'a'.repeat(64) + '/style.css');
+  assert.equal(archived.status, 404);
 });
 
 test('an unavailable UI socket leaves the conversation host and builtin recovery available', async t => {

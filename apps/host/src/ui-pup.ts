@@ -1,6 +1,6 @@
 import { UiRefusal } from './ui-protocol.js';
-import { METRICS_CARD_LIMITS, parseMetricsCard } from '@openpane/contracts';
-import type { MetricsCardV1 } from '@openpane/contracts';
+import { METRICS_CARD_LIMITS, parseMetricsCard } from './ui-pup-data.js';
+import type { MetricsCardV1 } from './ui-pup-data.js';
 import { boundedText, count, record } from '@openpane/contracts/decode';
 
 export interface PupRange { readonly fromSeconds: number; readonly toSeconds: number }

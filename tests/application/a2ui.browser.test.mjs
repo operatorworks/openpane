@@ -4,6 +4,9 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { SurfaceContent } from '../../apps/desktop/dist/application/a2ui/SurfaceContent.js';
 import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
 import { fixture, connected, wait } from './browser-support.mjs';
 import { fixtureCheckpoints, fixturePage, fixtures } from '../a2ui/browser-harness.mjs';
@@ -64,6 +67,28 @@ test('vendor React renderer handles every portable fixture and supports keyboard
   assert.deepEqual(harness.errors, []);
 });
 
+test('host-owned MCP Apps boundary preserves tool output without execution or resource fetching', async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage(), external = [];
+  const html = renderToStaticMarkup(createElement(SurfaceContent, {
+    entry: { kind: 'mcp-app-unavailable', reference: { serverId: 'fixture', toolName: 'read', resourceUri: 'ui://fixture/resource' },
+      output: '<iframe src="https://example.invalid/resource"></iframe>' },
+  }));
+  await page.route('**/*', route => {
+    if (route.request().url() === 'http://localhost/') return route.fulfill({
+      contentType: 'text/html', headers: { 'Content-Security-Policy': "default-src 'none'; frame-src 'none'" }, body: html,
+    });
+    external.push(route.request().url()); return route.abort();
+  });
+  await page.goto('http://localhost');
+  const boundary = page.getByRole('region', { name: 'MCP App', exact: true });
+  await boundary.getByText('MCP App unavailable', { exact: true }).waitFor();
+  assert.equal(await boundary.locator('iframe').count(), 0);
+  assert.match(await boundary.textContent(), /<iframe src=/);
+  assert.deepEqual(external, []);
+});
+
 test('real host and browser deliver revisions, continue from a keyboard action and replay with no side effects', async t => {
   const host = await fixture(t), page = await host.page();
   await page.getByRole('button', { name: 'New recorded conversation' }).click();
@@ -89,4 +114,8 @@ test('real host and browser deliver revisions, continue from a keyboard action a
   await requestUi(socket, { op: 'display-remove', scope, publicationId: id(), surfaceId: 'survey', expectedRevision: 2 });
   await region.getByText('Surface removed').waitFor();
   assert.equal(await field.count(), 0);
+  await page.getByRole('button', { name: 'New recorded conversation' }).click();
+  await wait(async () => await page.locator('.scope-label').textContent() !== scope.conversationId, 'second conversation');
+  await connected(page);
+  assert.equal(await region.count(), 0);
 });

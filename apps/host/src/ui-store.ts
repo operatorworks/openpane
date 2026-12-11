@@ -6,10 +6,10 @@ import { chmodSync, lstatSync, openSync, closeSync, constants, statSync } from '
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ApplyReceipt, NativePlacementTarget, UiClientSnapshot, ExperienceBundle, UiAppearance, UiSelection, WindowContext } from '@openpane/contracts';
-import { canonicalJson, experienceSchema, EXPERIENCE_STYLE_DISCOVERY, HOME_PANE_KINDS, parseUiAppearance, parseUiSelection, parseApplyReceipt, DISPLAY_PAGE_LIMITS, sameScope, isUiRecoveryRequest, receiptCohortLimit } from '@openpane/contracts';
+import { canonicalJson, parseUiAppearance, parseUiSelection, parseApplyReceipt, DISPLAY_PAGE_LIMITS, sameScope, isUiRecoveryRequest, receiptCohortLimit } from '@openpane/contracts';
 import { count, identifier, record } from '@openpane/contracts/decode';
 import { parseExperienceBundle, sha256 } from './experience-bundle.js';
-import { UiRefusal } from './ui-protocol.js';
+import { RETIRED_EXPERIENCE, UiRefusal } from './ui-protocol.js';
 import type { UiRequest } from './ui-protocol.js';
 import { UiDisplayStore } from './ui-display-store.js';
 import { displayMetadataUsage } from './ui-display-db.js';
@@ -116,18 +116,15 @@ export class UiStore {
     } catch (error) { this.db.close(); throw error; }
   }
   private validateSelection(): string | null {
-    const normalize = (appearance: UiAppearance): UiAppearance => {
-      if (appearance.kind === 'builtin') return appearance;
-      try { this.bundle(appearance.digest); return appearance; }
-      catch { this.manifests.delete(appearance.digest); return { kind: 'builtin' }; }
-    };
+    const normalize = (appearance: UiAppearance): UiAppearance =>
+      appearance.kind === 'builtin' ? appearance : { kind: 'builtin' };
     const selected = normalize(this.state.selection.selected), previousHealthy = normalize(this.state.selection.previousHealthy), healthy = normalize(this.state.healthy);
     const changed = selected !== this.state.selection.selected;
     const recovered = changed || previousHealthy !== this.state.selection.previousHealthy || healthy !== this.state.healthy;
     this.state = { ...this.state, healthy, selection: { ...this.state.selection, selected, previousHealthy,
       revision: changed ? next(this.state.selection.revision) : this.state.selection.revision,
       deliveryGeneration: changed ? next(this.state.selection.deliveryGeneration) : this.state.selection.deliveryGeneration } };
-    return recovered ? 'A missing or invalid experience reference (including unsupported versions) was restored to builtin. Reauthor the bundle using experience schema; saved conversations and cards are unchanged.' : null;
+    return recovered ? 'A retired declarative experience was restored to builtin. Archived appearance bytes remain in the profile.' : null;
   }
   private readTransaction<T>(run: () => T): T {
     if (this.closed) throw new UiRefusal('unavailable', 'UI store is closed');
@@ -156,7 +153,7 @@ export class UiStore {
   private notify(): void { this.change = next(this.change); for (const listener of this.listeners) listener(); }
   context(): object {
     return { version: 1, hostId: this.hostId, profileId: this.state.profileId, requestEpoch: this.state.epoch, recoveryGeneration: this.state.recoveryGeneration,
-      revision: this.state.selection.revision, selection: this.state.selection, capabilities: ['experiences-v2', 'display-a2ui-v1'], fault: this.recoveryReason };
+      revision: this.state.selection.revision, selection: this.state.selection, capabilities: ['display-a2ui-v1'], fault: this.recoveryReason };
   }
   bundle(digest: string): ExperienceBundle {
     const row = this.db.prepare('SELECT value FROM ui_bundles WHERE digest=?').get(digest);
@@ -424,7 +421,7 @@ export class UiStore {
         const result = this.transaction(() => this.placement(request)); this.notify(); return result;
       }
       case 'targets': return this.targets(request.after);
-      case 'schema': return { manifest: experienceSchema, ...EXPERIENCE_STYLE_DISCOVERY, panes: HOME_PANE_KINDS, density: ['comfortable', 'compact'], transcript: ['bubbles', 'lines'] };
+      case 'schema': return { kind: 'retired', message: RETIRED_EXPERIENCE };
       case 'apply': case 'refresh': case 'restore': {
         const receipt = this.transaction(() => this.select(request)); this.notify(); return { receipt, outcome: receiptStatus(receipt) };
       }
@@ -434,7 +431,7 @@ export class UiStore {
         const result = this.transaction(() => {
         const abandonWaits = request.abandonWaits === true, previous = this.state.compaction;
         const result = (compact: Compaction) => ({ previousEpoch: compact.fromEpoch, epoch: compact.toEpoch, abandonedWaits: compact.abandonWaits,
-          retained: 'Drafts, active cards, native intents, non-abandoned query attempts and the reserved recovery replay are retained' });
+          retained: 'Drafts, current surfaces and tombstones, action reservations, native intents and the reserved recovery replay are retained' });
         if (previous?.fromEpoch === request.expectedEpoch) {
           if (previous.abandonWaits !== abandonWaits) throw new UiRefusal('conflict', 'Compaction replay changed abandon-waits');
           return result(previous);

@@ -118,3 +118,12 @@ export function parseDisplayPage(value: unknown): DisplayPage {
   if (utf8Bytes(JSON.stringify({ ok: true, value: page })) > DISPLAY_PAGE_LIMITS.bytes) throw new Error('Display page exceeds its byte limit');
   return page;
 }
+
+declare const verifiedMcpApp: unique symbol;
+/** Produced by future host integration after checking the configured tool and its resource. */
+export interface VerifiedMcpAppReference {
+  readonly [verifiedMcpApp]: true;
+  readonly serverId: string;
+  readonly toolName: string;
+  readonly resourceUri: `ui://${string}`;
+}

@@ -20,7 +20,7 @@ import { CustomizationActivity, CustomizationTranscript, type ActivitySelection,
 import { CustomizationContent } from './CustomizationContent.js';
 import { ImageAttachmentCard, imageSize } from './ImageAttachmentCard.js';
 import { dragVerdict, intakeFile, type DropVerdict } from './image-intake.js';
-import { ConversationSurface } from './a2ui/Surface.js';
+import { SurfaceContent } from './a2ui/SurfaceContent.js';
 import { useDisplayView } from './display-state.js';
 import { Composer } from './Composer.js';
 
@@ -277,8 +277,8 @@ export function ConversationView({ contentPalette = palettes, actions, active, e
     <CustomizationContent contentPalette={contentPalette} before={continuation && <ContinuationHistory continuation={continuation} actions={actions} enabled={enabled} assistant={presentation.assistant} />}
       after={hasSurfaces && <div className="a2ui-surfaces" role="region" aria-label="Conversation surfaces">
         {display.view.kind === 'unavailable' && <div><p role="status">{display.view.reason}</p><button type="button" onClick={display.refresh}>Refresh surfaces</button></div>}
-        {surfaces.map(publication => <ConversationSurface key={JSON.stringify([active.scope.hostId, active.scope.conversationId, publication.surfaceId])}
-          publication={publication} dispatch={connected && display.windowId && displaySubscription
+        {surfaces.map(publication => <SurfaceContent key={JSON.stringify([active.scope.hostId, active.scope.conversationId, publication.surfaceId])}
+          entry={{ kind: 'a2ui', publication }} dispatch={connected && display.windowId && displaySubscription
             ? action => actions.a2uiAction({ ...action, windowId: display.windowId!, subscriptionId: displaySubscription })
             : undefined} />)}
       </div>} selection={contentLayout} conversationKey={conversationKey} modules={modules} nativeTranscript={nativeTranscript}

@@ -1,5 +1,7 @@
 # Default theme and primitives
 
+A2UI surfaces consume the active semantic color roles through the desktop primitives. Surface messages select catalog variants and use packaged assets. The [format policy](../architecture/ui-format-decisions.md) defines the authoring boundary.
+
 See the [customization guide](../extensions/customization-guide.md) for preferences, palette exchange, executable UI and local preview.
 
 The theme packages give desktop and iOS modules the same semantic colors, spacing, typography, and motion durations.

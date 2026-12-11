@@ -20,16 +20,6 @@ async function fixture(t, { checkScope } = {}) {
 }
 const envelope = receipt => Object.fromEntries(['requestId', 'deliveryGeneration', 'selectionRevision', 'digest'].map(key => [key, receipt[key]]));
 const paint = (store, window, receipt) => store.execute({ op: 'paint', session: window.documentIncarnation, deliveryGeneration: receipt.deliveryGeneration, selectionRevision: receipt.selectionRevision, digest: receipt.digest });
-test('reapplying verified bytes repairs a damaged bundle with the same digest', async t => {
-  const f = await fixture(t), valid = bundle('repairable');
-  await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 0, bundle: valid });
-  f.store.db.prepare('UPDATE ui_bundles SET value=? WHERE digest=?').run('{broken', valid.digest);
-  f.restart();
-  assert.equal(f.store.context().selection.selected.kind, 'builtin');
-  await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: f.store.context().revision, bundle: valid });
-  assert.deepEqual(f.store.bundle(valid.digest), valid);
-  f.restart(); assert.equal(f.store.context().selection.selected.digest, valid.digest);
-});
 test('a resumed native main renews its live children before expiring the receipt cohort', async t => {
   const f = await fixture(t), main = f.window(), child = { ...main, role: 'chat', label: 'child', documentIncarnation: 'child', viewId: 'child', scope: { hostId: 'host', conversationId: 'chat' } };
   let now = Date.now(); t.mock.method(Date, 'now', () => now);
@@ -75,7 +65,7 @@ test('selection and idempotency commit together; stale or conflicting writes pre
   await assert.rejects(f.store.execute({ ...request, requestId: f.id() }), /Current UI revision is 1/);
   f.restart();
   assert.deepEqual(await f.store.execute(request), selected);
-  assert.equal(f.store.context().selection.selected.digest, request.bundle.digest);
+  assert.equal(f.store.context().selection.selected.kind, 'builtin');
 });
 test('paint and placement are independent; refresh captures fixed incarnations and never counts zero clients as rendered', async t => {
   const f = await fixture(t), one = f.window(), hidden = f.window('hidden');
@@ -307,12 +297,17 @@ for(const kind of ['symlink','hardlink','directory'])test(`UI database refuses a
   const check=new DatabaseSync(hostPath);try{assert.equal(check.prepare('PRAGMA journal_mode').get().journal_mode,'wal');assert.equal(check.prepare('SELECT value FROM sentinel').get().value,'preserve');assert.deepEqual(check.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'ui_%'").all(),[]);}finally{check.close();}
 });
 
-test('a valid apply clears the old startup recovery diagnostic',async t=>{
-  const f=await fixture(t),bad=bundle('missing-startup');await f.store.execute({op:'apply',requestId:f.id(),expectedRevision:0,bundle:bad});
-  const corrupt=new DatabaseSync(f.path);corrupt.prepare('DELETE FROM ui_bundles WHERE digest=?').run(bad.digest);corrupt.close();f.restart();
-  assert.match(f.store.context().fault,/missing or invalid/);await f.store.execute({op:'apply',requestId:f.id(),expectedRevision:f.store.context().revision,bundle:bundle('repaired')});assert.equal(f.store.context().fault,null);
+test('builtin recovery acknowledges the retired startup selection', async t => {
+  const f = await fixture(t), archived = bundle('archived-startup');
+  await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 0, bundle: archived });
+  f.restart();
+  const context = f.store.context();
+  assert.match(context.fault, /retired declarative experience/);
+  await f.store.execute({ op: 'restore', requestId: `recovery:${context.recoveryGeneration}:${randomUUID()}`,
+    expectedRevision: context.revision, expectedRecoveryGeneration: context.recoveryGeneration });
+  assert.equal(f.store.context().fault, null);
+  assert.deepEqual(f.store.bundle(archived.digest), archived);
 });
-
 
 test('a mismatched child placement hint leaves sibling delivery and presence intact',async t=>{
   const f=await fixture(t),main=f.window(),one={...f.window('one'),role:'chat',scope:{hostId:'host',conversationId:'one'}};
@@ -417,7 +412,7 @@ test('an expired main presence cannot complete an idle placement as rendered', a
   finally { Date.now = now; }
 });
 
-test('unsupported selected and healthy bundles recover once and allow a fresh v2 write without resetting UI data', async t => {
+test('archived selections and previous appearances recover once and preserve UI data', async t => {
   const { canonicalJson } = await import('@openpane/contracts');
   const { sha256 } = await import('../../apps/host/build/tsc/experience-bundle.js');
   for (const mode of ['selected', 'healthy', 'builtin']) {
@@ -437,20 +432,18 @@ test('unsupported selected and healthy bundles recover once and allow a fresh v2
     db.exec('CREATE TABLE retained_ui_data (value TEXT); INSERT INTO retained_ui_data VALUES (\'kept\')'); db.close();
     f.restart();
     const context = f.store.context();
-    assert.equal(context.revision, mode === 'selected' ? 2 : 1);
-    assert.equal(context.selection.selected.kind, mode === 'healthy' ? 'experience' : 'builtin');
-    if (mode === 'healthy') assert.equal(context.selection.selected.digest, valid.digest);
-    assert.equal(context.selection.previousHealthy.kind, 'builtin'); assert.match(context.fault, /unsupported|unavailable/);
+    assert.equal(context.revision, mode === 'builtin' ? 1 : 2);
+    assert.equal(context.selection.selected.kind, 'builtin');
+    assert.equal(context.selection.previousHealthy.kind, 'builtin'); assert.match(context.fault, /retired declarative experience/);
     assert.throws(() => f.store.bundle(old.digest), error => error.code === 'unavailable');
     assert.equal(f.store.context().revision, context.revision); f.restart(); assert.equal(f.store.context().revision, context.revision);
     assert.equal(f.store.context().fault, context.fault, 'recovery remains visible until an explicit valid selection');
     await f.store.execute({ op: 'refresh', requestId: f.id(), expectedRevision: context.revision });
     assert.equal(f.store.context().fault, context.fault);
     f.restart(); assert.equal(f.store.context().fault, context.fault, 'refresh does not acknowledge an unsupported saved bundle');
-    const next = bundle(`next-${mode}`), requestId = f.id();
-    await f.store.execute({ op: 'apply', requestId, expectedRevision: context.revision, bundle: next });
-    assert.equal((await f.store.execute({ op: 'status', requestId })).receipt.digest, next.digest);
-    f.restart(); assert.equal(f.store.context().selection.selected.digest, next.digest);
+    await f.store.execute({ op: 'restore', requestId: `recovery:${context.recoveryGeneration}:${randomUUID()}`,
+      expectedRevision: context.revision, expectedRecoveryGeneration: context.recoveryGeneration });
+    f.restart(); assert.equal(f.store.context().selection.selected.kind, 'builtin');
     assert.equal(f.store.context().fault, null);
     const inspect = new DatabaseSync(f.path); assert.equal(inspect.prepare('SELECT value FROM retained_ui_data').get().value, 'kept');
     assert.equal(inspect.prepare('SELECT count(*) AS count FROM ui_bundles WHERE digest=?').get(old.digest).count, 1); inspect.close();

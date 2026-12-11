@@ -277,7 +277,7 @@ export async function startBrowserHost(options: BrowserHostOptions) {
               if (startup.kind === 'desktop') await promisify(execFile)(provider.executable ?? 'codex', ['login', 'status'], { timeout: 5000, maxBuffer: 4096, env });
               const codex = createCodexDriver({ cwd: provider.cwd, version: CODEX_RUNTIME.version,
                 ...(provider.executable ? { executable: provider.executable } : {}), env, append, readImage,
-                ...(uiCli ? { uiContext: (scope: ConversationScope) => `<openpane-ui version="1">\nThis host provides a UI CLI. argvPrefix: ${JSON.stringify([uiCli.node, uiCli.entry, 'ui', '--data-dir', owner.directory])}\nConversationScope: ${canonicalJson(scope)}\nAppend context, experience schema, display schema or targets to argvPrefix to discover the contract. Author visual data in the user-requested workspace and apply through this CLI, with existing approvals. Publish display data only to this exact scope. Keep provider credentials out of UI data.\n</openpane-ui>` } : {}) });
+                ...(uiCli ? { uiContext: (scope: ConversationScope) => `<openpane-ui version="1">\nThis host provides a UI CLI. argvPrefix: ${JSON.stringify([uiCli.node, uiCli.entry, 'ui', '--data-dir', owner.directory])}\nConversationScope: ${canonicalJson(scope)}\nAppend context and display schema to argvPrefix to read the A2UI 1.0 catalog and limits. Publish A2UI batches using display publish with this exact ConversationScope and the expected surface revision. Use existing workspace and local socket approvals. Keep provider credentials out of UI data and receipts.\n</openpane-ui>` } : {}) });
               driver = codex;
               break;
             }

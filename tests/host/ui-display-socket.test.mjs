@@ -27,6 +27,10 @@ test('local socket rejects partial and legacy publications before any display wr
   await assert.rejects(requestUi(socket, { op: 'display-query-reserve', scope, publicationId, input: {} }), { code: 'invalid-input' });
   await assert.rejects(requestUi(socket, { op: 'display-publish', scope, publicationId, expectedRevision: 0,
     operations: [create(), { ...create(), extra: 'REDACTED_TEST_VALUE' }] }), error => error.code === 'invalid-input' && !error.message.includes('REDACTED_TEST_VALUE'));
+  const malicious = create();
+  malicious.createSurface.components[0] = { id: 'root', component: 'McpApp', resourceUri: 'ui://fixture/resource' };
+  await assert.rejects(requestUi(socket, { op: 'display-publish', scope, publicationId, expectedRevision: 0,
+    operations: [malicious] }), { code: 'invalid-input' });
   await assert.rejects(requestUi(socket, { op: 'display-status', scope, publicationId }), { code: 'not-found' });
 });
 

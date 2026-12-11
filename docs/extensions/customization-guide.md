@@ -1,5 +1,7 @@
 # Customize OpenPane
 
+Executable app and shell customization uses React and TypeScript. For agent-authored conversation surfaces, use the [A2UI catalog and scoped CLI](../customization/agent-experiences.md).
+
 Choose the format that matches the change. A repository is useful for code authoring; it is not required to choose an appearance or exchange colors.
 
 | Change | Owner and format | Apply it |

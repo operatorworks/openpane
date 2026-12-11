@@ -288,7 +288,8 @@ export function ExperienceScope({ children, connection: supplied }: { readonly c
     const abort = new AbortController(); let link: HTMLLinkElement | null = null;
     const mounted = mountedVisual.current;
     const prior = () => validatedVisual.current === mounted ? mounted : null;
-    const candidate = transport.localBuiltin ? null : state?.bundle ?? null;
+    const retired = state?.selection.selected.kind === 'experience';
+    const candidate = transport.localBuiltin || retired ? null : state?.bundle ?? null;
     let committed = false;
     let restoreCandidateFrame: ((force?: boolean) => void) | null = null;
     let candidateFocus: Element | null = null;
@@ -297,7 +298,7 @@ export function ExperienceScope({ children, connection: supplied }: { readonly c
       if (abort.signal.aborted) return;
       try {
         setPhase('staging');
-        if (!transport.localBuiltin && state) link = await stage(state, abort.signal);
+        if (!transport.localBuiltin && state && !retired) link = await stage(state, abort.signal);
         if (abort.signal.aborted) { link?.remove(); return; }
         if (abort.signal.aborted) return;
         const root = content.current;
@@ -339,7 +340,7 @@ export function ExperienceScope({ children, connection: supplied }: { readonly c
           setPhase('committed'); setNotice(null);
         });
         await visibleFrame();
-        if (abort.signal.aborted || validatedVisual.current !== candidate) return;
+        if (retired || abort.signal.aborted || validatedVisual.current !== candidate) return;
         await connection.rendered(state, transport.localBuiltin, transport.deliveryContext).catch(() => { if (!abort.signal.aborted && validatedVisual.current === candidate) setNotice('Appearance is visible locally; waiting for host confirmation.'); });
       } catch (error) {
         if (abort.signal.aborted) return;

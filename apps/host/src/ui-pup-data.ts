@@ -1,7 +1,6 @@
-import { record, boundedText, count, utf8Bytes } from './decode.js';
+import { record, boundedText, count, utf8Bytes } from '@openpane/contracts/decode';
 
 export const METRICS_CARD_LIMITS = { bytes: 65_536, series: 8, points: 400, label: 200, query: 4096 } as const;
-export const METRICS_EVENT_NAME = 'openpane.datadog.metrics.v1';
 export interface MetricsCardV1 {
   readonly schemaVersion: 1;
   readonly title: string;
@@ -43,19 +42,3 @@ export function parseMetricsCard(value: unknown): MetricsCardV1 {
   if (utf8Bytes(JSON.stringify(card)) > METRICS_CARD_LIMITS.bytes) throw new Error('Metrics card exceeds byte limit');
   return card;
 }
-const timestamp = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } as const;
-export const metricsCardSchema = {
-  $schema: 'http://json-schema.org/draft-07/schema#', type: 'object', additionalProperties: false,
-  required: ['schemaVersion', 'title', 'query', 'fromMs', 'toMs', 'fetchedAtMs', 'series'],
-  properties: {
-    schemaVersion: { const: 1 }, title: { type: 'string', minLength: 1, maxLength: 200 },
-    query: { type: 'string', minLength: 1, maxLength: 4096 }, fromMs: timestamp, toMs: timestamp, fetchedAtMs: timestamp,
-    series: { type: 'array', maxItems: 8, items: { type: 'object', additionalProperties: false,
-      required: ['label', 'unit', 'points'], properties: {
-        label: { type: 'string', minLength: 1, maxLength: 200 }, unit: { anyOf: [{ type: 'null' }, { type: 'string', minLength: 1, maxLength: 200 }] },
-        points: { type: 'array', maxItems: 400, items: { type: 'array', minItems: 2, maxItems: 2,
-          items: [timestamp, { type: ['number', 'null'] }], additionalItems: false } },
-      } } },
-  },
-  $comment: 'Additionally enforce UTF-8 bytes <= 65536, fromMs <= toMs, finite values and strictly increasing timestamps. Times are epoch milliseconds; no implicit conversion.',
-} as const;
