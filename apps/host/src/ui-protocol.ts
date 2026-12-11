@@ -7,11 +7,21 @@ import type { DisplayRequest } from './ui-display-protocol.js';
 export const RETIRED_EXPERIENCE = 'Declarative experiences are retired. Use ui display schema for A2UI surfaces or the executable React/TypeScript customization workflow.';
 
 export const UI_FRAME_BYTES = 4 * 1024 * 1024;
+const UI_REFUSAL_CODES = ['invalid-input', 'forbidden-scope', 'wrong-host', 'conflict', 'stale-revision', 'expired', 'capacity', 'unavailable', 'not-found'] as const;
+type UiRefusalCode = typeof UI_REFUSAL_CODES[number];
+export function isUiRefusalCode(value: unknown): value is UiRefusalCode {
+  return UI_REFUSAL_CODES.some(code => code === value);
+}
 export class UiRefusal extends Error {
-  constructor(readonly code: 'invalid-input' | 'forbidden-scope' | 'wrong-host' | 'conflict' | 'stale-revision' | 'expired' | 'capacity' | 'unavailable' | 'not-found', message: string) { super(message); }
+  constructor(readonly code: UiRefusalCode, message: string) { super(message); }
 }
 export class UiTimeout extends UiRefusal {
   constructor(message: string) { super('unavailable', message); }
+}
+export function checkRequestEpoch(id: string, epoch: number): void {
+  const prefix = /^(\d+):[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.exec(id)?.[1];
+  if (prefix === undefined) throw new UiRefusal('invalid-input', 'Request ID must be EPOCH:UUID from ui context');
+  if (prefix !== String(epoch)) throw new UiRefusal('expired', 'Request epoch expired; inspect ui context');
 }
 
 export type UiRequest = DisplayRequest

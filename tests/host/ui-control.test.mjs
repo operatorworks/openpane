@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, readdir, rm } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { root } from '../application/browser-support.mjs';
 const cli = join(root, 'apps/host/dist/main.js');
@@ -27,17 +27,25 @@ test('installed CLI and raw socket retire declarative authoring without reading 
   const directory = await mkdtemp('/tmp/op-ui-retired-');
   const host = await startBrowserHost({ directory, port: 0, assetsDirectory: join(root, 'apps/desktop/web-dist-browser'), agentStartup: { kind: 'recorded' } });
   t.after(async () => { await host.close(); await rm(directory, { recursive: true, force: true }); });
+  const installed = join(directory, 'installed');
+  await cp(join(root, 'apps/host/dist'), installed, { recursive: true });
+  const entry = join(installed, 'main.js');
   const socket = join(directory, 'ui.sock'), before = await requestUi(socket, { op: 'context' });
-  const diagnosis = await command(cli, ['ui', '--data-dir', directory, 'experience', 'schema']);
+  const diagnosis = await command(entry, ['ui', '--data-dir', directory, 'experience', 'schema']);
   assert.equal(diagnosis.code, 0);
   assert.equal(JSON.parse(diagnosis.stdout).kind, 'retired');
   assert.deepEqual(JSON.parse(diagnosis.stdout), await requestUi(socket, { op: 'schema' }));
-  const refused = await command(cli, ['ui', '--data-dir', directory, 'experience', 'apply', '--directory', 'absent']);
+  const refused = await command(entry, ['ui', '--data-dir', directory, 'experience', 'apply', '--directory', 'absent']);
   assert.equal(refused.code, 1);
   assert.match(JSON.parse(refused.stderr).error, /Declarative experiences are retired/);
   for (const op of ['apply', 'refresh', 'prune']) {
     await assert.rejects(requestUi(socket, { op, bundle: {} }), error => error.code === 'invalid-input' && /retired/.test(error.message));
   }
+  await assert.rejects(requestUi(socket, { op: 'restore',
+    requestId: `${before.requestEpoch}:12345678-1234-1234-1234-123456789abc`,
+    expectedRevision: before.revision, expectedRecoveryGeneration: before.recoveryGeneration,
+    expectedContext: { hostId: before.hostId, profileId: 'different-profile' },
+  }), { code: 'wrong-host' });
   assert.equal((await requestUi(socket, { op: 'display-schema' })).version, '1.0');
   assert.deepEqual(await requestUi(socket, { op: 'context' }), before);
   const archived = await fetch(host.origin + '/ui-assets/' + 'a'.repeat(64) + '/style.css');

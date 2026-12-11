@@ -11,6 +11,7 @@ import type { UiDisplayStore } from './ui-display-store.js';
 type Action = Extract<ServiceRequest, { op: 'a2ui-action' }>;
 type Port = Pick<ConversationPort<unknown, unknown>, 'receipt' | 'submit'>;
 type ReceiptResult = Extract<SubmitResult, { kind: 'receipt' }>;
+export const DISPLAY_ACTION_LIMITS = Object.freeze({ actions: 10, actionWindowMs: 10_000 });
 interface Reservation {
   readonly id: string;
   readonly command: ClientCommand;
@@ -74,8 +75,8 @@ export class DisplayActions {
     const reservation = this.transaction(() => {
       const command = this.currentCommand(input);
       const now = Date.now();
-      const rate = this.db.prepare('SELECT count(*) AS amount FROM a2ui_display_actions WHERE scope=? AND created>?').get(scoped, now - 10_000)!;
-      if (count(rate.amount) >= 10) throw new ServiceError('unavailable', 'Too many display interactions. Try again shortly');
+      const rate = this.db.prepare('SELECT count(*) AS amount FROM a2ui_display_actions WHERE scope=? AND created>?').get(scoped, now - DISPLAY_ACTION_LIMITS.actionWindowMs)!;
+      if (count(rate.amount) >= DISPLAY_ACTION_LIMITS.actions) throw new ServiceError('unavailable', 'Too many display interactions. Try again shortly');
       const encoded = canonicalJson(command), bytes = Buffer.byteLength(encoded) + 2 * Buffer.byteLength(scoped) + 4096;
       this.capacity(bytes, 1);
       this.db.prepare('INSERT INTO a2ui_display_actions VALUES (?,?,?,?,?,?,?,?,NULL,?,?)')

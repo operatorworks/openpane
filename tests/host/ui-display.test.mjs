@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { decodeA2uiSnapshot } from '@openpane/contracts/a2ui';
 import { UiStore } from '../../apps/host/build/tsc/ui-store.js';
 import { parseUiRequest } from '../../apps/host/build/tsc/ui-protocol.js';
@@ -11,7 +12,8 @@ import { create, update, scope } from '../a2ui/transport-fixture.mjs';
 
 async function fixture(t) {
   const directory = await mkdtemp(join(tmpdir(), 'openpane-a2ui-display-'));
-  const open = () => new UiStore(join(directory, 'ui.sqlite'), scope.hostId, () => ({ items: [], after: null }),
+  const database = join(directory, 'ui.sqlite');
+  const open = () => new UiStore(database, scope.hostId, () => ({ items: [], after: null }),
     value => value.conversationId === scope.conversationId || value.conversationId === 'other');
   let store = open();
   t.after(async () => { store.close(); await rm(directory, { recursive: true, force: true }); });
@@ -19,12 +21,23 @@ async function fixture(t) {
   const id = () => `${store.context().requestEpoch}:${randomUUID()}`;
   const request = (operations, expectedRevision = 0, publicationId = id(), target = scope) =>
     ({ op: 'display-publish', scope: target, publicationId, expectedRevision, operations });
-  return { get store() { return store; }, execute, request, id,
+  return { get store() { return store; }, execute, request, id, database,
     restart() { store.close(); store = open(); },
     publish: (...args) => execute(request(...args)),
     subscription: (cursor = null, target = scope, subscriptionId = randomUUID()) => ({ scope: target, subscriptionId, cursor }),
   };
 }
+
+test('a display replay reads its receipt without writing appearance state', async t => {
+  const f = await fixture(t);
+  const request = f.request([create()]);
+  const receipt = await f.execute(request);
+  const db = new DatabaseSync(f.database);
+  try {
+    db.exec("CREATE TRIGGER appearance_write BEFORE INSERT ON ui_state BEGIN SELECT RAISE(ABORT, 'unexpected appearance write'); END");
+  } finally { db.close(); }
+  assert.deepEqual(await f.execute(request), receipt);
+});
 
 test('atomic batches, scope, revisions, receipts and tombstones survive restart', async t => {
   const f = await fixture(t);
