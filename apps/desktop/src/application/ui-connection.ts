@@ -1,5 +1,5 @@
 import { PlacementSuperseded } from './placement-port.js';
-import { parseUiClientSnapshot, parseUiContext, parseApplyReceipt, canonicalJson } from '@openpane/contracts';
+import { parseUiClientSnapshot, parseDisplayReply, parseUiContext, parseApplyReceipt, canonicalJson } from '@openpane/contracts';
 import type { ConversationScope, DeliveryEnvelope, NativePlacementTarget, PlacementTransition, UiClientSnapshot, UiContextV1, WindowContext } from '@openpane/contracts';
 import { count, record } from '@openpane/contracts/decode';
 import { parseUiRecovery, tryParseUiRecovery, reserveRecovery, scopedSupersedes, sameRecoveryOriginator, UI_RECOVERY_KEY, NATIVE_BINDING_REFUSED } from './ui-recovery.js';
@@ -201,9 +201,10 @@ export class UiConnection {
         this.selectRecovery(this.context);
         if (this.recovery && this.recovery.kind !== 'needs-context' && this.recoveryBelongsTo(this.context) && !this.snapshot.localBuiltin) this.update({ localBuiltin: true });
         if (this.pendingReceiptFor(this.context) || this.recovery?.kind === 'reserved' && this.recoveryBelongsTo(this.context)) await this.finishRecovery(this.context);
+        const subscription = this.cards.subscription();
         const state = parseUiClientSnapshot(await this.post({ op: 'state', context: this.window, presenceSequence: await this.nextPresenceSequence(),
           ...(this.nativePlacement && this.relay.liveChildren ? { liveChildren: await this.relay.liveChildren(this.window) } : {}),
-          visible: document.visibilityState === 'visible', nativePlacement: this.nativePlacement, display: this.cards.subscription(), after: this.snapshot.state?.change ?? null, waitMs: this.cards.needsPaging() || this.relayPaging ? 50 : 2000 }));
+          visible: document.visibilityState === 'visible', nativePlacement: this.nativePlacement, display: subscription, after: this.snapshot.state?.change ?? null, waitMs: this.cards.needsPaging() || this.relayPaging ? 50 : 2000 }), value => parseDisplayReply(value, subscription));
         if (this.context) {
           const saved = this.lastContext;
           const previous = saved && saved.hostId === this.context.hostId && saved.profileId === this.context.profileId
@@ -226,7 +227,8 @@ export class UiConnection {
         delay = 300;
       } catch (error) {
         if (this.abort.signal.aborted) return;
-        this.update({ diagnostic: error === NATIVE_BINDING_REFUSED ? 'Close chat windows and restart OpenPane after the host identity changes.' : error instanceof Error ? error.message : 'Live appearance disconnected; the last usable appearance remains active' });
+        this.cards.disconnected();
+        this.update({ cards: this.cards.getSnapshot(), diagnostic: error === NATIVE_BINDING_REFUSED ? 'Close chat windows and restart OpenPane after the host identity changes.' : error instanceof Error ? error.message : 'Live appearance disconnected; the last usable appearance remains active' });
         this.context = null;
         await new Promise<void>(resolve => {
           const done = () => { clearTimeout(timer); this.abort.signal.removeEventListener('abort', done); resolve(); };

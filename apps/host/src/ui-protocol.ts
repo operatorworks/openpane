@@ -7,7 +7,7 @@ import type { DisplayRequest } from './ui-display-protocol.js';
 
 export const UI_FRAME_BYTES = 4 * 1024 * 1024;
 export class UiRefusal extends Error {
-  constructor(readonly code: 'invalid-input' | 'wrong-host' | 'conflict' | 'stale-revision' | 'expired' | 'capacity' | 'unavailable' | 'not-found', message: string) { super(message); }
+  constructor(readonly code: 'invalid-input' | 'forbidden-scope' | 'wrong-host' | 'conflict' | 'stale-revision' | 'expired' | 'capacity' | 'unavailable' | 'not-found', message: string) { super(message); }
 }
 export class UiTimeout extends UiRefusal {
   constructor(message: string) { super('unavailable', message); }

@@ -272,6 +272,21 @@ enum Request {
     ConversationAgent {
         scope: Scope,
     },
+    A2uiAction {
+        scope: Scope,
+        window_id: Id,
+        subscription_id: Id,
+        surface_id: Id,
+        component_id: Id,
+        revision: Count,
+        request_id: Id,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "present"
+        )]
+        value: Option<String>,
+    },
     Submit {
         command: Command,
     },
@@ -452,6 +467,43 @@ pub fn request(value: Value, host_id: &str) -> Result<Value, &'static str> {
             }
             Some(scope)
         }
+        Request::A2uiAction {
+            scope,
+            window_id,
+            subscription_id,
+            surface_id,
+            component_id,
+            revision,
+            request_id,
+            value,
+        } => {
+            let valid_component = |id: &Id| {
+                id.0.len() <= 64
+                    && id
+                        .0
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+            };
+            let uuid = request_id.0.as_bytes();
+            if window_id.0.encode_utf16().count() > 200
+                || subscription_id.0.encode_utf16().count() > 128
+                || !valid_component(surface_id)
+                || !valid_component(component_id)
+                || revision.0 == 0
+                || uuid.len() != 36
+                || !uuid.iter().enumerate().all(|(index, char)| {
+                    if matches!(index, 8 | 13 | 18 | 23) {
+                        *char == b'-'
+                    } else {
+                        char.is_ascii_digit() || (b'a'..=b'f').contains(char)
+                    }
+                })
+                || value.as_ref().is_some_and(|value| value.len() > 2048)
+            {
+                return Err(INVALID);
+            }
+            Some(scope)
+        }
         Request::Submit { command } => {
             let valid = match &command.body {
                 Body::RevokePermission { .. } => command.version.0 == 1,
@@ -608,6 +660,30 @@ mod tests {
             if let Ok(output) = result {
                 assert_eq!(output, input, "{}", case["name"]);
             }
+        }
+    }
+
+    #[test]
+    fn a2ui_action_carries_only_scoped_control_input() {
+        let action = json!({"op":"a2ui-action", "scope":scope(), "windowId":"window",
+            "subscriptionId":"subscription", "surfaceId":"survey", "componentId":"button",
+            "revision":1, "requestId":"12345678-1234-1234-1234-123456789abc", "value":""});
+        valid(action.clone());
+        for (key, value) in [
+            (
+                "scope",
+                json!({"hostId":"foreign", "conversationId":"conversation"}),
+            ),
+            ("surfaceId", json!("path/segment")),
+            ("revision", json!(0)),
+            ("requestId", json!("not-a-uuid")),
+            ("value", json!(null)),
+            ("value", json!("é".repeat(1025))),
+            ("context", json!({})),
+        ] {
+            let mut changed = action.clone();
+            changed[key] = value;
+            invalid(changed);
         }
     }
 

@@ -1,3 +1,4 @@
+import { a2uiLimits } from './a2ui.js';
 import { parseOutputList, parseOutputRead } from './output-service.js';
 import { parseOutputId } from './output.js';
 import type { OutputId, OutputListing, OutputRead } from './output.js';
@@ -142,6 +143,19 @@ export interface ContinuationView {
     | { readonly kind: 'refused'; readonly refusal: ContinuationRefusal }
     | { readonly kind: 'confirmed'; readonly scope: ConversationScope };
 }
+export interface A2uiActionRequest {
+  readonly scope: ConversationScope;
+  readonly windowId: string;
+  readonly subscriptionId: string;
+  readonly surfaceId: string;
+  readonly componentId: string;
+  readonly revision: number;
+  readonly requestId: string;
+  readonly value?: string;
+}
+export type A2uiActionResult = SubmitResult
+  | { readonly kind: 'not-admitted' | 'in-flight'; readonly requestId: string }
+  | { readonly kind: 'prior'; readonly requestId: string; readonly result: SubmitResult };
 export type ServiceRequest =
   | { readonly op: 'output-list'; readonly scope: ConversationScope }
   | { readonly op: 'output-read'; readonly scope: ConversationScope; readonly outputId: OutputId }
@@ -156,6 +170,7 @@ export type ServiceRequest =
   | { readonly op: 'conversation-agent'; readonly scope: ConversationScope }
   | { readonly op: 'provider-observation'; readonly scope: ConversationScope; readonly action: 'read' | 'retry' }
   | { readonly op: 'continuation'; readonly scope: ConversationScope; readonly action: ContinuationAction }
+  | ({ readonly op: 'a2ui-action' } & A2uiActionRequest)
   | { readonly op: 'submit'; readonly command: ClientCommand }
   | { readonly op: 'receipt' | 'reconcile' | 'abandon'; readonly scope: ConversationScope; readonly id: string }
   | { readonly op: 'watch'; readonly scope: ConversationScope; readonly after: number | null; readonly projectionVersion: number }
@@ -231,6 +246,7 @@ export interface ServiceValueMap {
   readonly continuation: ContinuationView;
   readonly create: ConversationScope;
   readonly submit: SubmitResult;
+  readonly 'a2ui-action': A2uiActionResult;
   readonly receipt: Receipt | null;
   readonly reconcile: Receipt | null;
   readonly abandon: Receipt | null;
@@ -260,6 +276,7 @@ export interface ServiceConnection<E = TranscriptEvent, P = Transcript> {
   providerObservation(input: { readonly scope: ConversationScope; readonly action: 'read' | 'retry' }): Promise<ProviderObservationStatus>;
   /** `read` reports stored state, `check` only looks up unsettled attempts, and `start` continues a concluded conversation once. */
   continuation(input: { readonly scope: ConversationScope; readonly action: ContinuationAction }): Promise<ContinuationView>;
+  a2uiAction(input: A2uiActionRequest): Promise<A2uiActionResult>;
   conversation(scope: ConversationScope): ConversationPort<E, P>;
   reconcile(scope: ConversationScope, id: string): Promise<Receipt | null>;
   /** Stop waiting on a provider send that blocks its conversation. The result says nothing about whether the send took effect. */
@@ -314,6 +331,19 @@ export function parseServiceRequest(value: unknown): ServiceRequest {
       if (input.action !== 'read' && input.action !== 'check' && input.action !== 'start') throw new Error('Invalid continuation action');
       return { op: 'continuation', scope: parseScope(input.scope), action: input.action };
     case 'create': exact(input, ['op', 'scope', 'agentId']); return { op: 'create', scope: parseScope(input.scope), agentId: identifier(input.agentId) };
+    case 'a2ui-action': {
+      const hasValue = Object.hasOwn(input, 'value');
+      exact(input, ['op', 'scope', 'windowId', 'subscriptionId', 'surfaceId', 'componentId', 'revision', 'requestId', ...(hasValue ? ['value'] : [])]);
+      const revision = count(input.revision), surfaceId = identifier(input.surfaceId, 64),
+        componentId = identifier(input.componentId, 64), requestId = identifier(input.requestId, 36);
+      if (!revision || ![surfaceId, componentId].every(id => /^[A-Za-z0-9_-]+$/.test(id)) ||
+        !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/.test(requestId)) throw new Error('Invalid display action identity');
+      const value = input.value;
+      if (hasValue && (typeof value !== 'string' || utf8Bytes(value) > a2uiLimits.text)) throw new Error('Invalid display action value');
+      return { op: input.op, scope: parseScope(input.scope), revision, requestId, componentId, surfaceId,
+        windowId: identifier(input.windowId, 200), subscriptionId: identifier(input.subscriptionId, 128),
+        ...(typeof value === 'string' ? { value } : {}) };
+    }
     case 'submit': {
       exact(input, ['op', 'command']);
       const command = parseCommand(input.command);
@@ -462,9 +492,17 @@ function parseContinuationView(value: unknown, scope: ConversationScope): Contin
   if (predecessor && successor?.kind === 'confirmed' && sameScope(predecessor, successor.scope)) throw new Error('Cyclic continuation');
   return { predecessor, carried, closure: input.closure === null || input.closure === 'unknown' ? input.closure : parseConversationClosure(input.closure), successor };
 }
-type ContextualOp = 'frontend-binding' | 'output-list' | 'output-read' | 'continuation';
+type ContextualOp = 'a2ui-action' | 'frontend-binding' | 'output-list' | 'output-read' | 'continuation';
 type ResponseRequest = { readonly op: Exclude<keyof ServiceValueMap, ContextualOp> } | Extract<ServiceRequest, { readonly op: ContextualOp }>;
 type RequestFor<K extends keyof ServiceValueMap> = ResponseRequest & { readonly op: K };
+function parseSubmitResult(value: unknown): SubmitResult {
+    const input = record(value);
+    if (input.kind === 'receipt') { exact(input, ['kind', 'receipt']); return { kind: 'receipt', receipt: parseReceipt(input.receipt) }; }
+    exact(input, ['kind', 'reason']);
+    if (input.kind !== 'rejected' || typeof input.reason !== 'string' || !input.reason) throw new Error('Invalid submit result');
+    return { kind: 'rejected', reason: input.reason };
+}
+
 const valueParsers: { readonly [K in keyof ServiceValueMap]: (value: unknown, request: RequestFor<K>) => ServiceValueMap[K] } = {
   'output-list': (value, request) => parseOutputList(request, value),
   'output-read': (value, request) => parseOutputRead(request, value),
@@ -512,12 +550,20 @@ const valueParsers: { readonly [K in keyof ServiceValueMap]: (value: unknown, re
   continuation: (value, request) => parseContinuationView(value, request.scope),
   'conversation-agent': value => value === null ? null : agentDescriptor(value),
   create: parseScope,
-  submit(value) {
+  submit: parseSubmitResult,
+  'a2ui-action'(value, request) {
     const input = record(value);
-    if (input.kind === 'receipt') { exact(input, ['kind', 'receipt']); return { kind: 'receipt', receipt: parseReceipt(input.receipt) }; }
-    exact(input, ['kind', 'reason']);
-    if (input.kind !== 'rejected' || typeof input.reason !== 'string' || !input.reason) throw new Error('Invalid submit result');
-    return { kind: 'rejected', reason: input.reason };
+    if (input.kind === 'not-admitted' || input.kind === 'in-flight') {
+      exact(input, ['kind', 'requestId']);
+      return { kind: input.kind, requestId: identifier(input.requestId, 36) };
+    }
+    const prior = input.kind === 'prior';
+    if (prior) exact(input, ['kind', 'requestId', 'result']);
+    const requestId = prior ? identifier(input.requestId, 36) : request.requestId;
+    const result = parseSubmitResult(prior ? input.result : value);
+    if (result.kind === 'receipt' && (!sameScope(result.receipt.scope, request.scope) ||
+      result.receipt.clientCommandId !== 'a2ui:' + requestId)) throw new Error('Foreign display receipt');
+    return prior ? { kind: 'prior', requestId, result } : result;
   },
   receipt: value => value === null ? null : parseReceipt(value),
   reconcile: value => value === null ? null : parseReceipt(value),

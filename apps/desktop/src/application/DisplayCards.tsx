@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ConversationScope } from '@openpane/contracts';
 import { useDisplayView } from './display-state.js';
-import { MetricsCard } from './MetricsCard.js';
 
 export function useDisplayCards(scope: ConversationScope) {
   const { view, refresh } = useDisplayView(scope);
@@ -45,7 +44,6 @@ type Cards = ReturnType<typeof useDisplayCards>;
 export function DisplayCards({ cards }: { readonly cards: Cards }) {
   return <div ref={cards.root} className="display-cards" aria-label="Saved display cards">
     {cards.view.kind === 'unavailable' && <div data-openpane-part="status" role="status"><p>{cards.view.reason}{cards.view.publications.length > 0 ? ' Saved cards remain visible.' : ''}</p><button data-openpane-part="button" type="button" onClick={cards.refresh}>Refresh cards</button></div>}
-    {cards.view.kind !== 'none' && cards.view.publications.map(publication => <MetricsCard key={publication.publicationId} publication={publication} />)}
   </div>;
 }
 export function NewCardNotice({ cards }: { readonly cards: Cards }) {

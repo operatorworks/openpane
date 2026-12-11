@@ -1,5 +1,5 @@
 import { validatedDelivery, matchesValidatedDelivery, sameDelivery } from './ui-connection.js';
-import { parseDelivery, parseUiClientSnapshot, parseWindowContext, parseDisplaySubscription, parseDisplayDelivery, sameScope } from '@openpane/contracts';
+import { parseDelivery, parseUiClientSnapshot, parseWindowContext, parseDisplaySubscription, parseDisplayReply, sameScope } from '@openpane/contracts';
 import type { ConversationScope, DisplaySubscription, DeliveryEnvelope, UiClientSnapshot, WindowContext } from '@openpane/contracts';
 import { count, hex, identifier, record } from '@openpane/contracts/decode';
 import type { NativeUiRelayPort, UiConnectionSnapshot, UiTransport } from './ui-connection.js';
@@ -50,8 +50,8 @@ export class NativeMainUiRelay implements NativeUiRelayPort {
     const scoped = reply.children.map(value => {
       const child = record(value, ['incarnation', 'envelope', 'display']), incarnation = identifier(child.incarnation, 200);
       if (!live.has(incarnation)) throw new Error('Unregistered scoped UI state');
-      const display = child.display === null ? null : parseDisplayDelivery(child.display);
-      const expected = children.find(child => child.context.documentIncarnation === incarnation)?.display;
+      const expected = children.find(child => child.context.documentIncarnation === incarnation)?.display ?? null;
+      const display = child.display === null ? null : parseDisplayReply(child.display, expected);
       const identity = display?.kind === 'page' ? display.page : display;
       if (identity && (!expected || !sameScope(identity.scope, expected.scope) || identity.subscriptionId !== expected.subscriptionId)) throw new Error('Foreign native card delivery');
       return { incarnation, envelope: child.envelope === null ? null : parseDelivery(child.envelope), display };
@@ -158,7 +158,7 @@ export class ChildUiConnection implements UiTransport {
             deliveryContext = JSON.stringify(context);
             profileChanged = this.cards.profile(context.profileId, context.hostId);
           }
-          const state = value.state === null ? null : parseUiClientSnapshot(value.state);
+          const state = value.state === null ? null : parseUiClientSnapshot(value.state, display => parseDisplayReply(display, this.cards.subscription()));
           const advanced = this.cards.accept(state?.display ?? null);
           const matches = (saved: { readonly state: UiClientSnapshot; readonly context: string | null }) => this.current(saved.state, saved.context, { state, deliveryContext });
           if (this.failure && !matches(this.failure)) this.failure = null;
@@ -174,7 +174,7 @@ export class ChildUiConnection implements UiTransport {
           if (this.failure && document.visibilityState === 'visible') await this.reportFailure();
           const painted = this.painted;
           if (state && painted && document.visibilityState === 'visible') await this.rendered(state, painted.localBuiltin, painted.context);
-        } catch (error) { this.update({ diagnostic: this.restoreDiagnostic() ?? (error instanceof Error ? error.message : 'Native UI relay unavailable') }); }
+        } catch (error) { this.cards.disconnected(); this.update({ cards: this.cards.getSnapshot(), diagnostic: this.restoreDiagnostic() ?? (error instanceof Error ? error.message : 'Native UI relay unavailable') }); }
       }
       this.reading = false;
     })();

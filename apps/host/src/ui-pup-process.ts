@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { PUP_GUARDIAN, PUP_LAUNCHER } from './ui-pup-guardian.js';
-import type { DisplayQueryFailure } from './ui-display-protocol.js';
+type DisplayQueryFailure = 'pup-unavailable' | 'pup-failed' | 'pup-timeout' | 'pup-output-limit' | 'invalid-response' | 'cancelled';
 import { UiRefusal } from './ui-protocol.js';
 import { record } from '@openpane/contracts/decode';
 

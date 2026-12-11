@@ -1,3 +1,5 @@
+import { a2uiDocuments as documents } from './a2ui-documents.js';
+export const a2uiDocuments: Readonly<Record<string, unknown>> = documents;
 import { validateMessage } from './a2ui-schema.js';
 import { utf8Bytes } from './decode.js';
 import { canonicalJson, JsonLimitError, type Json } from './durable.js';
@@ -99,7 +101,7 @@ function setAt(value: Json | undefined, keys: readonly string[], next: Json): Js
   else fields[key] = setAt(fields[key], rest, next);
   return fields;
 }
-function messageSurface(message: A2uiMessage): string {
+export function a2uiMessageSurface(message: A2uiMessage): string {
   if ('createSurface' in message) return message.createSurface.surfaceId;
   if ('updateComponents' in message) return message.updateComponents.surfaceId;
   if ('updateDataModel' in message) return message.updateDataModel.surfaceId;
@@ -121,7 +123,7 @@ export function decodeA2uiBatch(input: unknown): readonly A2uiMessage[] {
     if (!isModel(value) || !['createSurface', 'updateComponents', 'updateDataModel', 'deleteSurface'].some(key => Object.hasOwn(value, key)) ||
       !validateMessage(value)) fail('bad-message', path);
     const message = value as A2uiMessage;
-    const id = messageSurface(message);
+    const id = a2uiMessageSurface(message);
     if (!surfaceIdPattern.test(id) || reserved.has(id)) fail('bad-message', path);
     if ('createSurface' in message) {
       only(message.createSurface, ['surfaceId', 'catalogId', 'components', 'dataModel'], path);
@@ -137,7 +139,7 @@ export function decodeA2uiBatch(input: unknown): readonly A2uiMessage[] {
     if (components) validateComponents(components, path);
     return message;
   });
-  if (batch.some(message => messageSurface(message) !== messageSurface(batch[0]!))) fail('wrong-surface', '/');
+  if (batch.some(message => a2uiMessageSurface(message) !== a2uiMessageSurface(batch[0]!))) fail('wrong-surface', '/');
   return batch;
 }
 function validateComponents(components: readonly A2uiComponent[], path: string): void {
@@ -200,7 +202,7 @@ function reachable(components: ReadonlyMap<string, A2uiComponent>, model: Model)
 export function applyA2uiBatch(input: unknown, prior?: A2uiSurface): A2uiSurface {
   const batch = decodeA2uiBatch(input);
   const first = batch[0]!;
-  const surfaceId = messageSurface(first);
+  const surfaceId = a2uiMessageSurface(first);
   if (prior && prior.surfaceId !== surfaceId) fail('wrong-surface', '/');
   if (prior?.kind === 'deleted' || (!!prior === ('createSurface' in first))) fail('bad-lifecycle', '/0');
   const components = new Map(prior?.components.map(component => [component.id, component]));

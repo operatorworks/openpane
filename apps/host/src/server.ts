@@ -341,17 +341,17 @@ export async function startBrowserHost(options: BrowserHostOptions) {
       : { kind: 'native', defaultInstallation, agents: configured ? agents : [{ installation: recordedInstallation, availability: { kind: 'ready' } }] };
     const isClosing = () => closing;
     try {
-      uiControl = await startUiControl(join(owner.directory, 'ui.sock'), async (request, session) => {
+      uiControl = await startUiControl(join(owner.directory, 'ui.sock'), async request => {
         const startTime = performance.timeOrigin + performance.now(); let outcome: 'ok' | 'unavailable' = 'ok';
-        try { if (closing) throw new UiRefusal('unavailable', 'UI service is shutting down'); if (!uiStore) throw new UiRefusal('unavailable', uiFault ?? 'UI database unavailable'); return await uiStore.execute(request, session); }
+        try { if (closing) throw new UiRefusal('unavailable', 'UI service is shutting down'); if (!uiStore) throw new UiRefusal('unavailable', uiFault ?? 'UI database unavailable'); return await uiStore.execute(request); }
         catch (error) { outcome = 'unavailable'; throw error; }
         finally { observability.record({ operation: 'ui', client: 'local-ui', outcome, startTime, statusCode: null }); }
-      }, { disconnected: owner => uiStore?.endUiSession(owner) });
+      });
     } catch {
       uiStore?.close(); uiStore = undefined;
       uiFault = 'UI control socket unavailable; repair ui.sock without deleting conversation data. Builtin appearance remains available.';
     }
-    const api = createApi({ host, compatibility, feeds: registry, providers, agentSelection, isClosing,
+    const api = createApi({ host, compatibility, feeds: registry, providers, agentSelection, isClosing, ui: () => uiStore,
       extensions: { describe: providers.extensions, call: providers.callOperation } });
     const handler = serviceEndpoint({ client: 'browser-development', hostId, api, files: browser.files, isClosing, observability });
     const native = serviceEndpoint({ client: 'native', hostId, api, isClosing, observability });

@@ -15,3 +15,11 @@ ajv.addSchema(read('schemas/agent_to_renderer.json'));
 const out = new URL('../dist/', import.meta.url);
 mkdirSync(out, { recursive: true });
 writeFileSync(new URL('a2ui-schema.js', out), standaloneCode(ajv, { validateMessage: upstream + 'agent_to_renderer.json' }));
+writeFileSync(new URL('a2ui-documents.js', out), 'export const a2uiDocuments = ' + JSON.stringify({
+  catalog,
+  agentToRenderer: read('schemas/agent_to_renderer.json'),
+  rendererToAgent: read('schemas/renderer_to_agent.json'),
+  commonTypes: read('schemas/common_types.json'),
+  catalogDefinition: read('schemas/catalog_definition.json'),
+  assets: read('assets/manifest.json'),
+}) + ';\n');

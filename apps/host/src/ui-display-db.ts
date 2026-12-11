@@ -1,129 +1,89 @@
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { canonicalJson, METRICS_CARD_LIMITS, METRICS_EVENT_NAME, parseDisplayPublication, sameScope } from '@openpane/contracts';
+import { canonicalJson, parseDisplayPublication, parseDisplayReceipt, sameScope } from '@openpane/contracts';
 import type { ConversationScope, DisplayPublication, DisplayReceipt } from '@openpane/contracts';
 import { count } from '@openpane/contracts/decode';
-import { parseDisplayKey, keyState } from './ui-display-records.js';
-import type { DisplayKey } from './ui-display-records.js';
 import { UiRefusal } from './ui-protocol.js';
 
 export const displayDigest = (value: unknown): string => createHash('sha256').update(canonicalJson(value)).digest('hex');
+export const displayScope = (scope: ConversationScope): string => canonicalJson(scope);
 export function displayText(value: unknown): string {
-  if (typeof value !== 'string' || Buffer.byteLength(value) > 128 * 1024) throw new Error('Invalid or oversized stored display text');
+  if (typeof value !== 'string' || Buffer.byteLength(value) > 128 * 1024) throw new Error('Invalid stored display text');
   return value;
 }
-export const displayScope = (scope: ConversationScope): string => canonicalJson(scope);
-export function publicationReceipt(publication: DisplayPublication): DisplayReceipt {
-  return { scope: publication.scope, publicationId: publication.publicationId, sequence: publication.sequence, publishedAtMs: publication.publishedAtMs, digest: publication.digest };
-}
-const maxReceipt = (scope: ConversationScope, publicationId: string): DisplayReceipt => ({ scope, publicationId, sequence: Number.MAX_SAFE_INTEGER, publishedAtMs: Number.MAX_SAFE_INTEGER, digest: 'a'.repeat(64) });
-export function displayPayloadReservation(scope: ConversationScope, publicationId: string): number {
-  return METRICS_CARD_LIMITS.bytes + Buffer.byteLength(canonicalJson({ ...maxReceipt(scope, publicationId), event: { type: 'CUSTOM', name: METRICS_EVENT_NAME, value: null } })) + 32;
-}
-export function displayMetadataReservation(scope: ConversationScope, publicationId: string, key: DisplayKey): number {
-  return Buffer.byteLength(canonicalJson(key)) + 256 + (key.mode === 'query' ? Buffer.byteLength(canonicalJson(maxReceipt(scope, publicationId))) : 0);
-}
-export const DISPLAY_REMOVAL_ENTRIES = 2, DISPLAY_REMOVAL_OVERHEAD = 1024;
+export function publicationReceipt({ event: _event, ...receipt }: DisplayPublication): DisplayReceipt { return receipt; }
+
 export function displayMetadataUsage(db: DatabaseSync): { readonly entries: number; readonly bytes: number } {
-  const row = db.prepare(`SELECT coalesce(sum(entries),0) AS count,coalesce(sum(bytes),0) AS bytes FROM (
-    SELECT 1+CASE WHEN reserved_event_bytes>0 THEN 1 ELSE 0 END+CASE WHEN state IN ('running','published','failed','interrupted') THEN ${DISPLAY_REMOVAL_ENTRIES} ELSE 0 END AS entries,
-      metadata_bytes+reserved_event_bytes+CASE WHEN state IN ('running','published','failed','interrupted') THEN ${DISPLAY_REMOVAL_ENTRIES}*(length(CAST(scope AS BLOB))+length(CAST(id AS BLOB)))+${DISPLAY_REMOVAL_OVERHEAD} ELSE 0 END AS bytes FROM ui_display_keys
-    UNION ALL SELECT 1,bytes FROM ui_display_events UNION ALL SELECT 1,bytes FROM ui_display_removals)`).get();
-  if (!row) throw new Error('Display metadata usage unavailable');
-  return { entries: count(row.count), bytes: count(row.bytes) };
-}
-export function displayRemovalReservation(scope: ConversationScope, publicationId: string): number {
-  return DISPLAY_REMOVAL_ENTRIES * (Buffer.byteLength(displayScope(scope)) + Buffer.byteLength(publicationId)) + DISPLAY_REMOVAL_OVERHEAD;
-}
-export function displayEventReservation(scope: ConversationScope, publicationId: string): number {
-  return Buffer.byteLength(canonicalJson({ scope, publicationId, sequence: Number.MAX_SAFE_INTEGER, kind: 'published' }));
+  const row = db.prepare('SELECT count(*) AS entries, coalesce(sum(bytes),0) AS bytes FROM (SELECT bytes FROM a2ui_display_receipts UNION ALL SELECT bytes FROM a2ui_display_actions)').get()!;
+  return { entries: count(row.entries), bytes: count(row.bytes) };
 }
 
-/** Display records share the UI transaction and never write conversation data. */
 export class DisplayDatabase {
   constructor(readonly db: DatabaseSync) {
-    db.exec(`CREATE TABLE IF NOT EXISTS ui_display_meta (id INTEGER PRIMARY KEY CHECK(id=1), sequence INTEGER NOT NULL);
-      INSERT OR IGNORE INTO ui_display_meta(id,sequence) VALUES(1,0);
-      CREATE TABLE IF NOT EXISTS ui_display_keys (scope TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, state TEXT NOT NULL,
-        metadata_bytes INTEGER NOT NULL, reserved_event_bytes INTEGER NOT NULL, payload_bytes INTEGER NOT NULL, slot INTEGER NOT NULL,
-        PRIMARY KEY(scope,id));
-      CREATE TABLE IF NOT EXISTS ui_display_cards (scope TEXT NOT NULL, id TEXT NOT NULL, sequence INTEGER NOT NULL UNIQUE,
-        value TEXT NOT NULL, PRIMARY KEY(scope,id), FOREIGN KEY(scope,id) REFERENCES ui_display_keys(scope,id));
-      CREATE INDEX IF NOT EXISTS ui_display_cards_scope_sequence ON ui_display_cards(scope,sequence);
-      CREATE TABLE IF NOT EXISTS ui_display_events (sequence INTEGER PRIMARY KEY, scope TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL, bytes INTEGER NOT NULL);
-      CREATE INDEX IF NOT EXISTS ui_display_events_scope_sequence ON ui_display_events(scope,sequence);
-      CREATE TABLE IF NOT EXISTS ui_display_removals (id TEXT PRIMARY KEY, input_digest TEXT NOT NULL, result TEXT NOT NULL, bytes INTEGER NOT NULL);`);
+    db.exec(`CREATE TABLE IF NOT EXISTS a2ui_display_meta (id INTEGER PRIMARY KEY CHECK(id=1), sequence INTEGER NOT NULL);
+      INSERT OR IGNORE INTO a2ui_display_meta VALUES (1,0);
+      CREATE TABLE IF NOT EXISTS a2ui_display_revisions (
+        sequence INTEGER PRIMARY KEY, scope TEXT NOT NULL, surface_id TEXT NOT NULL,
+        value TEXT NOT NULL, bytes INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS a2ui_revisions_scope_sequence ON a2ui_display_revisions(scope,sequence);
+      CREATE INDEX IF NOT EXISTS a2ui_revisions_surface ON a2ui_display_revisions(scope,surface_id,sequence);
+      CREATE TABLE IF NOT EXISTS a2ui_display_surfaces (
+        scope TEXT NOT NULL, surface_id TEXT NOT NULL, sequence INTEGER NOT NULL REFERENCES a2ui_display_revisions(sequence),
+        live INTEGER NOT NULL CHECK(live IN (0,1)), PRIMARY KEY(scope,surface_id));
+      CREATE TABLE IF NOT EXISTS a2ui_display_receipts (
+        scope TEXT NOT NULL, id TEXT NOT NULL, sequence INTEGER NOT NULL, input_digest TEXT NOT NULL, value TEXT NOT NULL,
+        bytes INTEGER NOT NULL, PRIMARY KEY(scope,id));`);
     this.sequence();
   }
   sequence(): number {
-    const row = this.db.prepare(`SELECT sequence,(SELECT coalesce(max(sequence),0) FROM ui_display_cards) AS cards,
-      (SELECT coalesce(max(sequence),0) FROM ui_display_events) AS events FROM ui_display_meta WHERE id=1`).get();
-    if (!row) throw new Error('Display sequence is unavailable');
+    const row = this.db.prepare(`SELECT sequence,(SELECT coalesce(max(sequence),0) FROM a2ui_display_revisions) AS last
+      FROM a2ui_display_meta WHERE id=1`).get()!;
     const sequence = count(row.sequence);
-    if (sequence < count(row.cards) || sequence < count(row.events)) throw new Error('Display sequence moved behind its retained data');
+    if (sequence < count(row.last)) throw new Error('Display sequence moved behind retained revisions');
     return sequence;
   }
-  private nextSequence(): number {
-    const current = this.sequence();
-    if (current >= Number.MAX_SAFE_INTEGER) throw new UiRefusal('capacity', 'Display sequence exhausted');
-    const sequence = current + 1; this.db.prepare('UPDATE ui_display_meta SET sequence=? WHERE id=1').run(sequence); return sequence;
+  nextSequence(): number {
+    const sequence = this.sequence() + 1;
+    if (!Number.isSafeInteger(sequence)) throw new UiRefusal('capacity', 'Display sequence exhausted');
+    return sequence;
   }
-  key(scope: ConversationScope, publicationId: string): DisplayKey | null {
-    const row = this.db.prepare('SELECT value,state FROM ui_display_keys WHERE scope=? AND id=?').get(displayScope(scope), publicationId);
+  usage(scope: ConversationScope) {
+    const totals = this.db.prepare('SELECT count(*) AS total,coalesce(sum(live),0) AS live FROM a2ui_display_surfaces WHERE scope=?').get(displayScope(scope))!;
+    return { total: count(totals.total), live: count(totals.live) };
+  }
+  save(publication: DisplayPublication, inputDigest: string, live: boolean): void {
+    const value = canonicalJson(publication), bytes = Buffer.byteLength(value);
+    const totals = this.db.prepare('SELECT coalesce(sum(bytes),0) AS bytes FROM a2ui_display_revisions').get()!;
+    if (count(totals.bytes) + bytes > 32 * 1024 * 1024) throw new UiRefusal('capacity', 'Display history is full. Run maintenance compact');
+    const { scope, surfaceId, sequence, publicationId } = publication, scoped = displayScope(scope);
+    this.db.prepare('INSERT INTO a2ui_display_revisions VALUES (?,?,?,?,?)').run(sequence, scoped, surfaceId, value, bytes);
+    this.db.prepare(`INSERT INTO a2ui_display_surfaces VALUES (?,?,?,?) ON CONFLICT(scope,surface_id)
+      DO UPDATE SET sequence=excluded.sequence,live=excluded.live`).run(scoped, surfaceId, sequence, live ? 1 : 0);
+    const receipt = canonicalJson(publicationReceipt(publication));
+    this.db.prepare('INSERT INTO a2ui_display_receipts VALUES (?,?,?,?,?,?)')
+      .run(scoped, publicationId, sequence, inputDigest, receipt, Buffer.byteLength(receipt) + Buffer.byteLength(scoped) + Buffer.byteLength(publicationId) + 80);
+    this.db.prepare('UPDATE a2ui_display_meta SET sequence=? WHERE id=1').run(sequence);
+  }
+  receipt(scope: ConversationScope, id: string): { receipt: DisplayReceipt; inputDigest: string } | null {
+    const row = this.db.prepare('SELECT value,input_digest FROM a2ui_display_receipts WHERE scope=? AND id=?').get(displayScope(scope), id);
     if (!row) return null;
-    const key = parseDisplayKey(JSON.parse(displayText(row.value)), scope, publicationId);
-    if (row.state !== keyState(key)) throw new Error('Stored display state disagrees with its record');
-    return key;
+    const receipt = parseDisplayReceipt(JSON.parse(displayText(row.value)));
+    if (!sameScope(scope, receipt.scope) || id !== receipt.publicationId) throw new Error('Stored receipt identity changed');
+    return { receipt, inputDigest: displayText(row.input_digest) };
   }
-  putKey(scope: ConversationScope, publicationId: string, key: DisplayKey, payloadBytes: number, reservedEventBytes: number): void {
-    const value = canonicalJson(key), existing = this.db.prepare('SELECT metadata_bytes FROM ui_display_keys WHERE scope=? AND id=?').get(displayScope(scope), publicationId);
-    const metadataBytes = existing ? count(existing.metadata_bytes) : displayMetadataReservation(scope, publicationId, key);
-    if (Buffer.byteLength(value) > metadataBytes) throw new UiRefusal('capacity', 'Display record exceeded its reserved metadata');
-    const state = keyState(key), slot = state === 'running' || state === 'published' ? 1 : 0;
-    this.db.prepare(`INSERT INTO ui_display_keys(scope,id,value,state,metadata_bytes,reserved_event_bytes,payload_bytes,slot) VALUES(?,?,?,?,?,?,?,?)
-      ON CONFLICT(scope,id) DO UPDATE SET value=excluded.value,state=excluded.state,reserved_event_bytes=excluded.reserved_event_bytes,payload_bytes=excluded.payload_bytes,slot=excluded.slot`)
-      .run(displayScope(scope), publicationId, value, state, metadataBytes, reservedEventBytes, payloadBytes, slot);
+  latest(scope: ConversationScope, surfaceId: string): DisplayPublication | null {
+    const row = this.db.prepare('SELECT sequence FROM a2ui_display_surfaces WHERE scope=? AND surface_id=?').get(displayScope(scope), surfaceId);
+    return row ? this.publication(scope, count(row.sequence)) : null;
   }
-  reserveCapacity(scope: ConversationScope, payloadBytes: number): void {
-    const all = this.db.prepare('SELECT coalesce(sum(payload_bytes),0) AS bytes FROM ui_display_keys').get();
-    const scoped = this.db.prepare('SELECT coalesce(sum(slot),0) AS slots FROM ui_display_keys WHERE scope=?').get(displayScope(scope));
-    if (!all || !scoped || count(all.bytes) + payloadBytes > 32 * 1024 * 1024 || count(scoped.slots) >= 32) throw new UiRefusal('capacity', 'Display capacity reached; remove a card before publishing another');
-  }
-  preparePublication(scope: ConversationScope, publicationId: string, event: DisplayPublication['event']): DisplayPublication {
-    return { scope, publicationId, event, sequence: this.nextSequence(), publishedAtMs: Date.now(), digest: displayDigest(event) };
-  }
-  savePublication(publication: DisplayPublication): void {
-    this.db.prepare('INSERT INTO ui_display_cards(scope,id,sequence,value) VALUES(?,?,?,?)').run(displayScope(publication.scope), publication.publicationId, publication.sequence, canonicalJson(publication));
-    this.event(publication.scope, publication.publicationId, publication.sequence, 'published');
-  }
-  private event(scope: ConversationScope, publicationId: string, sequence: number, kind: 'published' | 'removed'): void {
-    const bytes = Buffer.byteLength(canonicalJson({ scope, publicationId, sequence, kind }));
-    this.db.prepare('INSERT INTO ui_display_events(sequence,scope,id,kind,bytes) VALUES(?,?,?,?,?)').run(sequence, displayScope(scope), publicationId, kind, bytes);
-  }
-  publication(scope: ConversationScope, publicationId: string): DisplayPublication | null {
-    const row = this.db.prepare('SELECT value,sequence FROM ui_display_cards WHERE scope=? AND id=?').get(displayScope(scope), publicationId);
-    if (!row) return null;
-    const publication = parseDisplayPublication(JSON.parse(displayText(row.value)));
-    if (publication.sequence !== count(row.sequence)) throw new Error('Stored display sequence disagrees with its publication');
-    if (!sameScope(publication.scope, scope) || publication.publicationId !== publicationId || publication.digest !== displayDigest(publication.event)) throw new Error('Stored display payload identity or digest mismatch');
-    const key = this.key(scope, publicationId);
-    const receipt = key?.mode === 'raw' && !key.removed ? key.receipt : key?.mode === 'query' && key.outcome.kind === 'published' ? key.outcome.receipt : null;
-    if (!receipt || canonicalJson(publicationReceipt(publication)) !== canonicalJson(receipt)) throw new Error('Stored display payload disagrees with its publication receipt');
+  publication(scope: ConversationScope, sequence: number): DisplayPublication {
+    const row = this.db.prepare('SELECT value,surface_id FROM a2ui_display_revisions WHERE scope=? AND sequence=?').get(displayScope(scope), sequence);
+    const publication = parseDisplayPublication(JSON.parse(displayText(row?.value)));
+    if (!sameScope(publication.scope, scope) || publication.sequence !== sequence || publication.surfaceId !== row?.surface_id ||
+      publication.digest !== displayDigest(publication.event)) throw new Error('Stored publication identity changed');
     return publication;
   }
-  removePublication(scope: ConversationScope, publicationId: string): number {
-    this.db.prepare('DELETE FROM ui_display_cards WHERE scope=? AND id=?').run(displayScope(scope), publicationId);
-    const sequence = this.nextSequence(); this.event(scope, publicationId, sequence, 'removed'); return sequence;
-  }
-  requireReadable(scope: ConversationScope): void {
-    const row = this.db.prepare(`SELECT (SELECT count(*) FROM ui_display_keys WHERE scope=? AND state='published') AS expected,
-      (SELECT count(*) FROM ui_display_cards WHERE scope=?) AS actual`).get(displayScope(scope), displayScope(scope));
-    if (!row || row.expected !== row.actual) throw new UiRefusal('unavailable', 'Stored display payload is unavailable. Original records are preserved; inspect UI data before recovery');
-    try {
-      for (const card of this.db.prepare('SELECT id FROM ui_display_cards WHERE scope=?').all(displayScope(scope))) this.publication(scope, displayText(card.id));
-    } catch { throw new UiRefusal('unavailable', 'Stored display payload is unavailable. Original records are preserved; inspect UI data before recovery'); }
-  }
   compact(): void {
-    this.db.exec(`DELETE FROM ui_display_keys WHERE state IN ('removed','abandoned'); DELETE FROM ui_display_events; DELETE FROM ui_display_removals;`);
+    this.db.exec(`DELETE FROM a2ui_display_revisions WHERE sequence NOT IN (SELECT sequence FROM a2ui_display_surfaces);
+      DELETE FROM a2ui_display_receipts WHERE sequence NOT IN (SELECT sequence FROM a2ui_display_surfaces);`);
   }
 }

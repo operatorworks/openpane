@@ -1,9 +1,12 @@
+import { DisplayActions } from './ui-display-actions.js';
+import { ServiceError } from '@openpane/contracts/service';
+import type { ServiceRequest } from '@openpane/contracts/service';
 import { DatabaseSync } from 'node:sqlite';
 import { chmodSync, lstatSync, openSync, closeSync, constants, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ApplyReceipt, NativePlacementTarget, UiClientSnapshot, ExperienceBundle, UiAppearance, UiSelection, WindowContext } from '@openpane/contracts';
-import { canonicalJson, experienceSchema, EXPERIENCE_STYLE_DISCOVERY, HOME_PANE_KINDS, parseUiAppearance, parseUiSelection, parseApplyReceipt, DISPLAY_PAGE_LIMITS, isUiRecoveryRequest, receiptCohortLimit } from '@openpane/contracts';
+import { canonicalJson, experienceSchema, EXPERIENCE_STYLE_DISCOVERY, HOME_PANE_KINDS, parseUiAppearance, parseUiSelection, parseApplyReceipt, DISPLAY_PAGE_LIMITS, sameScope, isUiRecoveryRequest, receiptCohortLimit } from '@openpane/contracts';
 import { count, identifier, record } from '@openpane/contracts/decode';
 import { parseExperienceBundle, sha256 } from './experience-bundle.js';
 import { UiRefusal } from './ui-protocol.js';
@@ -21,7 +24,7 @@ interface StoreState {
   readonly selection: UiSelection; readonly healthy: UiAppearance;
   readonly recovery: { readonly requestId: string; readonly requestDigest: string; readonly result: ApplyReceipt } | null;
 }
-interface Session { readonly context: WindowContext; readonly visible: boolean; readonly sequence: number; readonly seen: number; readonly digest: string | null; readonly stagedDigest: string | null; readonly initialized: boolean; readonly nativePlacement: boolean; readonly paintedGeneration: number | null }
+interface Session { readonly display: DisplaySubscription | null; readonly context: WindowContext; readonly visible: boolean; readonly sequence: number; readonly seen: number; readonly digest: string | null; readonly stagedDigest: string | null; readonly initialized: boolean; readonly nativePlacement: boolean; readonly paintedGeneration: number | null }
 function text(value: unknown): string { if (typeof value !== 'string') throw new Error('Corrupt UI store text'); return value; }
 function departedParticipant(participant: ApplyReceipt['participants'][number]): ApplyReceipt['participants'][number] {
   return { ...participant, visual: { kind: 'departed' }, placement: participant.placement.kind === 'pending'
@@ -59,6 +62,7 @@ export function receiptStatus(receipt: ApplyReceipt) {
 export class UiStore {
   private readonly db: DatabaseSync;
   private readonly display: UiDisplayStore;
+  private readonly displayActions: DisplayActions;
   private state: StoreState;
   private readonly sessions = new Map<string, Session>();
   private readonly highestPresence = new Map<string, number>();
@@ -97,6 +101,7 @@ export class UiStore {
       this.recoveryReason = notice ? text(notice.value) : null;
       this.display = new UiDisplayStore({ db: this.db, hostId, epoch: () => this.state.epoch, checkScope,
         transaction: run => this.transaction(run), readTransaction: run => this.readTransaction(run), capacity: (bytes, entries) => this.capacity(bytes, entries), notify: () => this.notify() });
+      this.displayActions = new DisplayActions(this.db, this.display, run => this.transaction(run), (bytes, entries) => this.capacity(bytes, entries));
       this.transaction(() => {
         this.recoveryReason = this.validateSelection() ?? this.recoveryReason;
         for (const row of this.db.prepare('SELECT id,result FROM ui_receipts').all()) {
@@ -151,7 +156,7 @@ export class UiStore {
   private notify(): void { this.change = next(this.change); for (const listener of this.listeners) listener(); }
   context(): object {
     return { version: 1, hostId: this.hostId, profileId: this.state.profileId, requestEpoch: this.state.epoch, recoveryGeneration: this.state.recoveryGeneration,
-      revision: this.state.selection.revision, selection: this.state.selection, capabilities: ['experiences-v2', 'display-v1'], fault: this.recoveryReason };
+      revision: this.state.selection.revision, selection: this.state.selection, capabilities: ['experiences-v2', 'display-a2ui-v1'], fault: this.recoveryReason };
   }
   bundle(digest: string): ExperienceBundle {
     const row = this.db.prepare('SELECT value FROM ui_bundles WHERE digest=?').get(digest);
@@ -275,7 +280,7 @@ export class UiStore {
     for (const [id, session] of this.sessions) if (id !== context.documentIncarnation && session.context.brokerInstance === context.brokerInstance && session.context.label === context.label) { this.depart(id); this.sessions.delete(id); }
     if (!previous && this.sessions.size >= 64) throw new UiRefusal('capacity', 'Too many UI sessions; close windows');
     this.highestPresence.set(logicalWindow, request.presenceSequence);
-    this.sessions.set(context.documentIncarnation, { context, visible: request.visible, seen: Date.now(), sequence: request.presenceSequence, digest: previous?.digest ?? null, stagedDigest: previous?.stagedDigest ?? null, initialized: previous?.initialized ?? false, nativePlacement: request.nativePlacement === true, paintedGeneration: previous?.paintedGeneration ?? null });
+    this.sessions.set(context.documentIncarnation, { context, display: request.visible ? request.display ?? null : null, visible: request.visible, seen: Date.now(), sequence: request.presenceSequence, digest: previous?.digest ?? null, stagedDigest: previous?.stagedDigest ?? null, initialized: previous?.initialized ?? false, nativePlacement: request.nativePlacement === true, paintedGeneration: previous?.paintedGeneration ?? null });
   }
   private stageSelection(session: string): void {
     const current = this.sessions.get(session), digest = digestOf(this.state.selection.selected);
@@ -347,7 +352,19 @@ export class UiStore {
       if (changed) this.writeReceipt({ ...receipt, participants });
     }
   }
-  endUiSession(owner: string): void { this.display.interrupt(owner); }
+  displayAction(request: Extract<ServiceRequest, { op: 'a2ui-action' }>, actor: string,
+    port: Parameters<DisplayActions['act']>[3]) {
+    return this.displayActions.act(request, actor, () => {
+      const session = this.sessions.get(request.windowId);
+      if (this.closed || !session?.visible || Date.now() - session.seen > PRESENCE_MS ||
+        session.context.hostId !== this.hostId || session.context.profileId !== this.state.profileId ||
+        !session.display || session.display.subscriptionId !== request.subscriptionId ||
+        !sameScope(session.display.scope, request.scope) ||
+        (session.context.role === 'chat' && !sameScope(session.context.scope, request.scope))) {
+        throw new ServiceError('forbidden', 'The window is no longer subscribed to this conversation');
+      }
+    }, port);
+  }
   readDisplay(subscription: DisplaySubscription, options?: { readonly items?: number; readonly bytes?: number }) { return this.display.read(subscription, options); }
   private displayDelivery(subscription: DisplaySubscription | null | undefined, options?: { readonly items?: number; readonly bytes?: number }): DisplayDelivery | null {
     if (!subscription) return null;
@@ -400,7 +417,7 @@ export class UiStore {
     this.relayPositions.set(request.main.documentIncarnation, (position + 1) % Math.max(1, pairs.length));
     return response;
   }
-  async execute(request: UiRequest, session?: { readonly owner: string }): Promise<unknown> {
+  async execute(request: UiRequest): Promise<unknown> {
     switch (request.op) {
       case 'context': return this.context();
       case 'placement-reserve': case 'placement-idle': case 'placement-failed': {
@@ -514,7 +531,7 @@ export class UiStore {
         });
         this.notify(); return result;
       }
-      default: return this.display.execute(request, session?.owner ?? null);
+      default: return this.display.execute(request);
     }
   }
   close(): void { if (this.closed) return; try { this.display.close(); } finally { this.notify(); this.closed = true; this.db.close(); } }

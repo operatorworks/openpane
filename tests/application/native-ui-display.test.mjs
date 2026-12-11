@@ -1,3 +1,4 @@
+import { publication } from '../a2ui/transport-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { windowContext } from './window-context-fixture.mjs';
@@ -167,7 +168,7 @@ test('a native child retries an unconfirmed card cursor when the cached page is 
   } };
   child = new ChildUiConnection(port); child.selectScope(scope); child.start(); await wait(() => subscription !== null && wake && attempts.length >= 2);
   const first = page(subscription, 8); first.page.next = { kind: 'snapshot', snapshotId: 'snapshot', highWater: 8, after: 1 };
-  first.page.publications = [{ scope, publicationId: 'pub-1', sequence: 1, publishedAtMs: 1, digest: 'a'.repeat(64), event: { type: 'CUSTOM', name: 'openpane.datadog.metrics.v1', value: { schemaVersion: 1, title: 'CPU', query: 'metric', fromMs: 0, toMs: 1000, fetchedAtMs: 1000, series: [] } } }];
+  first.page.publications = [publication()];
   cached = state(first); wake(); await wait(() => rejected);
   assert.equal(subscription.cursor, null); wake(); await wait(() => subscription.cursor?.kind === 'snapshot');
   assert.equal(attempts.filter(item => item?.cursor?.kind === 'snapshot').length, 2);

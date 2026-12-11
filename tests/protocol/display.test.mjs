@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseDisplayPage, parseDisplaySubscription, parseDisplayPublication, METRICS_EVENT_NAME } from '@openpane/contracts';
+import { parseDisplayPage, parseDisplaySubscription, parseDisplayPublication } from '@openpane/contracts';
+import { ActivitySnapshotEventSchema } from '@openpane/protocol';
+import { EventEncoder } from '@ag-ui/encoder';
+import { publication as fixture, scope } from '../a2ui/transport-fixture.mjs';
 
-const scope = { hostId: 'host', conversationId: 'chat' };
-const publication = sequence => ({ scope, publicationId: `publication-${sequence}`, sequence, publishedAtMs: 1795374062000, digest: 'a'.repeat(64),
-  event: { type: 'CUSTOM', name: METRICS_EVENT_NAME, value: { schemaVersion: 1, title: 'CPU', query: 'avg:system.cpu.user{*}', fromMs: 1795374001000, toMs: 1795374061000, fetchedAtMs: 1795374062000,
-    series: [{ label: 'CPU', unit: '%', points: [[1795374000000, 1.25], [1795374020000, null]] }] } } });
+const publication = sequence => fixture({ sequence, surfaceId: 'surface-' + sequence });
 const live = sequence => ({ kind: 'live', epoch: 1, sequence });
 const identity = { scope, subscriptionId: 'document-subscription', from: null };
 
-test('display publications are named application CUSTOM events with explicit scope and host sequence', () => {
+test('display publications are scoped A2UI activity snapshots with explicit scope and host sequence', () => {
   assert.deepEqual(parseDisplayPublication(publication(1)), publication(1));
-  for (const mutate of [value => value.sequence = 0, value => value.digest = 'bad', value => value.event.name = 'provider.observation', value => value.event.type = 'TEXT_MESSAGE_CONTENT', value => value.event.rawEvent = {}, value => value.event.value.schemaVersion = 2]) {
+  for (const mutate of [value => value.sequence = 0, value => value.digest = 'bad', value => value.event.activityType = 'provider.observation', value => value.event.type = 'TEXT_MESSAGE_CONTENT', value => value.event.rawEvent = {}, value => value.event.replace = false]) {
     const value = publication(1); mutate(value); assert.throws(() => parseDisplayPublication(value));
   }
 });
@@ -27,10 +27,18 @@ test('display subscriptions and snapshot continuations carry their own scope and
   }
 });
 test('display changes preserve ordered publications and deletion sequences without accepting a foreign scope', () => {
-  const page = { ...identity, kind: 'changes', highWater: 20, from: live(2), changes: [{ kind: 'published', publication: publication(4) }, { kind: 'removed', publicationId: 'publication-4', sequence: 5 }], next: live(7) };
+  const page = { ...identity, kind: 'changes', highWater: 20, from: live(2), changes: [{ kind: 'published', publication: publication(4) }, { kind: 'published', publication: fixture({ sequence: 5, surfaceId: 'surface-4', revision: 2, position: 4, operation: { version: '1.0', deleteSurface: { surfaceId: 'surface-4' } } }) }], next: live(7) };
   assert.deepEqual(parseDisplayPage(page), page);
   for (const mutate of [value => value.from = null, value => value.next.epoch = 2, value => value.next.sequence = 4, value => value.changes.reverse(), value => value.changes[0].publication.scope = { ...scope, hostId: 'other' }]) {
     const value = structuredClone(page); mutate(value); assert.throws(() => parseDisplayPage(value));
   }
   assert.throws(() => parseDisplayPage({ ...page, changes: Array.from({ length: 9 }, (_, n) => ({ kind: 'published', publication: publication(n + 3) })), next: live(20) }));
+});
+
+test('packed AG-UI encoder round-trips the exact display activity', () => {
+  const activity = publication(1).event;
+  assert.deepEqual(ActivitySnapshotEventSchema.parse(activity), activity);
+  const encoded = new EventEncoder().encode(activity);
+  assert.match(encoded, /^data: /);
+  assert.deepEqual(ActivitySnapshotEventSchema.parse(JSON.parse(encoded.trim().slice(6))), activity);
 });

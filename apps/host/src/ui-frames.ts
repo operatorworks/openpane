@@ -12,7 +12,7 @@ export function uiResponse(value: unknown): unknown {
   const response = record(value);
   if (response.ok === false) {
     record(response, ['ok', 'code', 'error']);
-    throw new UiRefusal(response.code === 'capacity' || response.code === 'conflict' || response.code === 'expired' || response.code === 'not-found' || response.code === 'stale-revision' || response.code === 'invalid-input' ? response.code : 'unavailable',
+    throw new UiRefusal(response.code === 'forbidden-scope' || response.code === 'capacity' || response.code === 'conflict' || response.code === 'expired' || response.code === 'not-found' || response.code === 'stale-revision' || response.code === 'invalid-input' ? response.code : 'unavailable',
       typeof response.error === 'string' ? response.error.slice(0, 500) : 'UI operation refused');
   }
   record(response, ['ok', 'value']);
@@ -20,7 +20,7 @@ export function uiResponse(value: unknown): unknown {
   return response.value;
 }
 
-/** One bounded reader retains frames that arrive together across a query session. */
+/** One bounded reader retains frames that arrive together on a connection. */
 export class UiFrames {
   readonly ended: Promise<Error>;
   private finish: (error: Error) => void = () => {};

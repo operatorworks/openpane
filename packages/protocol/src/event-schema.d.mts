@@ -4,3 +4,4 @@ export const EventSchema: {
   parse(value: unknown): unknown;
   safeParse(value: unknown): { success: true; data: unknown } | { success: false; error: Error };
 };
+export const ActivitySnapshotEventSchema: typeof EventSchema;

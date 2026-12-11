@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { canonicalJson, DISPLAY_PAGE_LIMITS, parseDisplayPage } from '@openpane/contracts';
 import type { ConversationScope, DisplayChange, DisplayCursor, DisplayPage, DisplayPublication, DisplaySubscription } from '@openpane/contracts';
 import { count } from '@openpane/contracts/decode';
-import { DisplayDatabase, displayScope, displayText } from './ui-display-db.js';
+import { DisplayDatabase, displayScope } from './ui-display-db.js';
 
 interface Snapshot {
   readonly scope: string; readonly subscriptionId: string; readonly epoch: number; readonly highWater: number;
@@ -17,10 +17,6 @@ export class DisplayPages {
   private readonly issued = new Map<string, Issued>();
   constructor(private readonly data: DisplayDatabase, private readonly epoch: () => number, private readonly checkScope: (scope: ConversationScope) => void) {}
   clear(): void { this.snapshots.clear(); this.issued.clear(); }
-  invalidate(scope: ConversationScope): void {
-    const key = displayScope(scope);
-    for (const [id, snapshot] of this.snapshots) if (snapshot.scope === key) this.snapshots.delete(id);
-  }
   private expire(): void {
     const now = Date.now();
     for (const [id, snapshot] of this.snapshots) if (snapshot.expires < now || snapshot.epoch !== this.epoch()) this.snapshots.delete(id);
@@ -45,7 +41,7 @@ export class DisplayPages {
     return { kind: 'live', epoch, sequence };
   }
   read(subscription: DisplaySubscription, options: { readonly items?: number; readonly bytes?: number } = {}): DisplayPage | null {
-    this.checkScope(subscription.scope); this.data.requireReadable(subscription.scope); this.expire();
+    this.checkScope(subscription.scope); this.expire();
     const maximumItems = Math.min(DISPLAY_PAGE_LIMITS.items, options.items ?? DISPLAY_PAGE_LIMITS.items);
     const maximumBytes = Math.min(DISPLAY_PAGE_LIMITS.bytes, options.bytes ?? DISPLAY_PAGE_LIMITS.bytes);
     if (maximumItems < 1 || maximumBytes < 256) return null;
@@ -58,24 +54,18 @@ export class DisplayPages {
       const issued = this.issued.get(subscriptionKey(subscription));
       if (cursor.epoch !== this.epoch() || !issued?.sequences.has(cursor.sequence)) return reset();
       const highWater = this.data.sequence();
-      const rows = this.data.db.prepare('SELECT sequence,id,kind FROM ui_display_events WHERE scope=? AND sequence>? ORDER BY sequence LIMIT ?').all(scope, cursor.sequence, maximumItems + 1);
+      const rows = this.data.db.prepare('SELECT sequence FROM a2ui_display_revisions WHERE scope=? AND sequence>? ORDER BY sequence LIMIT ?').all(scope, cursor.sequence, maximumItems + 1);
       const changes: DisplayChange[] = []; let next = highWater, more = rows.length > maximumItems;
       for (const [index, row] of rows.slice(0, maximumItems).entries()) {
-        const sequence = count(row.sequence), publicationId = displayText(row.id);
-        let change: DisplayChange;
-        if (row.kind === 'published') {
-          const publication = this.data.publication(subscription.scope, publicationId);
-          if (!publication || publication.sequence !== sequence) return reset();
-          change = { kind: 'published', publication };
-        } else if (row.kind === 'removed') change = { kind: 'removed', publicationId, sequence };
-        else throw new Error('Invalid stored display change');
+        const sequence = count(row.sequence);
+        const change: DisplayChange = { kind: 'published', publication: this.data.publication(subscription.scope, sequence) };
         const candidate: DisplayPage = { ...identity, kind: 'changes', highWater, changes: [...changes, change], next: { kind: 'live', epoch: this.epoch(), sequence: index + 1 < rows.length ? sequence : highWater } };
         if (bytes(candidate) > maximumBytes) { more = true; break; }
         changes.push(change);
       }
       if (more) {
         const last = changes.at(-1); if (!last) return null;
-        next = last.kind === 'published' ? last.publication.sequence : last.sequence;
+        next = last.publication.sequence;
       }
       const page: DisplayPage = { ...identity, kind: 'changes', highWater, changes, next: { kind: 'live', epoch: this.epoch(), sequence: next } };
       if (bytes(page) > maximumBytes) return null;
@@ -100,11 +90,12 @@ export class DisplayPages {
     }
     snapshot.expires = Date.now() + lifetime;
     const highWater = snapshot.highWater;
-    const rows = this.data.db.prepare('SELECT id FROM ui_display_cards WHERE scope=? AND sequence>? AND sequence<=? ORDER BY sequence LIMIT ?').all(scope, after, highWater, maximumItems + 1);
+    const rows = this.data.db.prepare(`SELECT max(sequence) AS sequence FROM a2ui_display_revisions
+      WHERE scope=? AND sequence<=? GROUP BY surface_id HAVING max(sequence)>?
+      ORDER BY sequence LIMIT ?`).all(scope, highWater, after, maximumItems + 1);
     const publications: DisplayPublication[] = []; let more = rows.length > maximumItems;
     for (const [index, row] of rows.slice(0, maximumItems).entries()) {
-      const publication = this.data.publication(subscription.scope, displayText(row.id));
-      if (!publication) return reset();
+      const publication = this.data.publication(subscription.scope, count(row.sequence));
       const next: DisplayCursor = index + 1 < rows.length ? { kind: 'snapshot', snapshotId: id, highWater, after: publication.sequence } : { kind: 'live', epoch: this.epoch(), sequence: highWater };
       const candidate: DisplayPage = { ...identity, kind: 'snapshot', snapshotId: id, highWater, publications: [...publications, publication], next };
       if (bytes(candidate) > maximumBytes) { more = true; break; }

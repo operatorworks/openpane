@@ -1,3 +1,4 @@
+import type { UiStore } from './ui-store.js';
 import { frontendToolsFor } from '@openpane/host/frontend-tools';
 import { ContinuationRefused, imageFailure, providerUnavailableReasons } from '@openpane/host';
 import type { ConversationScope } from '@openpane/contracts';
@@ -23,6 +24,7 @@ export function createApi(options: {
   readonly agentSelection: ApiAgentSelection;
   readonly providers?: ProviderCreationOperations & { catalog(): readonly ProviderStatus[]; statusOf(installation: ProviderInstallation): ProviderStatus | undefined };
   readonly isClosing: () => boolean;
+  readonly ui?: () => UiStore | undefined;
   readonly extensions?: {
     describe(): readonly ExtensionDescriptor[];
     call(request: ExtensionCallRequest): Promise<ExtensionCallValue>;
@@ -41,7 +43,7 @@ export function createApi(options: {
   function requestScope(request: ServiceRequest): ConversationScope | null {
     switch (request.op) {
       case 'submit': return request.command.scope;
-      case 'output-list': case 'output-read': case 'frontend-binding': case 'image-upload': case 'image-read': case 'conversation-permissions': case 'provider-observation': case 'continuation': case 'conversation-agent': case 'create': case 'receipt': case 'reconcile': case 'abandon': case 'watch': return request.scope;
+      case 'a2ui-action': case 'output-list': case 'output-read': case 'frontend-binding': case 'image-upload': case 'image-read': case 'conversation-permissions': case 'provider-observation': case 'continuation': case 'conversation-agent': case 'create': case 'receipt': case 'reconcile': case 'abandon': case 'watch': return request.scope;
       case 'pull': case 'close': case 'metadata': case 'catalog': case 'search': case 'extension-call': return null;
     }
   }
@@ -150,6 +152,11 @@ export function createApi(options: {
         if (descriptor.availability.kind !== 'ready') throw new ServiceError('unavailable', descriptor.availability.reason);
         host.createConversation(request.scope, selected.installation);
         return request.scope satisfies ServiceValueMap['create'];
+      }
+      case 'a2ui-action': {
+        const ui = options.ui?.();
+        if (!ui) throw new ServiceError('unavailable', 'Display actions are unavailable');
+        return ui.displayAction(request, actor.id, id => host.conversation(request.scope, { ...actor, id }));
       }
       case 'submit': return host.conversation(request.command.scope, actor).submit(request.command) satisfies Promise<ServiceValueMap['submit']>;
       case 'receipt': return host.conversation(request.scope, actor).receipt(request.id) satisfies Promise<ServiceValueMap['receipt']>;
