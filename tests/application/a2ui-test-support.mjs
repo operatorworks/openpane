@@ -4,11 +4,19 @@ import { join } from 'node:path';
 import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
 import { create, update } from '../a2ui/transport-fixture.mjs';
 
-export async function qualifySurfaceUpdate(host, page) {
+export async function surfacePublisher(host, page) {
   const socket = join(host.directory, 'ui.sock'), { requestEpoch } = await requestUi(socket, { op: 'context' });
   const scope = { hostId: host.hostId, conversationId: await page.locator('.conversation-panel:visible .scope-label').textContent() };
-  const publish = (expectedRevision, operations) => requestUi(socket, { op: 'display-publish', scope,
-    publicationId: `${requestEpoch}:${randomUUID()}`, expectedRevision, operations });
+  const request = fields => requestUi(socket, { scope, publicationId: `${requestEpoch}:${randomUUID()}`, ...fields });
+  return {
+    scope,
+    publish: (expectedRevision, operations) => request({ op: 'display-publish', expectedRevision, operations }),
+    remove: (surfaceId, expectedRevision) => request({ op: 'display-remove', surfaceId, expectedRevision }),
+  };
+}
+
+export async function qualifySurfaceUpdate(host, page) {
+  const { publish } = await surfacePublisher(host, page);
   await publish(0, [create('extension-chat', 'Agent surface')]);
   const region = page.getByRole('region', { name: 'Conversation surfaces' });
   await region.getByText('Agent surface', { exact: true }).waitFor();

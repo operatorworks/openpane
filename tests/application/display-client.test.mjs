@@ -22,15 +22,23 @@ function fixture() {
 test('display client stages snapshot pages and applies later revisions in first-publication order', () => {
   const { client, snapshot, delta } = fixture();
   const first = publication({ surfaceId: 'first' }), second = publication({ surfaceId: 'second', sequence: 2 });
-  assert.equal(client.accept(snapshot([first], 2, { kind: 'snapshot', after: 1, highWater: 2, snapshotId: 'snapshot' })), true);
+  const firstPage = snapshot([first], 2, { kind: 'snapshot', after: 1, highWater: 2, snapshotId: 'snapshot' });
+  assert.equal(client.accept(firstPage), true);
   assert.equal(client.getSnapshot().kind, 'loading');
   assert.equal(client.needsPaging(), true);
   assert.deepEqual(client.getSnapshot().publications, []);
   assert.equal(client.accept(snapshot([second], 2)), true);
   assert.deepEqual(client.getSnapshot().publications, [first, second]);
+  assert.equal(client.accept(firstPage), false);
+  assert.deepEqual(client.subscription().cursor, live(2));
   const revision = publication({ surfaceId: 'first', revision: 2, sequence: 3, position: 1 });
-  assert.equal(client.accept(delta([revision], 3)), true);
+  const changes = delta([revision], 3);
+  assert.equal(client.accept(changes), true);
   assert.deepEqual(client.getSnapshot().publications, [revision, second]);
+  const ready = client.getSnapshot();
+  assert.equal(client.accept(changes), false);
+  assert.equal(client.accept(delta([], 3)), false);
+  assert.equal(client.getSnapshot(), ready);
 });
 
 test('display client ignores stale scopes and subscriptions and rotates after refresh', () => {
@@ -93,7 +101,7 @@ test('compaction resets the cursor and restores a complete snapshot in the new e
   assert.equal(client.subscription().cursor.epoch, 2);
 });
 
-test('a partial changes page keeps content visible with actions inactive', () => {
+test('a partial changes page keeps content visible while loading and through disconnect', () => {
   const { client, page, snapshot, delta } = fixture();
   const first = publication();
   client.accept(snapshot([first], 1));
@@ -109,4 +117,23 @@ test('a partial changes page keeps content visible with actions inactive', () =>
   assert.deepEqual(client.getSnapshot().publications, [first]);
   assert.equal(client.needsPaging(), false);
   assert.deepEqual(client.subscription().cursor, live(3));
+});
+
+test('a valid partial snapshot resumes paging after a disconnected refresh', () => {
+  const { client, snapshot } = fixture();
+  const first = publication({ surfaceId: 'first' });
+  const second = publication({ surfaceId: 'second', sequence: 2 });
+  assert.equal(client.accept(snapshot([first], 1)), true);
+  client.refresh();
+  client.disconnected();
+  assert.equal(client.getSnapshot().kind, 'unavailable');
+  assert.equal(client.needsPaging(), false);
+  assert.equal(client.accept(snapshot([first], 2, { kind: 'snapshot', after: 1, highWater: 2, snapshotId: 'snapshot' })), true);
+  assert.equal(client.getSnapshot().kind, 'loading');
+  assert.deepEqual(client.getSnapshot().publications, [first]);
+  assert.equal(client.needsPaging(), true);
+  assert.equal(client.accept(snapshot([second], 2)), true);
+  assert.equal(client.getSnapshot().kind, 'ready');
+  assert.deepEqual(client.getSnapshot().publications, [first, second]);
+  assert.equal(client.needsPaging(), false);
 });

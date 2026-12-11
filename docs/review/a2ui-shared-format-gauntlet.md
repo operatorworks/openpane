@@ -224,7 +224,7 @@ The continuation's scoped probes and source inspection resolved context omission
 
 The pass began with fresh packets at the verified correctness commit `ca20d50af04f399df04a386dff9f844b4a6da120`, against the same merge base. It uses the three planned subscription seats with the same input hash within each packet. The 20 packets range up to 202,756 characters. The packet inventory, manifests and full reports are temporary artifacts in `/tmp/openpane-a2ui-resume.wcx2ZI/maintainability`.
 
-The two catalog and two decision packets have complete reports from Opus, Sol and Grok. The rest of the maintainability review is in progress.
+The two catalog and two decision packets, desktop browser packet and first two desktop coverage packets have complete reports from all three seats. Remaining units are in progress.
 
 | Finding and seats | Disposition and evidence |
 | --- | --- |
@@ -253,5 +253,22 @@ The two catalog and two decision packets have complete reports from Opus, Sol an
 | The report mixes historical and current checkpoint status (Opus, decisions-02) | Verified. The lead status states the latest completed pass and test count, and the original stop and intermediate verification are historical. |
 | Temporary review paths omit durable cross-packet scope (Opus, Sol, decisions-02) | Verified. Labeled the scratch artifacts temporary and added a scope mapping with checkpoint and packet hashes in the committed report. |
 | Sol's invalid augmented dependency response is ambiguous in the completed coverage (Opus, decisions-02) | Verified. The base dependency report remains complete. The supplemental Sol reply is explicitly excluded, with the owner-scoped rerun decision and the independent build and browser evidence recorded. |
+| Browser publication setup repeats scope lookup, epoch IDs and wire fields (Opus, Sol, desktop-browser-01) | Verified. One browser support helper now scopes publish and remove against the visible conversation and generates publication IDs. The extension and standalone tests retain their own assertions. |
+| Fixture and update locals hide host helpers (Opus, desktop-browser-01) | Verified. Renamed the locals to identify the renderer fixture and updated checkpoint. |
+| Archived bundle insertion relies on positional SQLite schema (Opus, desktop-browser-01) | Verified from the actual table definition. The test names every column. |
+| The archive cutover test constructs legacy bytes using the live bundle builder (Sol, desktop-browser-01) | Verified. Seeded a frozen copy of the same canonical schema-version-2 bundle. The test verifies retention of those exact bytes after startup. |
+| Extension-only metadata tests duplicate the numeric release wire assertion (Opus, Sol, desktop-browser-01) | Verified. Compatibility tests own the numeric release assertion. The extension-only case still exercises the independent wire, SDK, deployment and artifact checks. |
+| Expected fixture rejections reuse a previous publication or read an unset prior (Grok, desktop-browser-01) | Verified. Rejected checkpoints carry no publication. A rejection never advances the revision, and unexpected errors retain their cause. Browser and screenshot consumers use only valid publications. A leading-rejection probe proves the first valid result still receives revision one. |
+| The browser helper and host test construct the same scoped publications (Grok, desktop-browser-01) | Duplicate of the accepted shared publisher finding from Opus and Sol. |
+| Unavailable MCP App presentation can receive an irrelevant dispatch callback (Grok, desktop-browser-01) | Verified. Only the A2UI prop variant accepts dispatch. The unavailable presentation still uses the verified reference and inert output. |
+| Key on the unavailable section does not key its parent component (Grok, desktop-browser-01) | Declined. The section intentionally carries the verified reference identity required by WP5, and the boundary owns no resource or interactive state. A future live integration will establish parent identity and teardown tests. |
+| Retired experience contrast and gradient paths remain in the runtime (Opus, desktop-coverage-01) | Deferred under WP-F1. The branch disables archived stylesheet staging. Builtin controls still use shared readability validation. Removing the retired paths safely requires inventorying executable customization, native controls and recovery as already scoped. |
+| Builtin interaction regression does not assert its module styling premise (Opus, desktop-coverage-01) | Verified. The test now checks that the module control actually has matching foreground and background colors while builtin remains committed. |
+| Display client test title claims action coverage and omits idle and old cursor assertions (Opus, Sol, desktop-coverage-01) | Verified. Renamed the state test and added replays of an earlier snapshot and changes page, plus an idle-page identity assertion. |
+| A successful partial snapshot after a disconnect leaves paging unavailable (Sol, desktop-coverage-01) | Verified. A valid partial snapshot restores loading while retaining last-good surfaces. Loading now drives paging directly, removing the independent backlog flag. A refresh/disconnect/replay test verifies resumed paging and final ready state. |
+| An empty display subscription has no disconnect notice (Grok, desktop-coverage-01) | Intentional. Plain conversations must stay free of surface UI when nothing has been published. The browser test verifies absence of both a labeled region and any surface wrapper. Nonempty views expose disconnect status and can recover normally, including during a partial refresh. |
 
 The shared catalog changes passed the full repository verification with Node 24.22.3 and npm 11.19.1. The focused contract, SDK and browser test set passed 43 cases. The full rerun passed 5,016 tests with 20 skipped and zero failures. Protocol conformance and whitespace checks passed.
+
+
+The browser and display checkpoint passed 10 focused browser and client tests, 7 appearance and display tests, and 29 display and native relay tests. The full command set passed with 5,018 tests passing, 20 skipped and zero failures. Screenshot fixture selection still captures the same successful checkpoints. Fresh Linux arm64 pixel comparison remains platform-limited.

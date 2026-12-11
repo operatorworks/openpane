@@ -15,11 +15,10 @@ export class DisplayClient {
   private current: DisplaySubscription | null = null;
   private view: DisplayView = NO_DISPLAY;
   private stage: Stage | null = null;
-  private backlog = false;
   private resetAttempted = false;
   getSnapshot(): DisplayView { return this.view; }
   subscription(): DisplaySubscription | null { return this.current; }
-  needsPaging(): boolean { return this.current !== null && this.view.kind !== 'unavailable' && (this.backlog || this.current.cursor === null || this.current.cursor.kind === 'snapshot'); }
+  needsPaging(): boolean { return this.view.kind === 'loading'; }
   profile(profileId: string, hostId: string): boolean {
     if (this.profileId === profileId && this.hostId === hostId) return false;
     this.profileId = profileId; this.hostId = hostId; this.reset(this.selected, false); return true;
@@ -33,7 +32,7 @@ export class DisplayClient {
     const publications = retain && this.view.kind !== 'none' ? this.view.publications : [];
     scope = scope === null ? null : { hostId: scope.hostId, conversationId: scope.conversationId };
     this.resetAttempted = false;
-    this.selected = scope; this.stage = null; this.backlog = false;
+    this.selected = scope; this.stage = null;
     if (!scope) { this.current = null; this.view = NO_DISPLAY; return; }
     if (this.hostId !== null && scope.hostId !== this.hostId) {
       this.current = null; this.view = { kind: 'unavailable', scope, publications: [], subscriptionId: null, reason: 'This chat belongs to another host. Reconnect to view its surfaces.' }; return;
@@ -71,15 +70,15 @@ export class DisplayClient {
           this.view = { kind: 'ready', scope, subscriptionId, publications: ordered([...stage.publications.keys()].map(id => previous.get(id)!)) };
           this.stage = null;
           this.resetAttempted = false;
+        } else if (this.view.kind !== 'loading') {
+          this.view = { kind: 'loading', scope, subscriptionId, publications: existing };
         }
-        this.backlog = false;
       } else {
         if (cursor?.kind !== 'live') throw new Error('Display changes arrived before a complete snapshot');
         const publications = new Map(existing.map(publication => [publication.surfaceId, publication]));
         for (const change of page.changes) merge(publications, change.publication);
         if (publications.size > a2uiLimits.lifetimeSurfaces) throw new Error('Display changes exceed capacity');
-        this.backlog = page.next.sequence < page.highWater;
-        const kind = this.backlog ? 'loading' : 'ready';
+        const kind = page.next.sequence < page.highWater ? 'loading' : 'ready';
         if (page.changes.length || this.view.kind !== kind) {
           this.view = { kind, scope, subscriptionId, publications: ordered([...publications.values()]) };
         }
@@ -102,7 +101,6 @@ export class DisplayClient {
     const { scope, subscriptionId } = current;
     const publications = this.view.kind === 'none' ? [] : this.view.publications;
     this.stage = null;
-    this.backlog = false;
     if (this.resetAttempted) {
       this.view = { kind: 'unavailable', scope, subscriptionId, publications, reason: 'Conversation surfaces are unavailable. Refresh to retry.' };
       return false;

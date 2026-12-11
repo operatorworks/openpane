@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { applyA2uiBatch, a2uiSnapshot } from '@openpane/contracts/a2ui';
+import { A2uiError, applyA2uiBatch, a2uiSnapshot } from '@openpane/contracts/a2ui';
 import { publication } from './transport-fixture.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -14,14 +14,15 @@ export const fixtures = await Promise.all(['catalog', 'incremental', 'rejections
 export function fixtureCheckpoints(fixture) {
   let prior, revision = 0;
   return fixture.checkpoints.map(({ id, operations, expect }) => {
-    let error = null;
     try {
       prior = applyA2uiBatch(operations, prior);
-      revision++;
-    } catch (caught) {
-      error = caught.reason;
+    } catch (error) {
+      if (!(error instanceof A2uiError)) throw error;
+      if (error.reason !== expect.error) throw new Error(`${fixture.id}/${id} produced ${error.reason}`, { cause: error });
+      return { id, expect, publication: null };
     }
-    if (error !== (expect.error ?? null)) throw new Error(`${fixture.id}/${id} produced ${error}`);
+    if (expect.error) throw new Error(`${fixture.id}/${id} succeeded, expected ${expect.error}`);
+    revision++;
     return { id, expect, publication: publication({
       surfaceId: prior.surfaceId, sequence: revision, position: 1, revision, operation: a2uiSnapshot(prior),
     }) };

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { canonicalJson } from '@openpane/contracts';
-import { createExperienceBundle, sha256 } from '../../apps/host/build/tsc/experience-bundle.js';
 import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
 import { connected, draft, fixture } from './browser-support.mjs';
 
@@ -12,15 +12,8 @@ test('archived declarative selection opens the builtin workspace and retains the
   await page.getByRole('button', { name: 'New recorded conversation' }).click();
   await connected(page);
   await draft(page, 'Keep this existing draft');
-  const css = '[data-openpane-part="composer"] { color: #123456; }';
-  const archived = createExperienceBundle({
-    schemaVersion: 2, id: 'archived', label: 'Archived appearance',
-    theme: { density: 'compact', mode: 'dark', light: {}, dark: {} },
-    presentation: { home: { kind: 'stack', panes: ['agents'] }, transcript: 'lines', navigation: 'pages',
-      chats: 'inline', chatWindow: { width: 720, height: 640, titlebar: 'native', title: 'conversation' } },
-    stylesheet: 'style.css', assets: [{ name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(css), sha256: sha256(css) }],
-  }, css, []);
-  const encoded = canonicalJson(archived);
+  const encoded = readFileSync(new URL('./fixtures/archived-experience-v2.json', import.meta.url), 'utf8');
+  const { digest } = JSON.parse(encoded);
   const socket = join(host.directory, 'ui.sock');
   const previous = await requestUi(socket, { op: 'context' });
   await host.stop();
@@ -29,12 +22,12 @@ test('archived declarative selection opens the builtin workspace and retains the
   try {
     const { value } = db.prepare('SELECT value FROM ui_state WHERE id=1').get();
     const state = JSON.parse(value);
-    const selected = { kind: 'experience', digest: archived.digest };
+    const selected = { kind: 'experience', digest };
     state.selection.selected = selected;
     state.selection.previousHealthy = selected;
     state.healthy = selected;
     db.prepare('UPDATE ui_state SET value=? WHERE id=1').run(canonicalJson(state));
-    db.prepare('INSERT INTO ui_bundles VALUES (?,?,?,?)').run(archived.digest, encoded, Buffer.byteLength(encoded), Date.now());
+    db.prepare('INSERT INTO ui_bundles (digest, value, bytes, created) VALUES (?,?,?,?)').run(digest, encoded, Buffer.byteLength(encoded), Date.now());
   } finally { db.close(); }
   const requests = [];
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/ui-assets/')) requests.push(request.url()); });
@@ -53,7 +46,7 @@ test('archived declarative selection opens the builtin workspace and retains the
   assert.match(restored.fault, /retired declarative experience/);
   const retained = new DatabaseSync(file, { readOnly: true });
   try {
-    assert.equal(retained.prepare('SELECT value FROM ui_bundles WHERE digest=?').get(archived.digest).value, encoded);
+    assert.equal(retained.prepare('SELECT value FROM ui_bundles WHERE digest=?').get(digest).value, encoded);
     const state = JSON.parse(retained.prepare('SELECT value FROM ui_state WHERE id=1').get().value);
     assert.equal(state.healthy.kind, 'builtin');
   } finally { retained.close(); }

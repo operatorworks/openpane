@@ -41,7 +41,7 @@ try {
     for (const fixture of fixtures.filter(fixture => !selected.size || selected.has(fixture.id))) {
       const harness = await fixturePage(browser, scheme);
       try {
-        const passing = fixtureCheckpoints(fixture).filter(checkpoint => !checkpoint.expect.error);
+        const passing = fixtureCheckpoints(fixture).filter(checkpoint => checkpoint.publication !== null);
         if (fixture.id === 'rejections') {
           const last = passing.at(-1);
           passing.push({ id: 'invalid-fallback', expect: {}, publication: { ...last.publication,

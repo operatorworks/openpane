@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
 import { createElement } from 'react';
@@ -9,8 +7,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { A2UI_CATALOG_ID, decodeA2uiBatch } from '@openpane/contracts/a2ui';
 import { a2uiCatalog } from '../../apps/desktop/dist/application/a2ui/catalog.js';
 import { SurfaceContent } from '../../apps/desktop/dist/application/a2ui/SurfaceContent.js';
-import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
 import { fixture, connected, wait } from './browser-support.mjs';
+import { surfacePublisher } from './a2ui-test-support.mjs';
 import { fixtureCheckpoints, fixturePage, fixtures } from '../a2ui/browser-harness.mjs';
 import { create, update } from '../a2ui/transport-fixture.mjs';
 
@@ -34,14 +32,23 @@ test('portable and SDK catalog validators agree on Button action payloads', () =
   }
 });
 
+test('an expected fixture rejection has no publication and consumes no revision', () => {
+  const [rejected, accepted] = fixtureCheckpoints({ id: 'leading-rejection', checkpoints: [
+    { id: 'invalid', operations: [{}], expect: { error: 'bad-message' } },
+    fixtures[0].checkpoints[0],
+  ] });
+  assert.equal(rejected.publication, null);
+  assert.equal(accepted.publication.revision, 1);
+});
+
 test('vendor React renderer handles every portable fixture and supports keyboard actions with accessible controls', async t => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const harness = await fixturePage(browser);
-  for (const fixture of fixtures) {
+  for (const rendererFixture of fixtures) {
     const page = await fixturePage(browser);
-    for (const checkpoint of fixtureCheckpoints(fixture)) {
-      if (checkpoint.expect.error) continue;
+    for (const checkpoint of fixtureCheckpoints(rendererFixture)) {
+      if (!checkpoint.publication) continue;
       const region = await page.draw(checkpoint.publication);
       for (const text of checkpoint.expect.visible ?? []) await region.getByText(text, { exact: true }).waitFor();
       if (checkpoint.expect.kind === 'deleted') await region.getByText('Surface removed').waitFor();
@@ -56,7 +63,7 @@ test('vendor React renderer handles every portable fixture and supports keyboard
     await page.context.close();
   }
 
-  const [initial, update] = fixtureCheckpoints(fixtures[0]);
+  const [initial, updated] = fixtureCheckpoints(fixtures[0]);
   const region = await harness.draw(initial.publication);
   const field = region.getByRole('textbox', { name: 'Search' });
   const submit = region.getByRole('button', { name: 'Submit', exact: true });
@@ -70,7 +77,7 @@ test('vendor React renderer handles every portable fixture and supports keyboard
   await field.fill('Example input');
   await field.focus();
   const original = await field.elementHandle();
-  await harness.draw(update.publication);
+  await harness.draw(updated.publication);
   assert.equal(await field.evaluate((element, old) => element === old && element === document.activeElement, original), true);
   assert.equal(await field.inputValue(), 'Example input');
   assert.ok((await field.boundingBox()).height >= 44);
@@ -87,12 +94,12 @@ test('vendor React renderer handles every portable fixture and supports keyboard
   await harness.page.addScriptTag({ url: 'http://localhost/axe.js' });
   const violations = await harness.page.evaluate(async () => (await window.axe.run()).violations.map(({ id }) => id));
   assert.deepEqual(violations, []);
-  const invalid = { ...update.publication, revision: 3, event: { ...update.publication.event, content: { a2ui_operations: [{}] } } };
+  const invalid = { ...updated.publication, revision: 3, event: { ...updated.publication.event, content: { a2ui_operations: [{}] } } };
   await harness.draw(invalid);
   await region.getByText('Surface unavailable').waitFor();
   assert.equal(await submit.count(), 0);
   assert.equal(await region.getByRole('button', { name: 'Retry interaction' }).count(), 0);
-  await harness.draw(update.publication);
+  await harness.draw(updated.publication);
   await region.getByText('Surface unavailable').waitFor();
   assert.equal(await submit.count(), 0);
   assert.deepEqual(harness.requests, []);
@@ -154,10 +161,7 @@ test('real host and browser deliver revisions, continue from a keyboard action a
   const host = await fixture(t), page = await host.page();
   await page.getByRole('button', { name: 'New recorded conversation' }).click();
   await connected(page);
-  const scope = { hostId: host.hostId, conversationId: await page.locator('.scope-label').textContent() };
-  const socket = join(host.directory, 'ui.sock'), { requestEpoch } = await requestUi(socket, { op: 'context' });
-  const id = () => `${requestEpoch}:${randomUUID()}`;
-  const publish = (expectedRevision, operations) => requestUi(socket, { op: 'display-publish', scope, publicationId: id(), expectedRevision, operations });
+  const { scope, publish, remove } = await surfacePublisher(host, page);
   await publish(0, [create()]);
   const region = page.getByRole('region', { name: 'Conversation surfaces' });
   await region.getByText('First').waitFor();
@@ -172,7 +176,7 @@ test('real host and browser deliver revisions, continue from a keyboard action a
   await region.getByText('Updated').waitFor();
   assert.equal(await field.inputValue(), 'Original');
   assert.equal((await host.entries()).filter(entry => JSON.stringify(entry).includes('Edited in browser')).length, 1);
-  await requestUi(socket, { op: 'display-remove', scope, publicationId: id(), surfaceId: 'survey', expectedRevision: 2 });
+  await remove('survey', 2);
   await region.getByText('Surface removed').waitFor();
   assert.equal(await field.count(), 0);
   await page.getByRole('button', { name: 'New recorded conversation' }).click();

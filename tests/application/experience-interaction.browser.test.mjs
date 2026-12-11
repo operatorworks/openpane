@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fixture, connected, customRuntime, root, wait } from './browser-support.mjs';
 
-test('builtin appearance stays active when an executable module inserts a control', { timeout: 45000 }, async t => {
+test('builtin appearance stays committed when a module renders its own control colors', { timeout: 45000 }, async t => {
   const host = await fixture(t), page = await host.page();
   await page.getByRole('button', { name: 'New recorded conversation', exact: true }).click(); await connected(page);
   await customRuntime(page, host, `load: async () => ({ default: { kind: 'desktop', sdkVersion: '0.14.0', activate() {
@@ -13,7 +13,8 @@ test('builtin appearance stays active when an executable module inserts a contro
   await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Extensions', exact: true }).click();
   await wait(() => page.evaluate(() => typeof window.showModuleControl === 'function'), 'module mounted');
   await page.evaluate(() => window.showModuleControl());
-  await page.getByRole('button', { name: 'Module-owned control', exact: true }).waitFor();
+  const control = page.getByRole('button', { name: 'Module-owned control', exact: true });
+  assert.equal(await control.evaluate(node => getComputedStyle(node).color === getComputedStyle(node).backgroundColor), true);
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert.equal(await page.locator('.experience-content').getAttribute('data-experience-phase'), 'committed');
   assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-experience'), null);
