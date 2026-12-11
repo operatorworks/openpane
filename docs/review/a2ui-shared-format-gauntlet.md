@@ -1,6 +1,6 @@
 # A2UI shared-format delivery and review
 
-WP1 through WP5 are implemented and pushed on `feat/a2ui-shared-format`. Full repository verification passed for the reviewed fixes at `6cd0a2f76b9cdee90069309ab5f5846a76a59e4a`. The initial correctness attempt stopped at repeated Grok timeouts. The continuation completed the outstanding dependency and desktop scope. Maintainability is the remaining review pass.
+WP1–WP5 are implemented on `feat/a2ui-shared-format`. The correctness checkpoint `ca20d50af04f399df04a386dff9f844b4a6da120` passed full local verification with 5,014 passing tests, 20 skipped, and zero failures. The planned correctness scope completed after the Grok continuation. Maintainability is in progress.
 
 ## Delivery
 
@@ -59,7 +59,7 @@ iOS consumes the shared colors. Native A2UI rendering requires a qualified SDK, 
 
 ## Review gauntlet
 
-Target `feat/a2ui-shared-format` against merge base `739814af7147e6fb303003a593d72eecf0982fab` from `origin/main`. Opus selected all three requested seats for both passes because the branch spans renderer, protocol, durable authority and dependency boundaries. The planned review used the Opus, Sol and Grok subscription CLIs with `CLAUDE_CODE_OAUTH_TOKEN` removed for each call. No reviewer substitution was used. Planning, packet hashes, reports and retry manifests are in `/tmp/openpane-a2ui-gauntlet.K3Icjz`.
+Target `feat/a2ui-shared-format` against merge base `739814af7147e6fb303003a593d72eecf0982fab` from `origin/main`. Opus selected all three requested seats for both passes because the branch spans renderer, protocol, durable authority and dependency boundaries. The planned review used the Opus, Sol and Grok subscription CLIs with `CLAUDE_CODE_OAUTH_TOKEN` removed for each call. No reviewer substitution was used. The historical local artifact directory is `/tmp/openpane-a2ui-gauntlet.K3Icjz`. Its full packets and reports are temporary. The tables, scope mapping and dispositions below preserve the review record.
 
 In the initial attempt, Grok completed catalog, host and decisions packets and the augmented decisions packet. It timed out on the dependencies packet after 600 seconds and again on the identical packet after 720 seconds. The original desktop packet also exceeded Sol's 1,048,576-character input limit on both attempts, and Grok timed out on that packet twice. The desktop split restored Opus and Sol coverage for renderer, native wire and desktop tests. Grok timed out on those split packets and on the augmented catalog, dependencies, host, desktop and native packets. Sol's augmented dependency reply failed request-ID validation. The repeated dependency timeout triggered the skill's stop gate. It was a timeout rather than documented subscriber exhaustion. The outstanding Grok retry for the desktop tests was cancelled at that gate. The continuation below records how the pending scope was restored.
 
@@ -72,7 +72,7 @@ In the initial attempt, Grok completed catalog, host and decisions packets and t
 
 The fixes below reflect verified findings from completed reports. A tested remediation commit exists independently of the incomplete pass. The listed findings group duplicates by behavior.
 
-The remediation checkpoint was committed with the tested tree and parent `d6e4f19dbcb55da453212acebd5ad16c304218d8`. The explicit feature-branch push was verified with `git ls-remote`. On that tree, `npm run tokens:check && npm run verify && npm run protocol:check` passed with **5,011 passing, 20 skipped, and zero failures**. The focused rerun passed **130 tests**, and `git diff --check` passed. The baseline PNG hashes still match the successful arm64 comparison. This is the verified remediation checkpoint. The skill requires complete reports before marking a review checkpoint complete.
+The remediation checkpoint was committed with the tested tree and parent `d6e4f19dbcb55da453212acebd5ad16c304218d8`. The explicit feature-branch push was verified with `git ls-remote`. On that tree, `npm run tokens:check && npm run verify && npm run protocol:check` passed with **5,011 passing, 20 skipped, and zero failures**. The focused rerun passed **130 tests**, and `git diff --check` passed. The baseline PNG hashes still match the successful arm64 comparison. This is the verified remediation checkpoint. At that point the original correctness run still had coverage gaps.
 
 | Correctness packet | SHA-256 prefix | Opus | Sol | Grok |
 | --- | --- | --- | --- | --- |
@@ -124,7 +124,6 @@ The remediation checkpoint was committed with the tested tree and parent `d6e4f1
 | Retired palette exchange lacks V1 import compatibility (Opus) | Rejected by owner policy. Prior raw palette bytes remain available for recovery export. |
 | WP4 still specifies a registry Web Core pin; handoff quotes the stale hub paragraph (Grok) | Corrected the plan to the approved fork and removed the stale replacement quote from the local handoff. |
 | Incomplete recovery and paging commands and stale V1 guide heading (Opus, Sol, Grok) | Added exact builtin recovery parameters, paging continuation and reset guidance, and deleted the stale V1 sentence. Source inspection used the CLI option table and host recovery admission checks. |
-
 | Pending receipts never refresh, and model-only revisions discard pending interactions (Opus, Sol) | The host refreshes intermediate receipts without resubmission. The desktop retains unresolved interactions across revisions and keeps the original input and request ID for an explicit check. |
 | Wire accepts a field value whose escaped action envelope is too large (Opus, Sol) | Share the exact envelope encoder and byte check between desktop and host. The browser regression verifies an oversize quoted value leaves the control usable and produces no action. |
 | Partial deltas show controls before reaching high water (Sol) | Keep the surface visible but inert while paging. A client test covers reactivation when the cursor catches up. |
@@ -149,7 +148,7 @@ The remediation checkpoint was committed with the tested tree and parent `d6e4f1
 
 ## Correctness continuation
 
-The continuation started from `4719711061ec0eff1f6430ca98d0efbf23884c89` with the original pinned merge base. It reuses the completed Opus and Sol reviews and the completed Grok catalog, host and decision reviews. Grok is reviewing the outstanding dependency and desktop scope in smaller, sequential packets. Packet files, SHA-256 inventory, manifests and reports are kept in `/tmp/openpane-a2ui-resume.wcx2ZI`. The subscription runner requests `grok-4.7` with high reasoning effort and removes `CLAUDE_CODE_OAUTH_TOKEN`. No reviewer substitution was used.
+The continuation started from `4719711061ec0eff1f6430ca98d0efbf23884c89` with the original pinned merge base. It reuses the completed Opus and Sol reviews and the completed Grok catalog, host and decision reviews. Grok reviewed the outstanding dependency and desktop scope in smaller, sequential packets. The local packets, manifests and reports are temporary artifacts in `/tmp/openpane-a2ui-resume.wcx2ZI`. The subscription runner requests `grok-4.7` with high reasoning effort and removes `CLAUDE_CODE_OAUTH_TOKEN`. No reviewer substitution was used.
 
 The browser/client, first three desktop test packets, all three dependency packets, renderer and native packets completed. The first three shell packets also completed, two on retry. All 15 resumed Grok packets completed. The following dispositions and test changes have been verified.
 
@@ -186,12 +185,18 @@ The renderer changes passed `npm run build && node --test tests/application/a2ui
 The new native and renderer reports flagged omitted cross-unit source. The original complete catalog and host packets include the full page parser and action authorization code. The shared wire fixture appears in the resumed browser/client packet and runs against both the TypeScript and isolated Rust decoders. The desktop browser and SDK suites also pass through the binding checks and callback path. Native packaged macOS execution remains platform-limited.
 
 
-The archive fix in `d24c8d2` passed all 13 palette browser cases and full local verification with 5,013 passing, 20 skipped and zero failures. Six focused controller and display tests passed. The first full controller run had a Coworkers browser timeout at its post-reload message selector. The same test passed in isolation and in the full retry. The retry used the same pinned toolchain and commands under `taskset -c 0-3` to reduce test concurrency. It passed with 5,014 tests passing, 20 skipped, zero failures, and a matching protocol report. The shell reports and scope inventory are in the continuation artifacts. The open reviews are separate from these verified remediation commits.
+The archive fix in `d24c8d2` passed all 13 palette browser cases and full local verification with 5,013 passing, 20 skipped and zero failures. Six focused controller and display tests passed. The first full controller run had a Coworkers browser timeout at its post-reload message selector. The same test passed in isolation and in the full retry. The retry used the same pinned toolchain and commands under `taskset -c 0-3` to reduce test concurrency. It passed with 5,014 tests passing, 20 skipped, zero failures, and a matching protocol report. The shell reports and scope inventory are in the continuation artifacts. These were intermediate remediation checkpoints.
 
 
 ### Correctness continuation coverage
 
-The owner requested targeted reruns for the outstanding Grok dependency and desktop scope. The resumed packets re-partition that scope for Grok and therefore have different hashes from the completed Opus and Sol packets. The original and continuation manifests preserve both sets of hashes. The complete base catalog, host and decision reports remain the coverage for those units. The earlier augmented context manifests and their failures remain recorded above.
+The owner requested targeted reruns for the outstanding Grok dependency and desktop scope. The resumed packets re-partition that scope for Grok and therefore have different hashes from the completed Opus and Sol packets. The original and continuation manifests preserve both sets of hashes. The complete base catalog, host and decision reports remain the coverage for those units. The earlier augmented context manifests and their failures remain recorded above. Sol’s augmented dependency report failed request-ID validation. The owner scoped the continuation to Grok. Sol’s complete base dependency report covers the original file scope. The source rebuild and installed SDK tests verify the supplemental fork evidence, and the local source and browser probes verify palette fallback. No supplemental Sol report is credited.
+
+| Original scope | Resumed Grok scope |
+| --- | --- |
+| Dependencies and augmented dependency context | `fork-01` covers vendor archives, manifests, license and patches. `manifests-01` covers package manifests, lockfile and the SDK pin test. `theme-ci-01` covers theme, shared roles, primitives and workflow. |
+| Desktop renderer and shell | `desktop-renderer-01` covers the renderer, harness and baseline inventory. `desktop-shell-batch-01` through `05` cover application controllers, relay, shell, clients and caller integration. |
+| Desktop and native tests | `desktop-browser-01` covers browser and client A2UI tests. `desktop-coverage-01` through `03` and `desktop-coverage-batch-01` cover application regression tests. `native-01` covers native wire and desktop probes. |
 
 | Packet | SHA-256 prefix | Grok result |
 | --- | --- | --- |
@@ -213,3 +218,40 @@ The owner requested targeted reruns for the outstanding Grok dependency and desk
 
 
 The continuation's scoped probes and source inspection resolved context omissions using the complete page and action contracts, the actual browser and native transport consumers, the fixture generator, the registry SDK smoke test, and the WP1 storage and fallback decisions. Full packaged macOS execution and a fresh Linux arm64 screenshot run are platform-limited. The full local verification commands and all baseline bytes are recorded above.
+
+
+## Maintainability continuation
+
+The pass began with fresh packets at the verified correctness commit `ca20d50af04f399df04a386dff9f844b4a6da120`, against the same merge base. It uses the three planned subscription seats with the same input hash within each packet. The 20 packets range up to 202,756 characters. The packet inventory, manifests and full reports are temporary artifacts in `/tmp/openpane-a2ui-resume.wcx2ZI/maintainability`.
+
+The two catalog and two decision packets have complete reports from Opus, Sol and Grok. The rest of the maintainability review is in progress.
+
+| Finding and seats | Disposition and evidence |
+| --- | --- |
+| Catalog limits, patterns and List hierarchy require synchronized edits (Opus, Sol, Grok, catalog-01) | Verified. Shared portable definitions now own identifier and label patterns, the child limit, and the List relationship. The host and desktop read those definitions. The portable schema continues to own property validation, with the SDK adapter retaining the typed Zod declarations it needs. Added a parity check for both event forms, invalid context and the identifier boundary. |
+| SDK REF markers name wider upstream types (Grok, catalog-01) | Rejected as a validation discrepancy. The pinned SDK uses the recognized markers to identify dynamic values, child links and actions. The adjacent strict Zod validators and host offline catalog control admission. Renaming the markers to local definition names would change SDK interpretation. The parity and browser tests verify the narrower contract. |
+| Asset manifest dimensions are repeated in desktop JSX and the asset selector can drift (Opus, Sol, Grok, catalog-01) | Verified and reduced. The desktop uses manifest dimensions. The asset test binds catalog identity to the manifest and validates declared dimensions against the declared PNG. A static URL remains the bundler's closed asset selection for CSP and hashed output. |
+| The MCP App reference has no consumer or reason to ship (Opus, catalog-01) | Rejected. `SurfaceContent` consumes the brand, and the cutover plan explicitly requires an unavailable host-owned dispatch boundary accepting only a future verified reference. The browser test exercises that boundary and confirms it cannot load resource content. |
+| Snapshot decoding validates the raw input twice and obscures the synthesized snapshot check (Opus, Sol, catalog-01) | Verified. Share the decoded-batch application path and document why the derived snapshot is checked. Added a regression that exceeds the total snapshot limit with two individually valid updates. |
+| Verbatim license includes an unrelated evaluation-tool notice (Opus, catalog-01) | Verified. Kept upstream's license verbatim and documented which bundled schemas it covers and that the evaluation tool is outside this package. |
+| Service action identifier grammar duplicates the catalog grammar (Opus, Sol, catalog-02) | Verified. The portable catalog owns the pattern. The host decoder, action request parser and desktop SDK validator now share the same compiled pattern. The native parser remains covered by the shared request vectors. |
+| The command ID namespace is repeated across host admission and receipt decoding (Opus, catalog-02) | Verified. One shared function now derives the client command ID at creation and at each receipt or stored command validation boundary. Kept the existing wire value. |
+| Change pages retain a one-variant publication envelope (Opus, catalog-02) | Declined. The wrapper preserves the explicit publication event shape across TypeScript, Rust and existing fixtures. Flattening would change every transport consumer for a small reduction in local nesting. Surface deletion continues through a tombstone publication. |
+| Image URL and dimensions duplicate the manifest (Opus, Sol, catalog-02) | Covered by the accepted asset finding in catalog-01. Manifest dimensions drive rendering. A static URL keeps the asset allowlist closed and supports the pinned bundler and CSP. |
+| Writable and read-only strings share the SDK DynamicString marker (Grok, catalog-02) | Rejected for the same SDK marker reason as catalog-01. They need the same binding-resolution mechanism and use distinct validators sourced from the portable binding and field definitions. The fixture checks that writable fields are limited to the form paths. |
+| The service can report the same error for a zero revision and malformed ID (Grok, catalog-02) | Declined. Both are malformed action identity fields at the same wire boundary. The grammar duplication was fixed separately. |
+| The protocol asset test cannot detect the wrong bundled URL (Grok, catalog-02) | Rejected as a coverage gap. The real Chromium fixture decodes the image and fails on unexpected requests. The metadata-backed size and portable ID checks address the duplicated values. |
+| Overview describes the plan as unimplemented and points to retired bootstrap instructions (Opus, Sol, decisions-01) | Verified. The overview now links to the implementation ledger and screenshot fixture guide. WP4 labels the original trigger as historical. |
+| The Web Core fork decision describes WP4 as if it still named the old registry pin (Opus, decisions-01) | Verified. The decision records the amendment and the overview links directly to the vendor pin and reproducible SDK checks. |
+| Deferred architecture work is referenced by unlinked work package IDs (Opus, decisions-01) | Verified. The architecture page links to the scoped follow-up descriptions. Tracker work remains an owner operation. |
+| Planning artifacts refer to potentially ephemeral raw logs (Opus, decisions-01) | Verified the raw directory still exists in this environment. Clarified that checked-in reports provide durable evidence and the raw archive is temporary. |
+| The WP4 parity wording conflates shared property validation with host-only outcomes (Sol, decisions-01) | Verified. WP4 now names the distinct validator responsibilities. The Button parity test exercises the shared property boundary and host ingress tests exercise scoped publication outcomes. |
+| The authoring example lacks a separate root pointer (Grok, decisions-01) | Rejected. The exact guide JSON passed the real offline contract and produced a live Text component with ID `root`. The protocol uses that fixed component ID. Added a sentence explaining pruning from that ID. |
+| Palette recovery guide gives conflicting reset behavior and implies raw archive import (Grok, decisions-01) | Verified. The named reset clears the active store and restores safe preferences. The archive stays raw and the guide now explains copying its values into a DTCG starter document. |
+| Execution handoff directs readers to restart delivered work (Grok, decisions-01) | Verified. Replaced the start-over directions with the delivered status, current evidence and ongoing screenshot guide. |
+| A blank line breaks the correctness findings table (Opus, Sol, decisions-02) | Verified and fixed. Every disposition now renders under the table header. |
+| The report mixes historical and current checkpoint status (Opus, decisions-02) | Verified. The lead status states the latest completed pass and test count, and the original stop and intermediate verification are historical. |
+| Temporary review paths omit durable cross-packet scope (Opus, Sol, decisions-02) | Verified. Labeled the scratch artifacts temporary and added a scope mapping with checkpoint and packet hashes in the committed report. |
+| Sol's invalid augmented dependency response is ambiguous in the completed coverage (Opus, decisions-02) | Verified. The base dependency report remains complete. The supplemental Sol reply is explicitly excluded, with the owner-scoped rerun decision and the independent build and browser evidence recorded. |
+
+The shared catalog changes passed the full repository verification with Node 24.22.3 and npm 11.19.1. The focused contract, SDK and browser test set passed 43 cases. The full rerun passed 5,016 tests with 20 skipped and zero failures. Protocol conformance and whitespace checks passed.

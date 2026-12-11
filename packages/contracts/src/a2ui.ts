@@ -1,16 +1,16 @@
-import { a2uiDocuments as documents } from './a2ui-documents.js';
-export const a2uiDocuments: Readonly<Record<string, unknown>> = documents;
+import { a2uiCatalogDocument } from './a2ui-documents.js';
+export { a2uiAssets, a2uiCatalogDocument, a2uiDocuments } from './a2ui-documents.js';
 import { validateMessage } from './a2ui-schema.js';
 import { utf8Bytes } from './decode.js';
 import { canonicalJson, JsonLimitError, type Json } from './durable.js';
 
 export const A2UI_CATALOG_ID = 'https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json';
 export const a2uiLimits = Object.freeze({
-  bytes: 64 * 1024, messages: 32, components: 128, depth: 16, text: 2048,
+  bytes: 64 * 1024, messages: 32, components: a2uiCatalogDocument.$defs.childList.maxItems, depth: 16, text: 2048,
   actionBytes: 4096, liveSurfaces: 16, lifetimeSurfaces: 128,
 });
 const jsonBudget = { maxDepth: a2uiLimits.depth - 1, maxNodes: a2uiLimits.bytes };
-const surfaceIdPattern = /^[A-Za-z0-9_-]{1,64}$/;
+export const A2UI_IDENTIFIER_PATTERN = new RegExp(a2uiCatalogDocument.$defs.identifier.pattern, 'u');
 const reserved = new Set(['__proto__', 'prototype', 'constructor']);
 type Model = { readonly [key: string]: Json };
 type Binding = { readonly '@path': string };
@@ -59,6 +59,9 @@ export function encodeA2uiAction(surfaceId: string, button: Extract<A2uiComponen
     timestamp, context: value === undefined ? context : { value } } });
   if (utf8Bytes(encoded) > a2uiLimits.actionBytes) fail('limit', '/action/context');
   return encoded;
+}
+export function a2uiCommandId(requestId: string): string {
+  return 'a2ui:' + requestId;
 }
 function isModel(value: unknown): value is Model {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -136,7 +139,7 @@ export function decodeA2uiBatch(input: unknown): readonly A2uiMessage[] {
       !validateMessage(value)) fail('bad-message', path);
     const message = value as A2uiMessage;
     const id = a2uiMessageSurface(message);
-    if (!surfaceIdPattern.test(id) || reserved.has(id)) fail('bad-message', path);
+    if (!A2UI_IDENTIFIER_PATTERN.test(id) || reserved.has(id)) fail('bad-message', path);
     if ('createSurface' in message) {
       only(message.createSurface, ['surfaceId', 'catalogId', 'components', 'dataModel'], path);
       if (message.createSurface.catalogId !== A2UI_CATALOG_ID) fail('bad-message', path);
@@ -193,7 +196,10 @@ function reachable(components: ReadonlyMap<string, A2uiComponent>, model: Model)
   function visit(id: string, depth: number, parent?: A2uiComponent) {
     if (depth > a2uiLimits.depth) fail('limit', '/tree');
     const node = components.get(id);
-    if (!node || seen.has(id) || ((parent?.component === 'List') !== (node.component === 'ListItem'))) fail('bad-tree', '/tree');
+    if (!node || seen.has(id)) fail('bad-tree', '/tree');
+    const definitions = a2uiCatalogDocument.components;
+    if (definitions[node.component]?.allowedParents?.includes(parent?.component ?? 'Surface') === false ||
+      parent && definitions[parent.component]?.allowedChildren?.includes(node.component) === false) fail('bad-tree', '/tree');
     if (seen.size === a2uiLimits.components) fail('limit', '/components');
     seen.set(id, node);
     if (node.component === 'Text' && typeof node.text === 'object' && typeof a2uiBindingValue(model, node.text) !== 'string') fail('bad-value', '/tree/text');
@@ -213,7 +219,9 @@ function reachable(components: ReadonlyMap<string, A2uiComponent>, model: Model)
   return [...seen.values()];
 }
 export function applyA2uiBatch(input: unknown, prior?: A2uiSurface): A2uiSurface {
-  const batch = decodeA2uiBatch(input);
+  return applyDecodedBatch(decodeA2uiBatch(input), prior);
+}
+function applyDecodedBatch(batch: readonly A2uiMessage[], prior?: A2uiSurface): A2uiSurface {
   const first = batch[0]!;
   const surfaceId = a2uiMessageSurface(first);
   if (prior && prior.surfaceId !== surfaceId) fail('wrong-surface', '/');
@@ -241,6 +249,7 @@ export function applyA2uiBatch(input: unknown, prior?: A2uiSurface): A2uiSurface
     }
   }
   const state: A2uiSurface = { kind: 'live', surfaceId, components: reachable(components, dataModel), dataModel };
+  // Individually valid updates can grow the accumulated snapshot past the wire limits.
   decodeA2uiBatch([a2uiSnapshot(state)]);
   return state;
 }
@@ -258,7 +267,7 @@ export function decodeA2uiSnapshot(input: unknown): A2uiSurface {
   if (batch.length !== 1) fail('bad-snapshot', '/');
   if ('deleteSurface' in message) return { kind: 'deleted', surfaceId: message.deleteSurface.surfaceId };
   if (!('createSurface' in message)) fail('bad-snapshot', '/');
-  const surface = applyA2uiBatch(batch);
+  const surface = applyDecodedBatch(batch);
   if (surface.kind !== 'live' || surface.components.length !== (message.createSurface.components?.length ?? 0)) fail('bad-snapshot', '/');
   return surface;
 }

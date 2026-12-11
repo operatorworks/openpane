@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { canonicalJson, parseCommand, sameScope } from '@openpane/contracts';
 import type { ClientCommand, ConversationPort, Receipt, SubmitResult } from '@openpane/contracts';
-import { a2uiBindingValue, A2uiError, decodeA2uiSnapshot, encodeA2uiAction } from '@openpane/contracts/a2ui';
+import { a2uiBindingValue, a2uiCommandId, A2uiError, decodeA2uiSnapshot, encodeA2uiAction } from '@openpane/contracts/a2ui';
 import { count } from '@openpane/contracts/decode';
 import { ServiceError, parseServiceResponse } from '@openpane/contracts/service';
 import type { A2uiActionResult, ServiceRequest } from '@openpane/contracts/service';
@@ -47,7 +47,7 @@ export class DisplayActions {
       if (sameRequest && (row.actor !== actor || row.digest !== digest)) throw new ServiceError('invalid', 'Display request ID has different input');
       if (row.actor !== actor) throw new ServiceError('forbidden', 'Display interaction belongs to another actor');
       const command = parseCommand(JSON.parse(displayText(row.command)));
-      if (command.clientCommandId !== 'a2ui:' + id || !sameScope(command.scope, scope)) throw new Error('Invalid stored action command identity');
+      if (command.clientCommandId !== a2uiCommandId(id) || !sameScope(command.scope, scope)) throw new Error('Invalid stored action command identity');
       const parsed = row.result === null ? null : parseServiceResponse({ op: 'submit' }, { ok: true, value: JSON.parse(displayText(row.result)) });
       const reservation = { id, actor, digest, command, result: parsed?.ok ? parsed.value : null };
       const outcome = (result: SubmitResult): A2uiActionResult => sameRequest ? result : { kind: 'prior', requestId: id, result };
@@ -104,7 +104,7 @@ export class DisplayActions {
       if (!(error instanceof A2uiError)) throw error;
       throw new ServiceError('invalid', error.reason === 'limit' ? 'Display action exceeds its byte limit' : 'Display action value does not match the control');
     }
-    return { version: 1, scope: input.scope, clientCommandId: 'a2ui:' + input.requestId,
+    return { version: 1, scope: input.scope, clientCommandId: a2uiCommandId(input.requestId),
       body: { kind: 'send', text: 'OpenPane A2UI interaction:\n' + encoded } };
   }
   private async dispatch(scope: string, reservation: Reservation, port: Port): Promise<A2uiActionResult> {
@@ -116,7 +116,7 @@ export class DisplayActions {
   }
   private bind(scope: string, id: string, result: SubmitResult): SubmitResult {
     const receipt: Receipt | null = result.kind === 'receipt' ? result.receipt : null;
-    if (receipt && (receipt.clientCommandId !== 'a2ui:' + id || displayScope(receipt.scope) !== scope)) throw new Error('Display receipt identity mismatch');
+    if (receipt && (receipt.clientCommandId !== a2uiCommandId(id) || displayScope(receipt.scope) !== scope)) throw new Error('Display receipt identity mismatch');
     const bounded: SubmitResult = result.kind === 'rejected'
       ? { ...result, reason: result.reason.slice(0, 256) }
       : 'reason' in result.receipt.state

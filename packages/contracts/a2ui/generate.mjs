@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
 import standaloneCode from 'ajv/dist/standalone/index.js';
 
@@ -15,11 +15,15 @@ ajv.addSchema(read('schemas/agent_to_renderer.json'));
 const out = new URL('../dist/', import.meta.url);
 mkdirSync(out, { recursive: true });
 writeFileSync(new URL('a2ui-schema.js', out), standaloneCode(ajv, { validateMessage: upstream + 'agent_to_renderer.json' }));
-writeFileSync(new URL('a2ui-documents.js', out), 'export const a2uiDocuments = ' + JSON.stringify({
-  catalog,
-  agentToRenderer: read('schemas/agent_to_renderer.json'),
-  rendererToAgent: read('schemas/renderer_to_agent.json'),
-  commonTypes: read('schemas/common_types.json'),
-  catalogDefinition: read('schemas/catalog_definition.json'),
-  assets: read('assets/manifest.json'),
-}) + ';\n');
+copyFileSync(new URL('../src/a2ui-documents.d.ts', import.meta.url), new URL('a2ui-documents.d.ts', out));
+writeFileSync(new URL('a2ui-documents.js', out), `export const a2uiCatalogDocument = ${JSON.stringify(catalog)};
+export const a2uiAssets = ${JSON.stringify(read('assets/manifest.json'))};
+export const a2uiDocuments = {
+  catalog: a2uiCatalogDocument,
+  agentToRenderer: ${JSON.stringify(read('schemas/agent_to_renderer.json'))},
+  rendererToAgent: ${JSON.stringify(read('schemas/renderer_to_agent.json'))},
+  commonTypes: ${JSON.stringify(read('schemas/common_types.json'))},
+  catalogDefinition: ${JSON.stringify(read('schemas/catalog_definition.json'))},
+  assets: a2uiAssets,
+};
+`);

@@ -35,8 +35,8 @@ The seats converged on host authority, scoped CLI, official React package and de
 ## Implementation decision for the 0.17.0 SDK gate
 
 Matt approved a local immutable Web Core fork after the registry package
-failed the empty-segment pointer and strict TypeScript checks. This supersedes
-the registry-only Web Core pin in WP4. Patch the TypeScript source at the
+failed the empty-segment pointer and strict TypeScript checks. WP4 was amended
+to pin the local Web Core fork. Patch the TypeScript source at the
 upstream 0.17.0 tag and install a checksummed archive with its provenance in
 `vendor/a2ui/`. Use the exact registry React renderer once it passes both
 regressions with the fork. Keep the desktop-only shared Zod 3 installation

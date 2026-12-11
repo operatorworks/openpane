@@ -1,10 +1,10 @@
 # Execution handoff
 
-A separate fresh Codex CLI session implements in `/workspace/op-sessions/openpane` on `feat/a2ui-shared-format`. Read the entire plan and verify any blocking gates in the overview. Stay on that branch. Work through WP1–WP5 in order, run each work file’s verification commands and commit verified work as it goes. Catalog work depends on role vocabulary, host work depends on validation, renderer and browser checks depend on host and SDK smoke, and cutover must land before the complete branch is considered verified. Implement in one session followed by one review gauntlet cycle.
+WP1–WP5 are implemented on `feat/a2ui-shared-format`. See the [delivery and review record](../../../docs/review/a2ui-shared-format-gauntlet.md) for the verified checkpoints. The temporary Verify push trigger was removed after baseline qualification. The [fixture guide](../../../tests/a2ui/README.md) covers subsequent comparisons and candidate generation.
 
 Before the gauntlet, verify `npm run tokens:check && npm run verify && npm run protocol:check && npm run a2ui:screenshots && git diff --check` with pinned Node/npm and Linux browser inputs. Run the affected Tauri checks for action service wire changes. Run screenshots in the pinned WP4 container or Linux CI. The feature branch push is permitted for baseline bootstrap and the gauntlet checkpoints only. All valid fixtures render in two modes, both validators accept only the shared contract, invalid operations leave state safe, history replays without side effects, RN uses shared color values, and every agent-facing declarative path other than A2UI is retired. No new flags, no IaC, no device pairing or attestation, and no changes to other repos.
 
-Then run $review-gauntlet with seats opus,sol,grok, using the Claude, Codex and Grok subscription CLIs and `CLAUDE_CODE_OAUTH_TOKEN` unset. Do not use Fable or Astra. Never print or commit secrets. Stop after verifying the feature branch push. The implementation and gauntlet authorize only feature-branch pushes. Never edit or mutate the shared Beans hub. Surface the owner-only step below in the final summary.
+The branch review uses $review-gauntlet with Opus, Sol and Grok through their subscription CLIs and `CLAUDE_CODE_OAUTH_TOKEN` unset. The implementation and review authorize only feature-branch pushes. The shared Beans hub step remains separate.
 
 ## Manual hub step for Matt
 

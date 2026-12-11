@@ -25,9 +25,11 @@ test('catalog and packaged assets have a fixed local identity', () => {
   assert.equal(catalog.$defs.anyFunction, false);
   const assets = json('assets/manifest.json');
   assert.deepEqual(Object.keys(assets), ['openpane-mark']);
-  const image = readFileSync(new URL('assets/openpane-mark.png', base));
-  assert.equal(image.readUInt32BE(16), assets['openpane-mark'].width);
-  assert.equal(image.readUInt32BE(20), assets['openpane-mark'].height);
+  const asset = assets['openpane-mark'];
+  assert.equal(catalog.components.Image.properties.assetId.const, 'openpane-mark');
+  const image = readFileSync(new URL('assets/' + asset.file, base));
+  assert.equal(image.readUInt32BE(16), asset.width);
+  assert.equal(image.readUInt32BE(20), asset.height);
 });
 test('offline schema sources match their pinned bytes', () => {
   for (const [file, expected] of Object.entries(json('schemas/source.json').sha256)) {
@@ -80,6 +82,16 @@ test('schema and limits reject incompatible messages, unsafe model keys and over
   assert.throws(() => decodeA2uiBatch(initial([text('root', 'é'.repeat(1025))])), diagnostic('limit'));
   assert.throws(() => decodeA2uiBatch([update({ value: Array(36).fill('x'.repeat(2048)) })]), diagnostic('limit'));
   assert.throws(() => decodeA2uiBatch([message, { version: '1.0', deleteSurface: { surfaceId: 'other' } }]), diagnostic('wrong-surface'));
+});
+
+test('separately valid model updates cannot exceed the accumulated snapshot limit', () => {
+  const value = Array(20).fill('x'.repeat(a2uiLimits.text));
+  const initial = [{ version: '1.0', createSurface: { surfaceId: 'test', catalogId: A2UI_CATALOG_ID, dataModel: { first: value } } }];
+  const changes = [update({ path: '/second', value })];
+  const prior = applyA2uiBatch(initial);
+  assert.doesNotThrow(() => decodeA2uiBatch(changes));
+  assert.throws(() => applyA2uiBatch(changes, prior), diagnostic('limit'));
+  assert.deepEqual(prior.dataModel, { first: value });
 });
 
 test('nested model writes use own properties and missing array deletes are inert', () => {

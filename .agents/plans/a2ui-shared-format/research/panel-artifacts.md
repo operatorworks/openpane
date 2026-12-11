@@ -1,6 +1,6 @@
 # Panel artifact retention
 
-Checked-in packets, manifests, seat metadata and responses contain the review evidence. Raw CLI logs can include provider session identifiers, so they are archived outside the repository.
+Checked-in packets, manifests, seat metadata and responses contain the durable planning review evidence. Raw CLI logs can include provider session identifiers. The local archive is temporary and the hashes below identify its contents.
 
 Local raw archive: `/tmp/openpane-a2ui-panel-raw.DRrYGg`.
 

@@ -14,14 +14,14 @@ DTCG color roles into its native theme adapters and the desktop surface renderer
 OpenPane preserves archived experience bytes for recovery and selects builtin
 appearance when opening a profile with a retired declarative selection.
 Executable extension activation and native window preferences use their
-existing mechanisms. Datadog metrics presentation is deferred to WP-F2.
+existing mechanisms. The [follow-up scope](../../.agents/plans/a2ui-shared-format/06-execution-handoff.md#follow-ups) covers removal of retired internals in WP-F1 and restoring Datadog metrics through A2UI in WP-F2.
 
 ## MCP Apps
 
 A configured server's verified tool and resource reference is the only source
 for a future MCP App boundary. OpenPane displays “MCP App unavailable” alongside
 ordinary tool output. Fetching the resource, running its code and negotiating an
-app channel are deferred to WP-F3.
+app channel are deferred to [WP-F3](../../.agents/plans/a2ui-shared-format/06-execution-handoff.md#follow-ups).
 
 The future app requires explicit user activation and visible app and server
 identity. It uses an opaque-origin iframe with scripts enabled, deny-by-default

@@ -1,8 +1,6 @@
 # A2UI shared format
 
-Status: Ready
-
-No implementation has occurred. The plan selects offline catalog validation, durable display snapshots and host-authorized action continuation.
+WP1–WP5 are implemented on the feature branch. The [delivery and verification record](../../../docs/review/a2ui-shared-format-gauntlet.md) covers the SDK, durable snapshots, action continuation and review status.
 
 ## Application context
 
@@ -26,18 +24,18 @@ This feature changes desktop agent display, contracts, host display transport, s
 
 Default DTCG light/dark colors generate TS maps and CSS variables while imports retain origin-local validation, content identity, selection and recovery. The initial 12 role values on both modes stay identical. A valid scoped CLI stream flows through host validation and durable AG-UI activity snapshots, then existing display paging and relay, client validation and official React rendering inside the conversation. A click follows the scoped reverse path and a host-authorized continuation. Reconnect, restart, revision conflict, invalid messages, stale actions and legacy content behavior all have explicit tests. The test suite covers every component in light and dark on Linux.
 
-Read [selection and coverage](research/decision.md) and [source evidence](research/brief.md). Verify that the pinned official SDK maps the catalog through its public API and that vendored AG-UI accepts the exact envelope before integrating. If an integration gate fails, stop the affected work and record missing evidence. The [approved Web Core fork](research/decision.md) cleared the SDK gate after the registry artifact failed. A shared catalog or Flutter implementation in another repo is unnecessary for local completion. Rollback is a branch revert plus recovery of archived old UI state from the profile snapshot if explicitly needed. Keep old and new display namespaces distinct so rollback cannot activate new payloads in the old renderer.
+The [pinned SDK and qualification recipe](../../../vendor/a2ui/README.md) cover public catalog APIs. Vendored AG-UI was verified with the exact envelope before integration. The [selection record](research/decision.md) and [source evidence](research/brief.md) explain those decisions. Flutter remains a follow-up. Rollback is a branch revert plus recovery of archived old UI state from the profile snapshot if explicitly needed. Keep old and new display namespaces distinct so rollback cannot activate new payloads in the old renderer.
 
 ## Integration gates and open questions
 
 - Confirm generated offline validation and installed React 19, Zod 3 and custom catalog smoke together before host integration. Test non-React fixture use independently of desktop.
 - Confirm exact native/browser action request and durable receipt behavior before UI action wiring. The committed AG-UI snapshot schema and encoder passed disposable checks. Verify the full app page/relay round-trip.
-- Generate reviewed PNGs in the pinned Linux arm64 environment and compare them before the gauntlet. Use the feature-branch bootstrap job if needed.
+- The feature-branch bootstrap produced the reviewed Linux arm64 PNGs. Use the [screenshot fixture guide](../../../tests/a2ui/README.md) for subsequent captures and comparisons.
 - There are no blocking product questions for Matt. Hub mirror timing, later restoration of the retired Datadog display workflow, and future Flutter and MCP Apps qualification are non-blocking. WP2 chooses a small packaged image inventory. No upstream capability delivery is required for this chunk.
 
 ## Review coverage
 
-Opus, Sol and Grok completed proposals, constructive refinement and a focused follow-up through the three subscription CLIs. No seat used a replacement. The final reviewed packet SHA-256 is `41473cc9034ea0e3b3df6412f36ee6755f99182409732ebf3da78723a791211a`. The final plan incorporates the receipt lookup and screenshot bootstrap sequencing corrections recorded in [dispositions](research/refinement/dispositions.md). The packet’s provisional status predates final verification.
+Opus, Sol and Grok completed plan proposals, constructive refinement and a focused follow-up through the three subscription CLIs. The final planning packet SHA-256 is `41473cc9034ea0e3b3df6412f36ee6755f99182409732ebf3da78723a791211a`. The final plan incorporates the receipt lookup and screenshot bootstrap sequencing corrections recorded in [dispositions](research/refinement/dispositions.md).
 
 ## Manual owner step
 

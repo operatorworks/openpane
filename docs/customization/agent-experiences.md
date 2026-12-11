@@ -33,6 +33,8 @@ the cursor and choose the intended conversation explicitly.
 Use an `EPOCH:UUID` publication ID. Create with expected revision zero. Use a
 fresh publication ID and the current revision for each update or deletion.
 Reuse the original ID and input together when retrying an unconfirmed publish.
+Use component ID `root` for the top of the tree. The host keeps components
+reachable from that ID at the end of the batch.
 
 ```sh
 "${UI[@]}" display publish \

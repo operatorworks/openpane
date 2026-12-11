@@ -8,19 +8,13 @@
       "type": "object",
       "properties": {
         "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
         },
         "component": {
           "const": "Column"
         },
         "children": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{1,64}$"
-          },
-          "maxItems": 128
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/childList"
         }
       },
       "required": [
@@ -34,19 +28,13 @@
       "type": "object",
       "properties": {
         "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
         },
         "component": {
           "const": "Row"
         },
         "children": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{1,64}$"
-          },
-          "maxItems": 128
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/childList"
         }
       },
       "required": [
@@ -58,22 +46,19 @@
     },
     "List": {
       "description": "Contains only ListItem children.",
+      "allowedChildren": [
+        "ListItem"
+      ],
       "type": "object",
       "properties": {
         "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
         },
         "component": {
           "const": "List"
         },
         "children": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{1,64}$"
-          },
-          "maxItems": 128
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/childList"
         }
       },
       "required": [
@@ -87,8 +72,7 @@
       "type": "object",
       "properties": {
         "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
         },
         "component": {
           "const": "Text"
@@ -122,15 +106,13 @@
       "type": "object",
       "properties": {
         "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
         },
         "component": {
           "const": "Panel"
         },
         "child": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
         }
       },
       "required": [
@@ -144,19 +126,16 @@
       "type": "object",
       "properties": {
         "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
         },
         "component": {
           "const": "Card"
         },
         "title": {
-          "type": "string",
-          "pattern": "\\S"
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/label"
         },
         "child": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
         }
       },
       "required": [
@@ -169,18 +148,19 @@
     },
     "ListItem": {
       "description": "Must be a direct child of a List.",
+      "allowedParents": [
+        "List"
+      ],
       "type": "object",
       "properties": {
         "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
         },
         "component": {
           "const": "ListItem"
         },
         "child": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
         }
       },
       "required": [
@@ -194,15 +174,13 @@
       "type": "object",
       "properties": {
         "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
         },
         "component": {
           "const": "TextField"
         },
         "label": {
-          "type": "string",
-          "pattern": "\\S"
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/label"
         },
         "value": {
           "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/field"
@@ -223,15 +201,13 @@
       "type": "object",
       "properties": {
         "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
         },
         "component": {
           "const": "Button"
         },
         "label": {
-          "type": "string",
-          "pattern": "\\S"
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/label"
         },
         "action": {
           "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/action"
@@ -265,8 +241,7 @@
       "type": "object",
       "properties": {
         "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
         },
         "component": {
           "const": "Image"
@@ -289,6 +264,21 @@
   },
   "functions": {},
   "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "label": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "childList": {
+      "type": "array",
+      "items": {
+        "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
+      },
+      "maxItems": 128
+    },
     "binding": {
       "type": "object",
       "properties": {
@@ -355,8 +345,7 @@
                   "type": "object",
                   "properties": {
                     "itemId": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
                     }
                   },
                   "required": [

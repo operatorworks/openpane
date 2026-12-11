@@ -1,4 +1,4 @@
-import { a2uiLimits } from './a2ui.js';
+import { A2UI_IDENTIFIER_PATTERN, a2uiCommandId, a2uiLimits } from './a2ui.js';
 import { parseOutputList, parseOutputRead } from './output-service.js';
 import { parseOutputId } from './output.js';
 import type { OutputId, OutputListing, OutputRead } from './output.js';
@@ -339,9 +339,9 @@ export function parseServiceRequest(value: unknown): ServiceRequest {
     case 'a2ui-action': {
       const hasValue = Object.hasOwn(input, 'value');
       exact(input, ['op', 'scope', 'windowId', 'subscriptionId', 'surfaceId', 'componentId', 'revision', 'requestId', ...(hasValue ? ['value'] : [])]);
-      const revision = count(input.revision), surfaceId = identifier(input.surfaceId, 64),
-        componentId = identifier(input.componentId, 64), requestId = actionRequestId(input.requestId);
-      if (!revision || ![surfaceId, componentId].every(id => /^[A-Za-z0-9_-]+$/.test(id))) throw new Error('Invalid display action identity');
+      const revision = count(input.revision), surfaceId = identifier(input.surfaceId),
+        componentId = identifier(input.componentId), requestId = actionRequestId(input.requestId);
+      if (!revision || ![surfaceId, componentId].every(id => A2UI_IDENTIFIER_PATTERN.test(id))) throw new Error('Invalid display action identity');
       const value = input.value;
       if (hasValue && (typeof value !== 'string' || utf8Bytes(value) > a2uiLimits.text)) throw new Error('Invalid display action value');
       return { op: input.op, scope: parseScope(input.scope), revision, requestId, componentId, surfaceId,
@@ -566,7 +566,7 @@ const valueParsers: { readonly [K in keyof ServiceValueMap]: (value: unknown, re
     const requestId = prior ? actionRequestId(input.requestId) : request.requestId;
     const result = parseSubmitResult(prior ? input.result : value);
     if (result.kind === 'receipt' && (!sameScope(result.receipt.scope, request.scope) ||
-      result.receipt.clientCommandId !== 'a2ui:' + requestId)) throw new Error('Foreign display receipt');
+      result.receipt.clientCommandId !== a2uiCommandId(requestId))) throw new Error('Foreign display receipt');
     return prior ? { kind: 'prior', requestId, result } : result;
   },
   receipt: value => value === null ? null : parseReceipt(value),

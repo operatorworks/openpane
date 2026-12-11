@@ -8,6 +8,8 @@ ES module with Ajv 8.20.0. The validator does not fetch schemas or generate code
 at runtime.
 
 The upstream schemas and their original Apache-2.0 license are bundled here.
+The verbatim upstream license also includes an MIT notice for an evaluation
+tool outside this package.
 The source revision and SHA-256 for each unmodified schema are recorded in
 [schemas/source.json](schemas/source.json). The OpenPane catalog, assets and
 fixtures are repository-authored.

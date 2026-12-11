@@ -6,11 +6,33 @@ import { test } from 'node:test';
 import { chromium } from 'playwright';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { A2UI_CATALOG_ID, decodeA2uiBatch } from '@openpane/contracts/a2ui';
+import { a2uiCatalog } from '../../apps/desktop/dist/application/a2ui/catalog.js';
 import { SurfaceContent } from '../../apps/desktop/dist/application/a2ui/SurfaceContent.js';
 import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
 import { fixture, connected, wait } from './browser-support.mjs';
 import { fixtureCheckpoints, fixturePage, fixtures } from '../a2ui/browser-harness.mjs';
 import { create, update } from '../a2ui/transport-fixture.mjs';
+
+test('portable and SDK catalog validators agree on Button action payloads', () => {
+  const sdk = a2uiCatalog.components.get('Button').schema;
+  const submit = { name: 'submit', context: { value: { '@path': '/form/name' } } };
+  for (const [event, accepted] of [
+    [submit, true],
+    [{ ...submit, context: {} }, false],
+    [{ ...submit, context: { ...submit.context, extra: 'value' } }, false],
+    [{ ...submit, context: { value: { '@path': '/readonly/name' } } }, false],
+    [{ name: 'select', context: { itemId: 'x'.repeat(64) } }, true],
+    [{ name: 'select', context: { itemId: 'x'.repeat(65) } }, false],
+  ]) {
+    const props = { label: 'Action', action: { event } };
+    const batch = [{ version: '1.0', createSurface: { surfaceId: 'survey', catalogId: A2UI_CATALOG_ID,
+      components: [{ id: 'root', component: 'Button', ...props }] } }];
+    assert.equal(sdk.safeParse(props).success, accepted, JSON.stringify(event));
+    if (accepted) assert.doesNotThrow(() => decodeA2uiBatch(batch));
+    else assert.throws(() => decodeA2uiBatch(batch));
+  }
+});
 
 test('vendor React renderer handles every portable fixture and supports keyboard actions with accessible controls', async t => {
   const browser = await chromium.launch();
