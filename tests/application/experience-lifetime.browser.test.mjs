@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { root } from './browser-support.mjs';
 
-for (const strict of [false, true]) test(`an unmounted appearance releases only its stylesheet (StrictMode ${strict})`, async t => {
+for (const strict of [false, true]) test(`a retired appearance never loads its stylesheet and releases its connection (StrictMode ${strict})`, async t => {
   const stylesheet = '[data-openpane-part="header"] { background-color:#abcdef; }';
   const asset = { name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(stylesheet), sha256: createHash('sha256').update(stylesheet).digest('hex') };
   const bundle = await build({ stdin: { resolveDir:root,loader:'tsx',contents: `
@@ -24,15 +24,17 @@ for (const strict of [false, true]) test(`an unmounted appearance releases only 
     globalThis.unmount = () => owner.unmount();
   ` },bundle:true,write:false,outfile:'lifetime.js',jsx:'automatic' });
   const browser = await chromium.launch(); t.after(() => browser.close());
-  const page = await browser.newPage(); const errors = []; page.on('pageerror', error => errors.push(error.message)); t.after(() => assert.deepEqual(errors, []));
+  const page = await browser.newPage(); const errors = [], assets = []; page.on('pageerror', error => errors.push(error.message)); t.after(() => assert.deepEqual(errors, []));
   const js = bundle.outputFiles.find(file => file.path.endsWith('.js')).text, css = bundle.outputFiles.find(file => file.path.endsWith('.css')).text;
   await page.route('http://localhost/**', route => {
     const path = new URL(route.request().url()).pathname;
+    if (path.startsWith('/ui-assets/')) assets.push(path);
     return route.fulfill({ contentType: path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html',body:
       path.startsWith('/ui-assets/') ? stylesheet : path === '/lifetime.js' ? js : path === '/lifetime.css' ? css : '<!doctype html><link rel="stylesheet" href="/lifetime.css"><div id="root"></div><script src="/lifetime.js"></script>' });
   });
-  await page.goto('http://localhost/'); await page.waitForFunction(() => globalThis.paints > 0);
-  assert.equal(await page.locator('link[href^="/ui-assets/"][media="all"]').count(),1);
+  await page.goto('http://localhost/'); await page.locator('[data-experience-phase="committed"]').waitFor();
+  assert.deepEqual(assets, []);
+  assert.equal(await page.evaluate(() => globalThis.paints), 0);
   assert.equal(await page.evaluate(() => globalThis.closes),0);
   await page.evaluate(() => globalThis.unmount());
   assert.equal(await page.locator('link[href^="/ui-assets/"]').count(),0);
