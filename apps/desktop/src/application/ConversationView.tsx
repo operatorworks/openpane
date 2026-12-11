@@ -21,6 +21,7 @@ import { CustomizationContent } from './CustomizationContent.js';
 import { ImageAttachmentCard, imageSize } from './ImageAttachmentCard.js';
 import { dragVerdict, intakeFile, type DropVerdict } from './image-intake.js';
 import { SurfaceContent } from './a2ui/SurfaceContent.js';
+import type { DispatchSurfaceAction } from './a2ui/Surface.js';
 import { useDisplayView } from './display-state.js';
 import { Composer } from './Composer.js';
 
@@ -115,6 +116,10 @@ export function ConversationView({ contentPalette = palettes, actions, active, e
   const concluded = observationStatus?.kind === 'concluded';
   const available = active.agent.availability.kind === 'ready';
   const connected = enabled && available && view.connection.kind === 'connected';
+  const displayWindowId = display.windowId;
+  const dispatchSurfaceAction: DispatchSurfaceAction | undefined = connected && displayWindowId && displaySubscription
+    ? action => actions.a2uiAction({ ...action, windowId: displayWindowId, subscriptionId: displaySubscription })
+    : undefined;
   const live = presentation.live;
   const run = live ? view.document.domain.currentRun : null;
   const responding = conversationResponding(agent, view.document.domain);
@@ -278,9 +283,7 @@ export function ConversationView({ contentPalette = palettes, actions, active, e
       after={hasSurfaces && <div className="a2ui-surfaces" role="region" aria-label="Conversation surfaces">
         {display.view.kind === 'unavailable' && <div><p role="status">{display.view.reason}</p><button type="button" onClick={display.refresh}>Refresh surfaces</button></div>}
         {surfaces.map(publication => <SurfaceContent key={JSON.stringify([active.scope.hostId, active.scope.conversationId, publication.surfaceId])}
-          entry={{ kind: 'a2ui', publication }} dispatch={connected && display.windowId && displaySubscription
-            ? action => actions.a2uiAction({ ...action, windowId: display.windowId!, subscriptionId: displaySubscription })
-            : undefined} />)}
+          entry={{ kind: 'a2ui', publication }} dispatch={dispatchSurfaceAction} />)}
       </div>} selection={contentLayout} conversationKey={conversationKey} modules={modules} nativeTranscript={nativeTranscript}
       transcript={<CustomizationTranscript selection={transcript} conversationKey={conversationKey}
         context={context}

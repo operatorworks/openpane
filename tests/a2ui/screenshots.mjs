@@ -8,6 +8,7 @@ import { chromium } from 'playwright';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import { fixtureCheckpoints, fixturePage, fixtures, fontPath } from './browser-harness.mjs';
+import { publication } from './transport-fixture.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const output = join(here, '../../test-results/a2ui');
@@ -43,11 +44,12 @@ try {
       try {
         const passing = fixtureCheckpoints(fixture).filter(checkpoint => checkpoint.publication !== null);
         if (fixture.id === 'rejections') {
-          const last = passing.at(-1);
-          passing.push({ id: 'invalid-fallback', expect: {}, publication: { ...last.publication,
-            revision: last.publication.revision + 1,
-            event: { ...last.publication.event, content: { a2ui_operations: [{}] } },
-          } });
+          const checkpoint = passing.find(entry => entry.id === 'last-good');
+          assert.ok(checkpoint, 'Invalid fallback must follow the last-good fixture');
+          const { surfaceId, position, sequence, revision } = checkpoint.publication;
+          passing.push({ id: 'invalid-fallback', expect: {}, publication: publication({
+            surfaceId, position, sequence: sequence + 1, revision: revision + 1, operation: {},
+          }) });
         }
         for (const checkpoint of passing) {
           const locator = await harness.draw(checkpoint.publication);
@@ -96,7 +98,7 @@ try {
       } finally { await harness.context.close(); }
     }
   }
-  const metadata = { image: pinnedImage, platform: process.platform, arch: process.arch, node: process.version,
+  const metadata = { expectedImage: pinnedImage, platform: process.platform, arch: process.arch, node: process.version,
     playwright: playwrightVersion, chromium: chromiumBuild, fontSha256, captures };
   await outputFile(update || missing.length ? 'candidate' : '.', 'metadata.json', JSON.stringify(metadata, null, 2) + '\n');
   if (missing.length) throw new Error('missing-baseline: ' + missing.join(', '));

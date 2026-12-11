@@ -135,6 +135,32 @@ test('renderer allows a corrected action after pre-admission refusal and keeps t
   assert.deepEqual(harness.errors, []);
 });
 
+test('a settled interaction releases its old revision regardless of response order', async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const [initial, updated] = fixtureCheckpoints(fixtures[0]);
+  for (const settlesFirst of [true, false]) {
+    const harness = await fixturePage(browser);
+    try {
+      const region = await harness.draw(initial.publication);
+      const submit = region.getByRole('button', { name: 'Submit', exact: true });
+      await harness.page.evaluate(() => window.holdNextAction());
+      await submit.press('Enter');
+      await region.getByText('Sending interaction…', { exact: true }).waitFor();
+      if (settlesFirst) {
+        await harness.page.evaluate(() => window.finishHeldAction());
+        await region.getByText('The host refused this interaction.', { exact: true }).waitFor();
+        await harness.draw(updated.publication);
+      } else {
+        await harness.draw(updated.publication);
+        assert.equal(await submit.isDisabled(), true);
+        await harness.page.evaluate(() => window.finishHeldAction());
+      }
+      await wait(() => submit.isEnabled(), 'settled interaction from earlier revision releases control');
+    } finally { await harness.context.close(); }
+  }
+});
+
 test('host-owned MCP Apps boundary preserves tool output without execution or resource fetching', async t => {
   const browser = await chromium.launch();
   t.after(() => browser.close());

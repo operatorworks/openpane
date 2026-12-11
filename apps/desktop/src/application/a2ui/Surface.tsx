@@ -51,22 +51,31 @@ class SurfaceErrorBoundary extends Component<BoundaryProps, BoundaryState> {
   override render() { return this.state.failed ? <p role="status">Surface unavailable</p> : this.props.children; }
 }
 
-interface Interaction { readonly action: Action; readonly message: string; readonly retry: boolean }
-const pending = 'Sending interaction…';
+type FinishedInteraction = {
+  readonly action: Action;
+  readonly kind: 'retryable' | 'settled';
+  readonly message: string;
+};
+type Interaction = { readonly kind: 'sending'; readonly action: Action } | FinishedInteraction;
 
-function outcome(result: A2uiActionResult): { readonly message: string; readonly retry: boolean } {
+function outcome(action: Action, result: A2uiActionResult): FinishedInteraction {
   switch (result.kind) {
-    case 'in-flight': return { message: 'Interaction is still pending.', retry: true };
-    case 'not-admitted': return { message: 'Interaction was not admitted.', retry: true };
-    case 'prior': return { ...outcome(result.result), retry: false };
-    case 'rejected': return { message: 'The host refused this interaction.', retry: false };
-    case 'receipt': return {
-      message: result.receipt.state.kind === 'pending' ? 'Interaction is pending.'
-        : result.receipt.state.kind === 'uncertain' ? 'Interaction status is uncertain.'
-          : result.receipt.state.kind === 'rejected' || result.receipt.state.kind === 'not-dispatched'
-            ? 'The host refused this interaction.' : 'Interaction sent.',
-      retry: result.receipt.state.kind === 'pending' || result.receipt.state.kind === 'uncertain',
-    };
+    case 'in-flight':
+      return { action, kind: result.requestId === action.requestId ? 'retryable' : 'settled', message: 'Interaction is still pending.' };
+    case 'not-admitted':
+      return { action: { ...action, requestId: result.requestId }, kind: 'retryable', message: 'Interaction was not admitted.' };
+    case 'prior': return { ...outcome(action, result.result), kind: 'settled' };
+    case 'rejected': return { action, kind: 'settled', message: 'The host refused this interaction.' };
+    case 'receipt':
+      switch (result.receipt.state.kind) {
+        case 'pending': return { action, kind: 'retryable', message: 'Interaction is pending.' };
+        case 'uncertain': return { action, kind: 'retryable', message: 'Interaction status is uncertain.' };
+        case 'rejected':
+        case 'not-dispatched': return { action, kind: 'settled', message: 'The host refused this interaction.' };
+        case 'accepted':
+        case 'completed': return { action, kind: 'settled', message: 'Interaction sent.' };
+        case 'abandoned': return { action, kind: 'settled', message: 'Stopped checking this interaction.' };
+      }
   }
 }
 
@@ -103,16 +112,13 @@ export function ConversationSurface({ publication, dispatch }: { readonly public
       catch { setActionError('This interaction is too long. Shorten the field and try again.'); return; }
     }
     setActionError('');
-    if (previous && (!previous.retry || previous.action.requestId !== action.requestId)) return;
-    const sending = { action, message: pending, retry: false };
+    if (previous && (previous.kind !== 'retryable' || previous.action.requestId !== action.requestId)) return;
+    const sending = { kind: 'sending', action } as const;
     interactions.current.set(action.componentId, sending);
     refresh(value => value + 1);
-    let result, retryAction = action;
+    let result: FinishedInteraction;
     try {
-      const response = await handler(action);
-      result = outcome(response);
-      if (response.kind === 'not-admitted') retryAction = { ...action, requestId: response.requestId };
-      if (response.kind === 'in-flight' && response.requestId !== action.requestId) result = { ...result, retry: false };
+      result = outcome(action, await handler(action));
     }
     catch (error) {
       if (error instanceof ServiceError && (error.kind === 'invalid' || error.kind === 'forbidden')) {
@@ -122,10 +128,11 @@ export function ConversationSurface({ publication, dispatch }: { readonly public
         refresh(value => value + 1);
         return;
       }
-      result = { message: error instanceof ServiceError ? error.message : 'Interaction could not be confirmed.', retry: true };
+      result = { action, kind: 'retryable', message: error instanceof ServiceError ? error.message : 'Interaction could not be confirmed.' };
     }
     if (interactions.current.get(action.componentId) !== sending) return;
-    interactions.current.set(action.componentId, { action: retryAction, ...result });
+    if (result.kind === 'settled' && current.current?.revision !== action.revision) interactions.current.delete(action.componentId);
+    else interactions.current.set(action.componentId, result);
     refresh(value => value + 1);
   }
 
@@ -141,7 +148,7 @@ export function ConversationSurface({ publication, dispatch }: { readonly public
       focus.current = { id: active.dataset.a2uiControl ?? null, tag: active.tagName, ...(selection ? { selection } : {}) };
     }
     for (const [id, interaction] of interactions.current) {
-      if (!interaction.retry && interaction.message !== pending) interactions.current.delete(id);
+      if (interaction.kind === 'settled') interactions.current.delete(id);
     }
     setActionError('');
     try {
@@ -217,8 +224,8 @@ export function ConversationSurface({ publication, dispatch }: { readonly public
           </SurfaceErrorBoundary>}
     {actionError && <p role="status">{actionError}</p>}
     {[...interactions.current.values()].map(interaction => <div key={interaction.action.componentId}>
-      <p role="status">{interaction.message}</p>
-      {interaction.retry && dispatch && <button type="button" onClick={() => void interact(interaction.action)}>Retry interaction</button>}
+      <p role="status">{interaction.kind === 'sending' ? 'Sending interaction…' : interaction.message}</p>
+      {interaction.kind === 'retryable' && dispatch && <button type="button" onClick={() => void interact(interaction.action)}>Retry interaction</button>}
     </div>)}
   </section>;
 }

@@ -45,13 +45,16 @@ export function PersonalizationSettings({ state, customizations, namespaces }: {
   function selectExport(text: string) { exportRequest.current++; setExported(text); }
   async function exportArchivedPalettes() {
     const request = ++exportRequest.current;
+    const feedback = ++feedbackRequest.current;
     setExported('');
     try {
       const text = await session.exportArchivedPalettes();
       if (request !== exportRequest.current) return;
-      if (text === null) report('This profile has no archived palette store.');
-      else setExported(text);
-    } catch { if (request === exportRequest.current) report('Could not export archived palettes.'); }
+      if (text !== null) setExported(text);
+      else if (feedback === feedbackRequest.current) setMessage('This profile has no archived palette store.');
+    } catch {
+      if (request === exportRequest.current && feedback === feedbackRequest.current) setMessage('Could not export archived palettes.');
+    }
   }
   function previewPalette() {
     try {
@@ -105,16 +108,19 @@ export function PersonalizationSettings({ state, customizations, namespaces }: {
       </div>
       <p>Imported namespace/name are declared metadata, not verified publisher identity. Palettes contain colors only and never enable code.</p>
       {document.palette.kind === 'imported' && <p>Selected palette: {document.palette.digest}</p>}
-      <ul className="palette-list">{saved?.palettes.map((resource, index) => <li key={index}>
-        {resource.kind === 'ready' ? <>
-          <strong>{resource.document.$extensions[paletteExtension].label}</strong> · {resource.document.$extensions[paletteExtension].namespace}/{resource.document.$extensions[paletteExtension].name} · {resource.digest.slice(0, 12)}
-          <div className="personalization-controls">
-            <button data-openpane-part="button" aria-label={`Select ${resource.document.$extensions[paletteExtension].label} ${resource.digest.slice(0, 12)}`} disabled={palettesUnavailable} onClick={() => void perform(session.selectPalette(resource.digest))}>Select</button>
-            <button data-openpane-part="button" aria-label={`Export ${resource.document.$extensions[paletteExtension].label} ${resource.digest.slice(0, 12)}`} onClick={() => selectExport(resource.text)}>Export palette</button>
-          </div>
-        </> : <p role="alert">{resource.digest.slice(0, 12)}: {resource.diagnostic}</p>}
-        <button data-openpane-part="button" aria-label={resource.kind === 'ready' ? `Remove palette ${resource.digest.slice(0, 12)}` : `Remove unavailable palette ${index + 1} ${resource.digest.slice(0, 12)}`} disabled={palettesUnavailable} onClick={() => void perform(session.removePalette(resource.key))}>Remove</button>
-      </li>)}</ul>
+      <ul className="palette-list">{saved?.palettes.map((resource, index) => {
+        const { label, namespace, name } = resource.kind === 'ready' ? resource.document.$extensions[paletteExtension] : {};
+        return <li key={index}>
+          {resource.kind === 'ready' ? <>
+            <strong>{label}</strong> · {namespace}/{name} · {resource.digest.slice(0, 12)}
+            <div className="personalization-controls">
+              <button data-openpane-part="button" aria-label={`Select ${label} ${resource.digest.slice(0, 12)}`} disabled={palettesUnavailable} onClick={() => void perform(session.selectPalette(resource.digest))}>Select</button>
+              <button data-openpane-part="button" aria-label={`Export ${label} ${resource.digest.slice(0, 12)}`} onClick={() => selectExport(resource.text)}>Export palette</button>
+            </div>
+          </> : <p role="alert">{resource.digest.slice(0, 12)}: {resource.diagnostic}</p>}
+          <button data-openpane-part="button" aria-label={resource.kind === 'ready' ? `Remove palette ${resource.digest.slice(0, 12)}` : `Remove unavailable palette ${index + 1} ${resource.digest.slice(0, 12)}`} disabled={palettesUnavailable} onClick={() => void perform(session.removePalette(resource.key))}>Remove</button>
+        </li>;
+      })}</ul>
       <label data-openpane-part="field-label">Palette JSON<textarea data-openpane-part="textarea" aria-label="Palette JSON" className="personalization-json" value={paletteText} onChange={event => { fileIntents.current.palette++; setPaletteText(event.target.value); setPreview(null); }} /></label>
       <label data-openpane-part="field-label">Import palette file<input data-openpane-part="input" type="file" accept="application/json,.json" onChange={event => void readFile(event, 'palette')} /></label>
       <button data-openpane-part="button" onClick={previewPalette}>Preview palette</button>

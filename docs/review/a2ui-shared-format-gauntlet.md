@@ -224,7 +224,7 @@ The continuation's scoped probes and source inspection resolved context omission
 
 The pass began with fresh packets at the verified correctness commit `ca20d50af04f399df04a386dff9f844b4a6da120`, against the same merge base. It uses the three planned subscription seats with the same input hash within each packet. The 20 packets range up to 202,756 characters. The packet inventory, manifests and full reports are temporary artifacts in `/tmp/openpane-a2ui-resume.wcx2ZI/maintainability`.
 
-The two catalog and two decision packets, desktop browser packet and all three desktop coverage packets have complete reports from all three seats. Remaining units are in progress.
+The two catalog and two decision packets, desktop browser packet, all three desktop coverage packets, renderer packet and first two shell packets have complete reports from all three seats. Remaining units are in progress.
 
 | Finding and seats | Disposition and evidence |
 | --- | --- |
@@ -281,6 +281,18 @@ The two catalog and two decision packets, desktop browser packet and all three d
 | Version-1 upgrade fixture derives historical preferences from current defaults (Sol, desktop-coverage-03) | Verified. Seed the historical document explicitly and read the archived bytes through the supported export API after reset. The probe verifies the original key and value and the retained palette reference. |
 | The archived palette is absent from the active snapshot (Grok, desktop-coverage-03) | Intentional WP1 fallback and raw-export policy. The revised browser test exercises the actual archive export method and verifies that raw storage remains outside the active palette library. |
 | Recovery test has a stale Chats wait and redundant second navigation (Grok, desktop-coverage-03) | Duplicates of the accepted Opus and Sol window recovery findings. The updated tests assert editor readiness, recovered draft and scope through reload, and preservation of the original active route. |
+| Interaction lifecycle relies on display copy and the order of response and revision arrival (Opus, Sol, desktop-renderer-01) | Verified. Model sending, retryable and settled explicitly. When a terminal result arrives for an older revision, release its local control lock. The browser test holds the response and exercises both arrival orders. A local unresolved action keeps its original request identity. |
+| A new durable receipt state could silently appear sent (Opus, desktop-renderer-01) | Verified. Mapped the current receipt state union exhaustively. An abandoned receipt now indicates that checking stopped, without asserting provider execution. |
+| Unavailable MCP App branch and key are speculative (Opus, desktop-renderer-01) | Rejected as the same explicit WP5 boundary decision recorded for catalog-01 and desktop-browser-01. The unavailable presentation is scope-limited and tested. |
+| A foreign pending interaction should keep the current control permanently blocked across revisions (Grok, desktop-renderer-01) | Rejected. A foreign result settles this local attempt without authority to retry another request. Its UI lock applies to that revision. A new host publication creates a new revision with independent action admission, and the host still fences any earlier attempt. A matching local pending receipt remains recoverable using its original identity. |
+| Invalid-fallback fixture also violates its publication envelope and depends on whichever checkpoint passed last (Sol, Grok, desktop-renderer-01) | Verified. Pin the named last-good checkpoint and use the publication helper for fresh sequence and identity. The malformed A2UI operation is the only invalid part. The portable fixture stays focused on host-operated schema inputs. |
+| Capture metadata presents the pinned image digest as measured provenance (Sol, desktop-renderer-01) | Verified. The metadata labels the pinned value as the expected image. The CI job and original comparison run provide actual launcher provenance. |
+| Retired appearance checks are scattered through staging and reporting (Opus, Sol, desktop-shell-01) | Deferred with WP-F1. The real host normalizes retired state before delivery, and the retained renderer path provides a defensive builtin fallback. The planned cleanup must inventory builtin, executable and native recovery before removing the legacy effect. |
+| Palette list repeats the full metadata namespace path (Opus, desktop-shell-01) | Verified. Read each resource's metadata once and use its label, namespace and name in the list and control labels. |
+| Surface dispatch eligibility is hidden inside the render map (Opus, desktop-shell-01) | Verified. Derive the dispatcher once from connection, bound window and ready subscription. Removed the non-null assertion and kept the controller's independent admission guard. |
+| Display paging keeps a redundant backlog flag (Sol, desktop-shell-01) | Duplicate of the display client simplification verified with partial snapshot and reconnect cases. |
+| A slow archive export can replace newer palette feedback (Sol, desktop-shell-01) | Verified from the independent export and feedback counters. Archive failure and missing-store messages now respect the feedback generation while successful JSON still respects the export generation. |
+| Defensive rendering of a synthetic retired selection hides restore and skips acknowledgement (Grok, desktop-shell-01) | Duplicate of the rejected correctness claim. Host startup normalizes all saved retired selections before serving them. The local fallback avoids applying or acknowledging archived styles. WP-F1 owns removing unreachable branches. |
 
 The shared catalog changes passed the full repository verification with Node 24.22.3 and npm 11.19.1. The focused contract, SDK and browser test set passed 43 cases. The full rerun passed 5,016 tests with 20 skipped and zero failures. Protocol conformance and whitespace checks passed.
 
@@ -289,3 +301,6 @@ The browser and display checkpoint passed 10 focused browser and client tests, 7
 
 
 The transport naming and palette and window fixture cleanup passed 103 focused cases and three additional archived-data and window recovery checks. Full verification passed again with 5,018 passing, 20 skipped and zero failures. The native relay cleanup changes local names and diagnostics. Wire formats and the Rust request decoder retain their qualified shape.
+
+
+The interaction lifecycle and shell cleanup passed 13 focused renderer and protocol cases. The synthetic fallback passed publication validation and failed A2UI payload validation as intended. Full verification passed with 5,019 passing tests, 20 skipped and zero failures. The archived export feedback now follows the same ordering as other Settings feedback.
