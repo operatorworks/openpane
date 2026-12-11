@@ -23,3 +23,9 @@ comparison failures.
 To generate candidates in CI, select the Verify workflow's `generate_a2ui`
 input. Leave `a2ui_fixtures` empty to capture all fixtures. Review both modes
 before copying candidate PNGs to `baselines/linux-arm64/`.
+
+Bootstrap candidates came from Verify run [48845940639](https://github.com/operatorworks/openpane/actions/runs/48845940639).
+The reviewed PNGs were added in `04b0964`. Run [48846425108](https://github.com/operatorworks/openpane/actions/runs/48846425108)
+found 28 one-level RGB differences on antialiased borders. The software raster
+configuration in `0b0cb2e` kept all PNG bytes unchanged. The read-only A2UI
+comparison job matched all 20 of them in run [48846975893](https://github.com/operatorworks/openpane/actions/runs/48846975893).

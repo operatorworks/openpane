@@ -2,7 +2,7 @@ name: Verify
 
 on:
   push:
-    branches: [main, feat/a2ui-shared-format]
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
