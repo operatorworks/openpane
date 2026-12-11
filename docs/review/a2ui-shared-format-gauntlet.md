@@ -1,6 +1,6 @@
 # A2UI shared-format delivery and review
 
-WP1 through WP5 are implemented and pushed on `feat/a2ui-shared-format`. Full repository verification passed for the reviewed fixes at `6cd0a2f76b9cdee90069309ab5f5846a76a59e4a`. The correctness pass stopped at the repeated Grok timeout. Maintainability remains pending.
+WP1 through WP5 are implemented and pushed on `feat/a2ui-shared-format`. Full repository verification passed for the reviewed fixes at `6cd0a2f76b9cdee90069309ab5f5846a76a59e4a`. The initial correctness attempt stopped at repeated Grok timeouts. The continuation completed the outstanding dependency and desktop scope. Maintainability is the remaining review pass.
 
 ## Delivery
 
@@ -61,7 +61,7 @@ iOS consumes the shared colors. Native A2UI rendering requires a qualified SDK, 
 
 Target `feat/a2ui-shared-format` against merge base `739814af7147e6fb303003a593d72eecf0982fab` from `origin/main`. Opus selected all three requested seats for both passes because the branch spans renderer, protocol, durable authority and dependency boundaries. The planned review used the Opus, Sol and Grok subscription CLIs with `CLAUDE_CODE_OAUTH_TOKEN` removed for each call. No reviewer substitution was used. Planning, packet hashes, reports and retry manifests are in `/tmp/openpane-a2ui-gauntlet.K3Icjz`.
 
-The correctness gate is incomplete. Grok completed catalog, host and decisions packets and the augmented decisions packet. It timed out on the dependencies packet after 600 seconds and again on the identical packet after 720 seconds. The original desktop packet also exceeded Sol's 1,048,576-character input limit on both attempts, and Grok timed out on that packet twice. The desktop split restored Opus and Sol coverage for renderer, native wire and desktop tests. Grok timed out on those split packets and on the augmented catalog, dependencies, host, desktop and native packets. Sol's augmented dependency reply failed request-ID validation. The repeated dependency timeout triggered the skill's stop gate. It was a timeout rather than documented subscriber exhaustion. The outstanding Grok retry for the desktop tests was cancelled at that gate. Maintainability remains pending behind the correctness checkpoint.
+In the initial attempt, Grok completed catalog, host and decisions packets and the augmented decisions packet. It timed out on the dependencies packet after 600 seconds and again on the identical packet after 720 seconds. The original desktop packet also exceeded Sol's 1,048,576-character input limit on both attempts, and Grok timed out on that packet twice. The desktop split restored Opus and Sol coverage for renderer, native wire and desktop tests. Grok timed out on those split packets and on the augmented catalog, dependencies, host, desktop and native packets. Sol's augmented dependency reply failed request-ID validation. The repeated dependency timeout triggered the skill's stop gate. It was a timeout rather than documented subscriber exhaustion. The outstanding Grok retry for the desktop tests was cancelled at that gate. The continuation below records how the pending scope was restored.
 
 ### Coverage limits
 
@@ -151,7 +151,7 @@ The remediation checkpoint was committed with the tested tree and parent `d6e4f1
 
 The continuation started from `4719711061ec0eff1f6430ca98d0efbf23884c89` with the original pinned merge base. It reuses the completed Opus and Sol reviews and the completed Grok catalog, host and decision reviews. Grok is reviewing the outstanding dependency and desktop scope in smaller, sequential packets. Packet files, SHA-256 inventory, manifests and reports are kept in `/tmp/openpane-a2ui-resume.wcx2ZI`. The subscription runner requests `grok-4.7` with high reasoning effort and removes `CLAUDE_CODE_OAUTH_TOKEN`. No reviewer substitution was used.
 
-The browser/client, first three desktop test packets, all three dependency packets, renderer and native packets completed. The first three shell packets also completed, two on retry. Correctness coverage remains open for shell batches 04 and 05 and desktop coverage batch 01. The following dispositions and test changes have been verified.
+The browser/client, first three desktop test packets, all three dependency packets, renderer and native packets completed. The first three shell packets also completed, two on retry. All 15 resumed Grok packets completed. The following dispositions and test changes have been verified.
 
 | Finding and seat | Disposition and evidence |
 | --- | --- |
@@ -174,6 +174,9 @@ The browser/client, first three desktop test packets, all three dependency packe
 | Controller can send after its last rendered connection state expires or report success after disposal (Grok, desktop-shell-batch-02) | Verified at the callable controller boundary. The controller rechecks application availability, active target, feed connection and agent readiness, and uses the existing session result guard. The fixture verifies zero writes after disconnection and rejects a result delivered after disposal. |
 | Malformed delivery context crashes the view hook (Grok, desktop-shell-batch-02) | Rejected after tracing the two producers. Both publish JSON strings from parsed window contexts, and neither backend passes raw text through to the hook. `null` represents unavailable context. |
 | Version-1 imported palette selection remains in saved preferences (Grok, desktop-shell-batch-03) | Intentional WP1 behavior. Keep the preference and provide the builtin fallback with a visible missing-selection diagnostic and explicit recovery. The old store remains raw archive data. The proposed automatic rewrite conflicts with the plan's no-migration decision. |
+| Completing snapshot may deliver a cursor below its captured high water (Grok, desktop-shell-batch-04) | Duplicate of the rejected shell-batch-02 snapshot finding. `parseDisplayPage` requires equality before a real delivery reaches `DisplayClient`. |
+| Completed snapshot may stop fetching below high water (Grok, desktop-shell-batch-05) | Duplicate of the rejected shell-batch-02 snapshot finding. The production parser enforces snapshot cursor equality. |
+| Host read-only action fence runs on each admission attempt and could consume a replay (Grok, desktop-shell-batch-05) | Rejected after tracing the sole caller. The fence checks current display presence, scope, revision and control without mutating admission state. Retrying after asynchronous blocker settlement must recheck those conditions. The action handler looks up a durable receipt before calling submit, so replay recovery bypasses the admission hook. The handling of blocker settlement failures predates the branch. |
 
 After the test changes, `npm run tokens:check && npm run verify && npm run protocol:check && git diff --check` passed with Node 24.22.3 and npm 11.19.1. The full suite reported 5,011 passing, 20 skipped and zero failures. The retained arm64 PNGs and harness match the recorded CI comparison inputs, and this checkpoint changes only tests and this report. The local SDK recheck passed all four tests.
 
@@ -184,3 +187,29 @@ The new native and renderer reports flagged omitted cross-unit source. The origi
 
 
 The archive fix in `d24c8d2` passed all 13 palette browser cases and full local verification with 5,013 passing, 20 skipped and zero failures. Six focused controller and display tests passed. The first full controller run had a Coworkers browser timeout at its post-reload message selector. The same test passed in isolation and in the full retry. The retry used the same pinned toolchain and commands under `taskset -c 0-3` to reduce test concurrency. It passed with 5,014 tests passing, 20 skipped, zero failures, and a matching protocol report. The shell reports and scope inventory are in the continuation artifacts. The open reviews are separate from these verified remediation commits.
+
+
+### Correctness continuation coverage
+
+The owner requested targeted reruns for the outstanding Grok dependency and desktop scope. The resumed packets re-partition that scope for Grok and therefore have different hashes from the completed Opus and Sol packets. The original and continuation manifests preserve both sets of hashes. The complete base catalog, host and decision reports remain the coverage for those units. The earlier augmented context manifests and their failures remain recorded above.
+
+| Packet | SHA-256 prefix | Grok result |
+| --- | --- | --- |
+| desktop-browser-01 | `6976bd20094624b3` | attempt 1 complete (4 findings, 4 context gaps) |
+| desktop-coverage-01 | `3bf7306c7567ab25` | attempt 1 complete (3 findings, 5 context gaps) |
+| desktop-coverage-02 | `c012e1924b5c9f06` | attempt 1 complete (1 findings, 2 context gaps) |
+| desktop-coverage-03 | `2137aa0d0a249690` | attempt 1 complete (0 findings, 0 context gaps) |
+| desktop-coverage-batch-01 | `933c867d6bf91d36` | attempt 1 complete (0 findings, 0 context gaps) |
+| desktop-renderer-01 | `216cb6e714d22209` | attempt 1 complete (3 findings, 2 context gaps) |
+| desktop-shell-batch-01 | `f5e82a626fda1163` | attempt 1 timed out after 960 seconds, then attempt 2 complete (2 findings, 4 context gaps) |
+| desktop-shell-batch-02 | `ffb8598d7253e51e` | attempt 1 complete (5 findings, 3 context gaps) |
+| desktop-shell-batch-03 | `888dbdbff1719a98` | attempt 1 timed out after 960 seconds, then attempt 2 complete (1 findings, 2 context gaps) |
+| desktop-shell-batch-04 | `354371a9b4adb6a4` | attempt 1 complete (1 findings, 4 context gaps) |
+| desktop-shell-batch-05 | `97cdaf291895fedd` | attempt 1 complete (2 findings, 3 context gaps) |
+| fork-01 | `711be1bd6588a271` | attempt 1 complete (0 findings, 0 context gaps) |
+| manifests-01 | `b223b4ae6cb09f05` | attempt 1 complete (0 findings, 0 context gaps) |
+| native-01 | `d87ce541f067cef6` | attempt 1 complete (0 findings, 3 context gaps) |
+| theme-ci-01 | `b56408d7c8a794ec` | attempt 1 complete (0 findings, 0 context gaps) |
+
+
+The continuation's scoped probes and source inspection resolved context omissions using the complete page and action contracts, the actual browser and native transport consumers, the fixture generator, the registry SDK smoke test, and the WP1 storage and fallback decisions. Full packaged macOS execution and a fresh Linux arm64 screenshot run are platform-limited. The full local verification commands and all baseline bytes are recorded above.
