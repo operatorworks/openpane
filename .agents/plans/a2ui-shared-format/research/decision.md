@@ -31,3 +31,13 @@ The seats converged on host authority, scoped CLI, official React package and de
 ## Evidence-driven adjustments
 
 [Upstream and disposable probes](upstream-and-probes.md) records the working custom React component, binding update, AG-UI fork validation, exact image digest and CLI read-only checks. Shared application confirmation is unchanged. The published A2UI component application and font baseline checks are implementation gates.
+
+## Implementation decision for the 0.17.0 SDK gate
+
+Matt approved a local immutable Web Core fork after the registry package
+failed the empty-segment pointer and strict TypeScript checks. This supersedes
+the registry-only Web Core pin in WP4. Patch the TypeScript source at the
+upstream 0.17.0 tag and install a checksummed archive with its provenance in
+`vendor/a2ui/`. Use the exact registry React renderer once it passes both
+regressions with the fork. Keep the desktop-only shared Zod 3 installation
+scoped through the lockfile and preserve existing Zod 4 consumers.

@@ -1,0 +1,72 @@
+--- a/typescript/core/web_core/src/state/data-model.ts
++++ b/typescript/core/web_core/src/state/data-model.ts
+@@ -307,7 +307,7 @@
+       return path;
+     }
+     if (contextPath) {
+-      const base = contextPath.endsWith('/') ? contextPath : `${contextPath}/`;
++      const base = contextPath === '/' ? '/' : `${contextPath}/`;
+       return `${base}${path}`;
+     }
+     return `/${path}`;
+@@ -425,21 +425,19 @@
+   }
+
+   private normalizePath(path: string): string {
+-    const segments = path.split('/').filter(p => p.length > 0);
+-    return segments.length === 0 ? '/' : `/${segments.join('/')}`;
++    return path.startsWith('/') ? path : `/${path}`;
+   }
+
+   private parsePath(path: string): string[] {
+-    return path
+-      .split('/')
+-      .filter(p => p.length > 0)
+-      .map(rawSegment => {
+-        const segment = rawSegment.replace(/~([01])/g, (_, g) => (g === '1' ? '/' : '~'));
+-        if (FORBIDDEN_KEYS.has(segment)) {
+-          throw new A2uiDataError(`Forbidden path segment '${segment}' in path '${path}'.`, path);
+-        }
+-        return segment;
+-      });
++    const normalized = this.normalizePath(path);
++    if (normalized === '/') return [];
++    return normalized.slice(1).split('/').map(rawSegment => {
++      const segment = rawSegment.replace(/~([01])/g, (_, g) => (g === '1' ? '/' : '~'));
++      if (FORBIDDEN_KEYS.has(segment)) {
++        throw new A2uiDataError(`Forbidden path segment '${segment}' in path '${path}'.`, path);
++      }
++      return segment;
++    });
+   }
+
+   private notifySignals(path: string): void {
+--- a/typescript/core/web_core/src/resolution/data-context.ts
++++ b/typescript/core/web_core/src/resolution/data-context.ts
+@@ -320,7 +320,7 @@
+       return ctx.index;
+     }
+     if (typeof ctx.path === 'string') {
+-      const parts = ctx.path.split('/').filter(Boolean);
++      const parts = ctx.path.split('/');
+       if (parts.length > 0 && /^\d+$/.test(parts[parts.length - 1])) {
+         return parseInt(parts[parts.length - 1], 10);
+       }
+@@ -1835,15 +1835,7 @@
+     if (path.startsWith('/')) {
+       return path;
+     }
+-    let base = this.path;
+-    if (base.endsWith('/') && base.length > 1) {
+-      base = base.slice(0, -1);
+-    }
+-    if (path === '' || path === '.') {
+-      return base || '/';
+-    }
+-    if (base === '/') base = '';
+-
+-    return `${base}/${path}`;
++    if (path === '' || path === '.') return this.path || '/';
++    return DataModel.resolvePath(path, this.path);
+   }
+ }
