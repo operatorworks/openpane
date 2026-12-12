@@ -1,0 +1,11 @@
+# Panel execution and provenance
+
+The implementation-plan helper's `doctor` ran before proposals. Opus and Sol were ready; the PATH-default `cursor-agent` was a different executable without the required Cursor flags. Inspection found an already installed genuine Cursor CLI. Prepending its version directory to PATH for helper invocations made all three seats ready. No binaries, login state, credential store, configuration, API billing or default command links were changed. Models fable and astra were never selected.
+
+Proposal pass 1: fresh concurrent CLI sessions, identical packet; Opus via Claude alias `opus`, Sol via Codex `gpt-6.1-sol`, Grok via Cursor `grok-4.7-high`. The helper uses isolated disposable directories, tool-free/read-only contracts, existing subscription login routes and child-only removal of API-key/endpoint environment variables. No seat delegated or implemented code. Metadata distinguishes requested from reported identity; Sol does not return independent model identity. No native-subagent usage-limit fallback was needed.
+
+Refinement and any focused follow-up use fresh sessions with shared selected snapshots, not the earlier proposal contexts. Packet hashes and complete response text are retained. Tool transport success is separate from caller validation of response coverage.
+
+Privacy: raw CLI transport logs and original machine-specific metadata are retained outside source control. Committed metadata has portable CLI/output paths and omits runtime session identifiers; response text and exact packet bytes are retained unless a documented privacy redaction is required. This protects local paths and session details while preserving model requests, returned identity, result, timings and prompt hashes. Source input context files remain private; their filenames/hashes and a portable request/evidence transcription are committed instead of unrelated personal information.
+
+Grok refinement pass 1 hit exit 124 at the helper default 600-second generation deadline, with reasoning but no terminal answer. One bounded retry uses the identical packet and `grok-4.7-high`, changing only timeout to 1200 seconds. Failed evidence is preserved and does not count as review completion.

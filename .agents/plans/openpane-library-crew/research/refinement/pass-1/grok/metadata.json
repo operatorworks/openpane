@@ -1,0 +1,23 @@
+{
+  "seat": "grok",
+  "requested_model": "grok-4.7-high",
+  "status": "failed",
+  "started_at": "2026-12-12T15:04:43.549417+00:00",
+  "prompt_sha256": "6a99805413e5b7e28a89dbab262d5e86cad58a17c1b29f4d76edcba06c9f8356",
+  "reported_model": null,
+  "command": [
+    "cursor-agent",
+    "--print",
+    "--trust",
+    "--mode",
+    "ask",
+    "--output-format",
+    "stream-json",
+    "--model",
+    "grok-4.7-high",
+    "<prompt>"
+  ],
+  "exit_code": 124,
+  "error": "CLI exited 124; inspect per-seat logs",
+  "duration_seconds": 616.27
+}

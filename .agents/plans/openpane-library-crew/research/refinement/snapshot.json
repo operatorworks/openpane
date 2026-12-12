@@ -1,0 +1,69 @@
+{
+  "phase": "focused-follow-up",
+  "review_status": "all-three-cli-followups-complete; final-corrections-blocked-on-H5-contract-verification",
+  "packet": "pass-2/prompt.md",
+  "packet_sha256": "5098c27a15b8a6fbbf07fbeb68306ae9830bcd3ff3a8a220544d6ed08c9193be",
+  "packet_bytes": 98173,
+  "numbered_files": {
+    "00-overview.md": "48107dab2d1959332b2cda5e55bb97c75f65b383df50dd63ef29bc4dcb69ee0f",
+    "01-readiness-and-a2ui.md": "a26632853ae7c426f5d5daf29daf5b9e731866478016a20fe7462594ec153cad",
+    "02-packages-and-distribution.md": "1fefe7af3efe6884cf929228429c6b880b2e6cbb8f73dc55a0767c38cf0b4350",
+    "03-shell-contract-and-trust.md": "15dbad83e103197d5b311d365b11cd8590adac085e567d63c025ee110712af76",
+    "04-crew-gateway-and-state.md": "2b4fa190eba66345466f84a1f378b1e522e75ed4548789c5513f53b945b0fa07",
+    "05-crew-workbench.md": "d3d2915b67873b5d21e4ab9ced2e875b852dd955cb387f99e642401eab82c878",
+    "06-agent-authoring.md": "9fe8cc603b6e01123e93118ee8f5546f8cfb29ce840aaa0862dd91e9a0276ed7",
+    "07-macos-shell.md": "92fc921df22ed213e8bf9320aec35ef822a71f768e619295d4b0fb3c33c76a7a",
+    "08-qualification-and-demo.md": "3e4d19e0abf50a2ca1d1e4b6afc492fc0732b4237d691fc5fa3613122de43c5d",
+    "09-execution-handoff.md": "90371c7b7808c2cb3a25c553404cd94800587554796bf0197e3c73194ce77e0e"
+  },
+  "crew_pointer_sha256": "cc61f2cb0141b9f22d97fb503d526e102fdf567ec72865bec1bc58d3d2408ee1",
+  "source_revisions": {
+    "openpane": "739814af7147e6fb303003a593d72eecf0982fab",
+    "crew": "9d6aea13f42ec101a850b5037344e893c977b6c0",
+    "pr148": "789dc02fe97e77cbc9683f5ffd2daf4ab4907bb4"
+  },
+  "post_snapshot_changes": [
+    {
+      "files": [
+        "02-packages-and-distribution.md",
+        "03-shell-contract-and-trust.md",
+        "04-crew-gateway-and-state.md",
+        "09-execution-handoff.md"
+      ],
+      "reason": "H5: explicit signed recoveryEpoch using existing RecoveryFence plus early shell contract exports; review/conformance still required before publication"
+    },
+    {
+      "files": [
+        "05-crew-workbench.md",
+        "06-agent-authoring.md",
+        "07-macos-shell.md",
+        "08-qualification-and-demo.md",
+        "09-execution-handoff.md"
+      ],
+      "reason": "Consistency: C4b/C5 fixtures first; only Q1 paid turns after joined Mac preflight; durable experience feed belongs to C2, executable assets to C6; C5 pin is O4"
+    },
+    {
+      "files": [
+        "00-overview.md"
+      ],
+      "reason": "Administrative coverage/hash/disposition receipt and explicit H5 readiness blocker"
+    }
+  ],
+  "review_responses": {
+    "opus": "pass-2/opus/response.md",
+    "sol": "pass-2/sol/response.md",
+    "grok": "pass-2/grok/response.md"
+  },
+  "final_numbered_files": {
+    "00-overview.md": "4884d657d8311a32ba09de00dfbda9068afc2ca61b3654f119eb874ee73ba3b7",
+    "01-readiness-and-a2ui.md": "a26632853ae7c426f5d5daf29daf5b9e731866478016a20fe7462594ec153cad",
+    "02-packages-and-distribution.md": "eb31e7546d0dbf8185554a3c0f14c644156bb865385d9eef3434726fe3023698",
+    "03-shell-contract-and-trust.md": "2a3616b9b99fd8eea9ab9e204d17926c20659c579dbff0054173888349423d80",
+    "04-crew-gateway-and-state.md": "e40ef2e646354a6d945fb011019fab5df6f8034f53a84729b6843d5a34eb1ef5",
+    "05-crew-workbench.md": "93adb9be69096e91cb185a4651da08719baec5161dec4bf4b6d7f990e7bc1b99",
+    "06-agent-authoring.md": "559a47b7d37f56a444cb9bf4cc8e361571255099550fc3d336bd903a220825c1",
+    "07-macos-shell.md": "b7c538c8feb567435654387e01b81f0795e9e2368d115cb4e4eb4fd05952aef4",
+    "08-qualification-and-demo.md": "32690381ec6badf998abbdfdc1a9df8831ac1126b77d00bb689c577a84d4950d",
+    "09-execution-handoff.md": "9286740b2db4cd430c5d72645d95e1fab1950e290d304d392bd2097ff7bfa85a"
+  }
+}
