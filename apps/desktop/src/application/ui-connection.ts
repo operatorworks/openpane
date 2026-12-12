@@ -11,7 +11,7 @@ const recoveryStorageKey = (host: UiRecoveryHost): string => `${UI_RECOVERY_KEY}
 
 export const sameDelivery = (a: UiClientSnapshot, b: UiClientSnapshot): boolean => a.selection.deliveryGeneration === b.selection.deliveryGeneration && a.selection.revision === b.selection.revision && a.bundle?.digest === b.bundle?.digest;
 export const sameFailureDelivery = (failed: UiClientSnapshot, current: UiClientSnapshot): boolean =>
-  sameDelivery(failed, current) && (!failed.envelope || failed.envelope.requestId === current.envelope?.requestId);
+  sameDelivery(failed, current) && (!failed.envelope || !current.envelope || failed.envelope.requestId === current.envelope.requestId);
 
 class UiServiceError extends Error { constructor(readonly code: string, message: string) { super(message); } }
 const definitiveRecoveryConflict = (error: unknown): error is UiServiceError => error instanceof UiServiceError && ['stale-revision', 'expired', 'conflict', 'invalid-input'].includes(error.code);
@@ -298,7 +298,7 @@ export class UiConnection {
     this.confirmed = null;
     this.update({ diagnostic: reason, validatedVisual: { kind: 'none' }, confirmedGeneration: null });
     this.painted = null;
-    this.failure = { state, reason: reason.slice(0, 500) || 'Appearance failed' };
+    this.failure = { state: { ...state, envelope: this.snapshot.state.envelope }, reason: reason.slice(0, 500) || 'Appearance failed' };
     await this.reportFailure();
   }
   private async reportFailure(): Promise<void> {

@@ -52,7 +52,10 @@ test('installed UI chunks include runtime CSS validation without importing host 
     assert.equal(read.code, 0, read.stderr); assert.equal(JSON.parse(read.stdout).receipt.requestId, requestId);
   }
   const asset = await fetch(`${host.origin}/ui-assets/${JSON.parse(applied.stdout).receipt.digest}/style.css`);
-  assert.equal(asset.status, 200); assert.match(await asset.text(), /data-openpane-experience/);
+  assert.equal(asset.status, 200); const assetBody = await asset.text(); assert.match(assetBody, /data-openpane-experience/);
+  assert.equal(Number(asset.headers.get('content-length')), Buffer.byteLength(assetBody));
+  const head = await fetch(asset.url, { method: 'HEAD' });
+  assert.equal(head.status, 200); assert.equal(head.headers.get('content-length'), asset.headers.get('content-length')); assert.equal(await head.text(), '');
   const stale = await command(installed, [...args.slice(0, -3), `${context.requestEpoch}:${randomUUID()}`, '--expected-revision', '0']);
   assert.equal(stale.code, 1); assert.equal(JSON.parse(stale.stderr).code, 'stale-revision');
   const conflict = await command(installed, ['ui', '--data-dir', host.directory, 'experience', 'refresh', '--request-id', requestId, '--expected-revision', '1']);
@@ -170,4 +173,12 @@ test('installed CLI reconciles a committed apply after the socket loses its resp
   assert.deepEqual(JSON.parse(retry.stdout).receipt, status.receipt);
   assert.equal(JSON.parse(retry.stdout).outcome, status.outcome);
   assert.equal((await requestUi(join(host.directory, 'ui.sock'), { op: 'context' })).revision, 1);
+});
+
+
+test('apply rejects invalid request identity or revision before reading an open stdin', { timeout: 10000 }, async () => {
+  for (const args of [['--expected-revision', '0'], ['--request-id', '1:11111111-1111-4111-8111-111111111111', '--expected-revision', 'bad']]) {
+    const result = await command(cli, ['ui', '--data-dir', '/unreachable-fixture', 'experience', 'apply', '--stdin', ...args]);
+    assert.equal(result.code, 1); assert.equal(JSON.parse(result.stderr).code, 'invalid-input');
+  }
 });

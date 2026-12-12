@@ -17,6 +17,7 @@ import type { ConversationScope, DisplayDelivery, DeliveryEnvelope, DisplaySubsc
 
 const MAX_BUNDLES = 16, MAX_BUNDLE_BYTES = 32 * 1024 * 1024, MAX_RECEIPTS = 4096, MAX_METADATA_BYTES = 32 * 1024 * 1024;
 const PRESENCE_MS = 15000;
+const MAX_ASSET_PINS = MAX_BUNDLES * 64;
 interface Compaction { readonly fromEpoch: number; readonly toEpoch: number; readonly abandonWaits: boolean }
 interface StoreState {
   readonly version: 1; readonly profileId: string; readonly epoch: number; readonly recoveryGeneration: number;
@@ -93,6 +94,7 @@ export class UiStore {
         CREATE TABLE IF NOT EXISTS ui_bundles (digest TEXT PRIMARY KEY, value TEXT NOT NULL, bytes INTEGER NOT NULL, created INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS ui_receipts (id TEXT PRIMARY KEY, request_digest TEXT NOT NULL, result TEXT NOT NULL, generation INTEGER NOT NULL, reserved_bytes INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS ui_operations (id TEXT PRIMARY KEY, request_digest TEXT NOT NULL, result TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS ui_asset_pins (session TEXT NOT NULL, digest TEXT NOT NULL, generation INTEGER NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY(session,digest));
         CREATE TABLE IF NOT EXISTS ui_recovery_notice (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS ui_receipts_generation ON ui_receipts(generation);`);
       const row = this.db.prepare('SELECT value FROM ui_state WHERE id=1').get();
@@ -128,7 +130,9 @@ export class UiStore {
     this.state = { ...this.state, healthy, selection: { ...this.state.selection, selected, previousHealthy,
       revision: changed ? next(this.state.selection.revision) : this.state.selection.revision,
       deliveryGeneration: changed ? next(this.state.selection.deliveryGeneration) : this.state.selection.deliveryGeneration } };
-    return recovered ? 'A missing or invalid experience reference (including unsupported versions) was restored to builtin. Reauthor the bundle using experience schema; saved conversations and cards are unchanged.' : null;
+    if (!recovered) return null;
+    return changed ? 'A missing or invalid experience reference (including unsupported versions) was restored to builtin. Reauthor the bundle using experience schema; saved conversations and cards are unchanged.'
+      : 'An unavailable fallback appearance reference was reset to builtin. The selected appearance is unchanged; saved conversations and surfaces are unchanged.';
   }
   private databaseTransaction<T>(begin: 'BEGIN' | 'BEGIN IMMEDIATE', run: () => T): T {
     if (this.closed) throw new UiRefusal('unavailable', 'UI store is closed');
@@ -185,8 +189,16 @@ export class UiStore {
   private expire(heartbeats: ReadonlySet<string> = new Set()): void {
     const now = Date.now();
     for (const [id, session] of this.sessions) if (!heartbeats.has(id) && now - session.seen > PRESENCE_MS) { this.depart(id); this.sessions.delete(id); }
+    for (const row of this.db.prepare('SELECT DISTINCT session FROM ui_asset_pins WHERE seen<?').all(now - PRESENCE_MS)) {
+      const session = text(row.session);
+      if (!heartbeats.has(session)) this.db.prepare('DELETE FROM ui_asset_pins WHERE session=?').run(session);
+    }
+  }
+  private renewAssetPins(session: string, seen: number): void {
+    this.db.prepare('UPDATE ui_asset_pins SET seen=? WHERE session=?').run(seen, session);
   }
   private depart(session: string): void {
+    this.db.prepare('DELETE FROM ui_asset_pins WHERE session=?').run(session);
     for (const receipt of this.receipts()) {
       const participants = receipt.participants.map(participant => ownsPendingVisual(participant, session)
         ? departedParticipant(participant) : participant);
@@ -276,11 +288,20 @@ export class UiStore {
     for (const [id, session] of this.sessions) if (id !== context.documentIncarnation && session.context.brokerInstance === context.brokerInstance && session.context.label === context.label) { this.depart(id); this.sessions.delete(id); }
     if (!previous && this.sessions.size >= 64) throw new UiRefusal('capacity', 'Too many UI sessions; close windows');
     this.highestPresence.set(logicalWindow, request.presenceSequence);
-    this.sessions.set(context.documentIncarnation, { context, display: request.visible ? request.display ?? null : null, visible: request.visible, seen: Date.now(), sequence: request.presenceSequence, digest: previous?.digest ?? null, stagedDigest: previous?.stagedDigest ?? null, initialized: previous?.initialized ?? false, nativePlacement: request.nativePlacement === true, paintedGeneration: previous?.paintedGeneration ?? null });
+    const seen = Date.now();
+    this.sessions.set(context.documentIncarnation, { context, display: request.visible ? request.display ?? null : null, visible: request.visible, seen, sequence: request.presenceSequence, digest: previous?.digest ?? null, stagedDigest: previous?.stagedDigest ?? null, initialized: previous?.initialized ?? false, nativePlacement: request.nativePlacement === true, paintedGeneration: previous?.paintedGeneration ?? null });
+    this.renewAssetPins(context.documentIncarnation, seen);
   }
   private stageSelection(session: string): void {
     const current = this.sessions.get(session), digest = digestOf(this.state.selection.selected);
-    if (current) this.sessions.set(session, { ...current, initialized: true, digest: current.initialized ? current.digest : digest, stagedDigest: digest });
+    if (!current) return;
+    if (digest !== null) {
+      const existing = this.db.prepare('SELECT 1 FROM ui_asset_pins WHERE session=? AND digest=?').get(session, digest);
+      if (!existing && count(this.db.prepare('SELECT count(*) AS count FROM ui_asset_pins').get()!.count) >= MAX_ASSET_PINS) throw new UiRefusal('capacity', 'Appearance delivery references are full; close unused windows or confirm a replacement');
+      this.db.prepare(`INSERT INTO ui_asset_pins VALUES (?,?,?,?) ON CONFLICT(session,digest)
+        DO UPDATE SET generation=excluded.generation,seen=excluded.seen`).run(session, digest, this.state.selection.deliveryGeneration, current.seen);
+    }
+    this.sessions.set(session, { ...current, initialized: true, digest: current.initialized ? current.digest : digest, stagedDigest: digest });
   }
   private pendingEnvelope(session: string, receipts = this.receipts()): DeliveryEnvelope | null {
     const pending = receipts.find(receipt => receipt.deliveryGeneration === this.state.selection.deliveryGeneration
@@ -375,7 +396,9 @@ export class UiStore {
       const main = this.sessions.get(request.main.documentIncarnation);
       if (!main || canonicalJson(main.context) !== canonicalJson(request.main) || main.context.role !== 'main') throw new UiRefusal('conflict', 'Unregistered native main relay');
       this.expire(new Set([request.main.documentIncarnation, ...request.children.map(child => child.context.documentIncarnation)]));
-      this.sessions.set(request.main.documentIncarnation, { ...main, seen: Date.now() });
+      const seen = Date.now();
+      this.sessions.set(request.main.documentIncarnation, { ...main, seen });
+      this.renewAssetPins(request.main.documentIncarnation, seen);
       for (const id of request.departed) {
         const child = this.sessions.get(id);
         if (!child) continue;
@@ -467,7 +490,8 @@ export class UiStore {
         if (this.readReceipt(request.requestId)) throw new UiRefusal('conflict', 'Request ID belongs to another UI operation');
         this.capacity(); this.expire();
         const selected = digestOf(this.state.selection.selected), previous = digestOf(this.state.selection.previousHealthy);
-        const pins = new Set([selected, previous, digestOf(this.state.healthy), ...[...this.sessions.values()].flatMap(session => [session.digest, session.stagedDigest])]);
+        const pins = new Set([selected, previous, digestOf(this.state.healthy), ...[...this.sessions.values()].flatMap(session => [session.digest, session.stagedDigest]),
+          ...this.db.prepare('SELECT DISTINCT digest FROM ui_asset_pins').all().map(row => text(row.digest))]);
         const rows = this.db.prepare('SELECT digest FROM ui_bundles ORDER BY created DESC, digest').all();
         const removed = [];
         for (const row of rows.slice(request.keep)) { const digest = text(row.digest); if (!pins.has(digest)) { this.db.prepare('DELETE FROM ui_bundles WHERE digest=?').run(digest); removed.push(digest); } }
@@ -487,20 +511,24 @@ export class UiStore {
             live.add(id); return [[id, child] as const];
           });
           this.expire(live); this.present(request);
-          for (const [id, child] of children) this.sessions.set(id, { ...child, seen: Date.now() });
+          for (const [id, child] of children) {
+            const seen = Date.now(); this.sessions.set(id, { ...child, seen }); this.renewAssetPins(id, seen);
+          }
         });
         if (request.after === this.change && request.waitMs) await new Promise<void>(resolve => {
           const finish = () => { clearTimeout(timer); this.listeners.delete(finish); resolve(); };
           const timer = setTimeout(finish, request.waitMs); this.listeners.add(finish);
         });
         const snapshot = this.snapshot(request.context.documentIncarnation);
-        this.stageSelection(request.context.documentIncarnation);
+        this.transaction(() => this.stageSelection(request.context.documentIncarnation));
         return { ...snapshot, display: this.displayDelivery(request.display) };
       }
       case 'paint': return this.transaction(() => {
         const session = this.sessions.get(request.session), selection = this.state.selection;
         if (!session || !session.visible || Date.now() - session.seen > PRESENCE_MS || request.deliveryGeneration !== selection.deliveryGeneration || request.selectionRevision !== selection.revision || request.digest !== digestOf(selection.selected)) throw new UiRefusal('conflict', 'Paint does not match the current visible selection');
         this.sessions.set(request.session, { ...session, initialized: true, digest: request.digest, stagedDigest: null, paintedGeneration: request.deliveryGeneration });
+        if (request.digest === null) this.db.prepare('DELETE FROM ui_asset_pins WHERE session=? AND generation<=?').run(request.session, request.deliveryGeneration);
+        else this.db.prepare('DELETE FROM ui_asset_pins WHERE session=? AND generation<=? AND digest<>?').run(request.session, request.deliveryGeneration, request.digest);
         return { observed: true };
       });
       case 'ack': {

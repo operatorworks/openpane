@@ -244,3 +244,21 @@ test('a newer externally saved builtin retires a failed child Restore', async t 
   const themed = themedChildState(); themed.selection = { ...themed.selection, revision: 3, deliveryGeneration: 3 };
   f.cache(themed, false); await f.read(); assert.equal(f.ui.getSnapshot().localBuiltin, false);
 });
+
+
+for (const seat of ['main', 'child']) test(`${seat} invalidates an installed appearance after its completed receipt envelope disappears`, async t => {
+  const previous = globalThis.document; globalThis.document = new EventTarget(); const reports = [];
+  const report = async request => { reports.push(request); return {}; };
+  const ui = seat === 'main' ? new UiConnection() : new ChildUiConnection({ context, request: report });
+  if (seat === 'main') { ui.window = { ...context, role: 'main', label: 'main' }; ui.post = report; }
+  t.after(() => { ui.close(); globalThis.document = previous; });
+  const installed = { ...state, envelope: { requestId: '1:11111111-1111-4111-8111-111111111111', deliveryGeneration: 0, selectionRevision: 0, digest: null } };
+  ui.snapshot = { ...ui.getSnapshot(), state: installed, localBuiltin: false, deliveryContext: 'document' };
+  await ui.rendered(installed); assert.equal(ui.getSnapshot().validatedVisual.kind, 'delivery');
+  ui.snapshot = { ...ui.getSnapshot(), state: { ...installed, envelope: null } }; reports.length = 0;
+  await ui.failed(installed, 'Essential control became unreadable');
+  assert.equal(ui.getSnapshot().validatedVisual.kind, 'none'); assert.equal(ui.getSnapshot().confirmedGeneration, null);
+  assert.ok(reports.every(request => request.op !== 'ack' && !request.report?.envelope), 'a completed receipt must not receive a contradictory ACK');
+  await ui.rendered(null, true, 'document');
+  assert.equal(ui.getSnapshot().validatedVisual.kind, 'local-builtin');
+});

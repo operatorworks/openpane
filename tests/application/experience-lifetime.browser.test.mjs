@@ -67,3 +67,41 @@ test('Restore failures stay visible through rendering and only the latest attemp
   await page.evaluate(() => new Promise(resolve => {const channel=new MessageChannel();channel.port1.onmessage=()=>{channel.port1.close();channel.port2.close();resolve();};channel.port2.postMessage(null);}));
   assert.equal(await page.getByRole('status').count(),0); assert.deepEqual(errors,[]);
 });
+
+for (const covered of [false, true]) test(`partly scrollable essential controls are hit-tested and scroll is restored (covered ${covered})`, async t => {
+  const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
+    import React from 'react'; import { createRoot } from 'react-dom/client';
+    import { parseExperience } from '@openpane/contracts';
+    import { ExperienceScope } from './apps/desktop/src/application/ExperienceScope.tsx';
+    const digest = 'a'.repeat(64), manifest = parseExperience({schemaVersion:2,id:'guard',label:'Guard',theme:{density:'comfortable',mode:'light',light:{},dark:{}},
+      presentation:{home:{kind:'stack',panes:['conversation']},transcript:'lines',navigation:'rail',chats:'inline',chatWindow:{width:640,height:720,titlebar:'native',title:'conversation'}},stylesheet:null,assets:[]});
+    const state = {version:1,change:1,selection:{revision:1,deliveryGeneration:1,selected:{kind:'experience',digest},previousHealthy:{kind:'builtin'}},bundle:{digest,manifest},envelope:null,transitions:[],fault:null,display:null};
+    const snapshot = {deliveryContext:null,state,diagnostic:null,localBuiltin:false,confirmedGeneration:null,displayView:{kind:'none'}};
+    globalThis.paints = 0; globalThis.failures = []; globalThis.builtin = false;
+    const connection = {getSnapshot:()=>snapshot,subscribe:()=>()=>{},start(){},close(){},async restore(){},async rendered(_state,builtin){if(builtin)globalThis.builtin=true;else globalThis.paints++;},async failed(_state,reason){globalThis.failures.push(reason);}};
+    createRoot(document.getElementById('root')).render(<ExperienceScope connection={connection}>
+      <div id="scroll" style={{height:50,width:200,overflow:'auto',position:'relative'}}><div style={{height:200,position:'relative'}}>
+        <button data-openpane-essential="new-chat" style={{position:'absolute',top:40,left:0,height:44}}>Control</button>
+        {${covered} && <div style={{position:'absolute',top:40,left:0,height:44,width:200,zIndex:2}}/>}
+      </div></div>
+    </ExperienceScope>);
+  ` }, bundle: true, write: false, outfile: 'guard.js', jsx: 'automatic' });
+  const browser = await chromium.launch(); t.after(() => browser.close()); const page = await browser.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
+  const js = bundle.outputFiles.find(file => file.path.endsWith('.js')).text, css = bundle.outputFiles.find(file => file.path.endsWith('.css')).text;
+  await page.route('http://localhost/**', route => { const path = new URL(route.request().url()).pathname; return route.fulfill({ contentType: path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html', body: path === '/guard.js' ? js : path === '/guard.css' ? css : '<!doctype html><link rel="stylesheet" href="/guard.css"><div id="root"></div><script src="/guard.js"></script>' }); });
+  await page.goto('http://localhost/'); await page.waitForFunction(() => globalThis.paints > 0 || globalThis.failures.length > 0);
+  assert.equal(await page.locator('#scroll').evaluate(node => node.scrollTop), 0);
+  if (covered) {
+    assert.equal(await page.evaluate(() => globalThis.paints), 0);
+    assert.match((await page.evaluate(() => globalThis.failures)).join(), /covered/);
+  } else {
+    assert.deepEqual(await page.evaluate(() => globalThis.failures), []);
+    await page.getByRole('button', { name: 'Control', exact: true }).evaluate(node => {
+      node.style.color = '#ffffff'; node.style.backgroundColor = '#ffffff'; node.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    });
+    await page.waitForFunction(() => globalThis.builtin);
+    assert.match((await page.evaluate(() => globalThis.failures)).join(), /unreadable|contrast/);
+    assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-experience'), null);
+  }
+  assert.deepEqual(errors, []);
+});

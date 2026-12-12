@@ -441,7 +441,11 @@ test('unsupported selected and healthy bundles recover once and allow a fresh v2
     const context = f.store.context();
     assert.equal(context.revision, mode === 'selected' ? 2 : 1);
     assert.equal(context.selection.selected.kind, mode === 'healthy' ? 'experience' : 'builtin');
-    if (mode === 'healthy') assert.equal(context.selection.selected.digest, valid.digest);
+    if (mode === 'healthy') {
+      assert.equal(context.selection.selected.digest, valid.digest);
+      assert.match(context.fault, /selected appearance is unchanged/);
+      assert.doesNotMatch(context.fault, /was restored to builtin/);
+    }
     assert.equal(context.selection.previousHealthy.kind, 'builtin'); assert.match(context.fault, /unsupported|unavailable/);
     assert.throws(() => f.store.bundle(old.digest), error => error.code === 'unavailable');
     assert.equal(f.store.context().revision, context.revision); f.restart(); assert.equal(f.store.context().revision, context.revision);
@@ -561,4 +565,35 @@ test('appearance deliveries and restart preserve the surface revision and an adm
   assert.equal(dispatches, 1);
   assert.equal(f.store.readDisplay(subscription).publications[0].revision, 1);
   assert.equal((await f.store.execute({ op: 'status', requestId: apply.requestId })).receipt.digest, apply.bundle.digest);
+});
+
+
+test('prune protects every possibly visible delivery across supersession, restart and compaction until replacement paint', async t => {
+  const f = await fixture(t), window = f.window(); let sequence = 0;
+  const read = () => f.state(window, true, ++sequence);
+  await read();
+  const a = await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 0, bundle: bundle('confirmed-a') });
+  await read(); await paint(f.store, window, a.receipt);
+  await f.store.execute({ op: 'ack', session: window.documentIncarnation, envelope: envelope(a.receipt), result: { kind: 'rendered' } });
+  const b = bundle('visible-unconfirmed-b');
+  await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 1, bundle: b }); await read();
+  const c = await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 2, bundle: bundle('deferred-c') }); await read();
+  const prune = async () => f.store.execute({ op: 'prune', requestId: f.id(), keep: 0 });
+  assert.ok(!(await prune()).removed.includes(b.digest));
+  f.restart(); await read();
+  await f.store.execute({ op: 'compact', expectedEpoch: f.store.context().requestEpoch, abandonWaits: true });
+  assert.ok(!(await prune()).removed.includes(b.digest));
+  assert.equal(f.store.bundle(b.digest).digest, b.digest);
+  await paint(f.store, window, c.receipt);
+  assert.ok((await prune()).removed.includes(b.digest));
+});
+
+test('an expired document releases its unconfirmed appearance assets', async t => {
+  const f = await fixture(t), window = f.window(); let now = Date.now(); t.mock.method(Date, 'now', () => now);
+  await f.state(window);
+  const old = bundle('departed-candidate');
+  await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 0, bundle: old }); await f.state(window, true, 2);
+  await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 1, bundle: bundle('current-selection') });
+  now += 16000;
+  assert.ok((await f.store.execute({ op: 'prune', requestId: f.id(), keep: 0 })).removed.includes(old.digest));
 });

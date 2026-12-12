@@ -210,7 +210,7 @@ export class ChildUiConnection implements UiTransport {
     if (context !== this.snapshot.deliveryContext || !this.snapshot.state || !sameFailureDelivery(state, this.snapshot.state)) return;
     this.confirmed = null;
     this.update({ validatedVisual: { kind: 'none' }, confirmedGeneration: null });
-    this.painted = null; this.failure = { state, context, reason: reason.slice(0, 500) || 'Appearance failed' };
+    this.painted = null; this.failure = { state: { ...state, envelope: this.snapshot.state.envelope }, context, reason: reason.slice(0, 500) || 'Appearance failed' };
     await this.reportFailure();
   }
   private async reportFailure(): Promise<void> {

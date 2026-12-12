@@ -167,7 +167,7 @@ PNG assets and canonical digest. Do not pipe a partial manifest to that mode.
 Limits are 64 KiB manifest, 128 KiB stylesheet, 16 PNGs totaling 2 MiB and 2048 px
 per image dimension. Assets stay local to the bundle. Remote fonts, images,
 imports and scripts are rejected. Invalid bundles leave the selected experience
-and drafts intact. Failed painting keeps the last usable appearance.
+and drafts intact. Failed painting keeps the last usable appearance in the running document. After reload, if the selected bundle cannot load, builtin recovery remains available.
 
 ## Prune unused experiences
 

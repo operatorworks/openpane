@@ -60,9 +60,10 @@ export async function runUiCli(args: readonly string[]): Promise<void> {
     case 'experience schema': request = { op: 'schema' }; break;
     case 'experience apply': {
       if (!!values.stdin === !!values.directory) throw new UiRefusal('invalid-input', 'Use exactly one of --directory or --stdin');
+      const id = requestId(), revision = expectedRevision();
       const directory = values.directory;
       const bundle = directory ? await uiInputAsync(() => readExperienceDirectory(resolve(directory))) : await stdin();
-      request = { op: 'apply', requestId: requestId(), expectedRevision: expectedRevision(), bundle };
+      request = { op: 'apply', requestId: id, expectedRevision: revision, bundle };
       break;
     }
     case 'experience refresh': request = { op: 'refresh', requestId: requestId(), expectedRevision: expectedRevision() }; break;

@@ -19,6 +19,9 @@ test('AIM and Messenger restyle Home and CSS while a live A2UI card and action r
   const region = page.getByRole('region', { name: 'Conversation surfaces' });
   await region.getByText('Existing A2UI card', { exact: true }).waitFor();
   await region.getByRole('textbox', { name: 'Name', exact: true }).fill('Keep this card input');
+  await region.getByRole('button', { name: 'Submit', exact: true }).press('Enter');
+  const actions = async () => (await host.entries()).filter(entry => JSON.stringify(entry).includes('Keep this card input')).length;
+  await wait(async () => await actions() === 1, 'one surface action admitted before restyle');
   const context = await requestUi(socket, { op: 'context' }), id = () => `${context.requestEpoch}:${randomUUID()}`;
   const selected = async () => requestUi(socket, { op: 'context' });
   const completed = async requestId => {
@@ -33,7 +36,7 @@ test('AIM and Messenger restyle Home and CSS while a live A2UI card and action r
     assert.equal(await editor.evaluate((node, prior) => node === prior, original), true);
     const result = await requestUi(socket, { op: 'display-list', subscription: { scope, subscriptionId: randomUUID(), cursor: null } });
     assert.equal(result.publications[0].revision, 1);
-    await wait(() => region.getByRole('button', { name: 'Submit', exact: true }).isEnabled(), 'surface action remains available');
+    assert.equal(await actions(), 1, 'restyling preserves the admitted action fence');
   };
   const baseline = await page.locator('.desktop-shell').evaluate(node => getComputedStyle(node).fontFamily);
   const appearances = [];
@@ -66,13 +69,19 @@ test('AIM and Messenger restyle Home and CSS while a live A2UI card and action r
   assert.equal(await region.getByRole('textbox', { name: 'Name', exact: true }).inputValue(), 'Original', 'reload restores the published data model');
   await region.getByRole('textbox', { name: 'Name', exact: true }).fill('Keep this card input');
   await card();
+  const retried = page.waitForResponse(response => response.url().endsWith('/api/v1') && response.request().postDataJSON()?.op === 'a2ui-action');
+  await region.getByRole('button', { name: 'Submit', exact: true }).press('Enter'); await retried;
+  assert.equal(await actions(), 1, 'replaying the pre-restyle action after restart cannot execute twice');
   assert.equal((await selected()).selection.selected.digest, appearances[1].digest);
   const recovery = await selected(), restore = { op: 'restore', requestId: `recovery:${recovery.recoveryGeneration}:${randomUUID()}`, expectedRevision: recovery.revision, expectedRecoveryGeneration: recovery.recoveryGeneration };
   await requestUi(socket, restore); await completed(restore.requestId); await card();
   assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-experience'), null);
   assert.equal(await page.locator('.desktop-shell').evaluate(node => getComputedStyle(node).fontFamily), baseline);
   const prune = { op: 'prune', requestId: id(), keep: 0 };
-  await requestUi(socket, prune); await card();
+  const reclaimed = await requestUi(socket, prune);
+  assert.ok(reclaimed.removed.includes(appearances[0].digest), 'unreferenced AIM bytes are reclaimed');
+  assert.ok(!reclaimed.removed.includes(appearances[1].digest), 'the previous healthy Messenger appearance stays available');
+  assert.deepEqual(await requestUi(socket, prune), reclaimed); await card();
   // The same card remains revisable by its independent revision after every appearance operation.
   assert.equal((await publish(1, [update('coexist', '/title', 'Revised after restyle')])).revision, 2);
   await region.getByText('Revised after restyle', { exact: true }).waitFor();

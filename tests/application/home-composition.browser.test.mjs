@@ -322,6 +322,10 @@ test('a locally validated frame survives supersession while its editor is compos
   await wait(() => page.locator('.experience-content').getAttribute('data-experience-phase').then(value => value === 'composition-deferred'), 'C is held for composition');
   assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-experience'), next.digest);
   assert.deepEqual(await panes(page), ['conversations', 'conversation']);
+  const socket = join(host.directory, 'ui.sock'), context = await requestUi(socket, { op: 'context' });
+  const pruned = await requestUi(socket, { op: 'prune', requestId: `${context.requestEpoch}:${randomUUID()}`, keep: 0 });
+  assert.ok(!pruned.removed.includes(next.digest), 'B remains visible while C waits for composition');
+  assert.equal((await fetch(`${host.origin}/ui-assets/${next.digest}/style.css`)).status, 200);
   assert.deepEqual(await editor.evaluate((node, old) => ({ same: node === old, focused: node === document.activeElement, start: node.selectionStart, end: node.selectionEnd }), original), { same: true, focused: true, start: 2, end: 9 });
   await editor.evaluate(node => node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'composing' })));
   await page.evaluate(() => { window.requestAnimationFrame = globalThis.originalAppearanceFrame; for (const release of globalThis.heldAppearanceFrames ?? []) release(); });
