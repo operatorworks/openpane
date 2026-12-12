@@ -118,3 +118,19 @@ for (const field of ['assets', 'participants']) test(`visual protocol rejects sp
   else assert.throws(() => parseApplyReceipt({ requestId:'1:sparse-receipt',deliveryGeneration:1,selectionRevision:1,digest:null,requestDigest:'b'.repeat(64),participants:sparse() }));
 
 });
+
+test('experience and A2UI discovery expose separate bounded authoring domains', async () => {
+  const { parseUiRequest } = await import('../../apps/host/build/tsc/ui-protocol.js');
+  const { createExperienceBundle } = await import('../../apps/host/build/tsc/experience-bundle.js');
+  const { create } = await import('../a2ui/transport-fixture.mjs');
+  const bundle = createExperienceBundle(experience(), null, []);
+  const apply = { op: 'apply', requestId: '1:11111111-1111-4111-8111-111111111111', expectedRevision: 0, bundle };
+  assert.deepEqual(parseUiRequest(apply), apply);
+  for (const extra of [{ shell: 'code' }, { script: 'code' }, { surfaceId: 'survey' }]) {
+    assert.throws(() => parseUiRequest({ ...apply, bundle: { ...bundle, manifest: { ...bundle.manifest, ...extra } } }));
+  }
+  for (const extra of [{ theme: experience().theme }, { presentation: experience().presentation }, { stylesheet: 'style.css' }]) {
+    const operation = create(); Object.assign(operation.createSurface, extra);
+    assert.throws(() => parseUiRequest({ op: 'display-publish', scope: { hostId: 'host', conversationId: 'chat' }, publicationId: apply.requestId, expectedRevision: 0, operations: [operation] }));
+  }
+});

@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { createExperienceBundle } from '../../apps/host/build/tsc/experience-bundle.js';
+import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
 import { fixture, connected, draft, wait } from './browser-support.mjs';
 
-test('Chats recovers a pending creation and preserves its original draft across reload', { timeout: 45000 }, async t => {
+test('Home recovers a pending creation and preserves its original draft across reload', { timeout: 45000 }, async t => {
   const host = await fixture(t), page = await host.page(), scope = { hostId: host.hostId, conversationId: 'pending-creation' };
   await wait(() => page.getByRole('button', { name: 'New recorded conversation', exact: true }).isEnabled(), 'initial controller ready');
   const response = await fetch(`${host.origin}/api/v1`, { method: 'POST', headers: { Origin: host.origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'metadata' }) });
@@ -18,9 +22,14 @@ test('Chats recovers a pending creation and preserves its original draft across 
   }, { scope, agentId: metadata.defaultAgentId });
   await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Reconnect', exact: true }).click();
   await wait(() => page.getByRole('button', { name: 'Reconnect', exact: true }).isEnabled(), 'saved views refreshed');
+  const socket = join(host.directory, 'ui.sock'), context = await requestUi(socket, { op: 'context' });
+  const bundle = createExperienceBundle({ schemaVersion: 2, id: 'pending-home', label: 'Pending Home', theme: { density: 'comfortable', mode: 'system', light: {}, dark: {} },
+    presentation: { home: { kind: 'stack', panes: ['conversations'] }, transcript: 'bubbles', navigation: 'pages', chats: 'inline', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } }, stylesheet: null, assets: [] }, null, []);
+  const applied = await requestUi(socket, { op: 'apply', expectedRevision: context.revision, requestId: `${context.requestEpoch}:${randomUUID()}`, bundle });
+  await wait(async () => (await requestUi(socket, { op: 'status', requestId: applied.receipt.requestId })).outcome === 'all-rendered', 'pending Home painted');
   const nav = name => page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name, exact: true });
-  await nav('Chats').click(); await page.getByRole('button', { name: 'Reopen saved view pending-creation-view', exact: true }).click();
-  await page.getByRole('button', { name: 'Recover creation', exact: true }).waitFor(); assert.equal(await nav('Chats').getAttribute('aria-pressed'), 'true');
+  await nav('Home').click(); await page.getByRole('button', { name: 'Reopen saved view pending-creation-view', exact: true }).click();
+  await page.getByRole('button', { name: 'Recover creation', exact: true }).waitFor(); assert.equal(await nav('Home').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('textarea#message').count(), 0);
   await page.getByRole('button', { name: 'Recover creation', exact: true }).click();
   await wait(() => page.locator('textarea#message').inputValue().then(text => text === 'Original pending draft'), 'original draft recovered');
@@ -89,11 +98,17 @@ test('reopening a second independent legacy draft exposes read-only recovery wit
   await page.getByRole('button', { name: 'Reconnect', exact: true }).click();
   await wait(() => page.getByRole('button', { name: 'Reconnect', exact: true }).isEnabled(), 'refreshed saved views');
   await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Chats', exact: true }).click();
+  const socket = join(host.directory, 'ui.sock'), context = await requestUi(socket, { op: 'context' });
+  const appearance = createExperienceBundle({ schemaVersion: 2, id: 'recovery-home', label: 'Recovery Home', theme: { density: 'comfortable', mode: 'system', light: {}, dark: {} },
+    presentation: { home: { kind: 'stack', panes: ['conversations'] }, transcript: 'bubbles', navigation: 'pages', chats: 'inline', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } }, stylesheet: null, assets: [] }, null, []);
+  const applied = await requestUi(socket, { op: 'apply', requestId: `${context.requestEpoch}:${randomUUID()}`, expectedRevision: context.revision, bundle: appearance });
+  await wait(async () => (await requestUi(socket, { op: 'status', requestId: applied.receipt.requestId })).outcome === 'all-rendered', 'recovery Home painted');
+  await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Home', exact: true }).click();
   await page.getByRole('button', { name: 'Reopen saved view legacy-first', exact: true }).click(); await connected(page);
   const editor = page.getByRole('textbox', { name: 'Message', exact: true });
   await wait(async () => await editor.inputValue() === 'Authoritative first draft', 'first legacy migration');
   const original = await editor.elementHandle();
-  await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Chats', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Home', exact: true }).click();
   await page.getByRole('button', { name: 'Reopen saved view legacy-second', exact: true }).click();
   const recovered = page.getByRole('textbox', { name: 'Recovered unsent draft', exact: true }); await recovered.waitFor();
   assert.equal(await page.locator('.scope-label').textContent(), scope.conversationId);

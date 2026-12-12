@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { root } from './browser-support.mjs';
 
-for (const strict of [false, true]) test(`a retired appearance never loads its stylesheet and releases its connection (StrictMode ${strict})`, async t => {
+for (const strict of [false, true]) test(`an active appearance loads its stylesheet and releases its connection (StrictMode ${strict})`, async t => {
   const stylesheet = '[data-openpane-part="header"] { background-color:#abcdef; }';
   const asset = { name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(stylesheet), sha256: createHash('sha256').update(stylesheet).digest('hex') };
   const bundle = await build({ stdin: { resolveDir:root,loader:'tsx',contents: `
@@ -32,9 +32,9 @@ for (const strict of [false, true]) test(`a retired appearance never loads its s
     return route.fulfill({ contentType: path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html',body:
       path.startsWith('/ui-assets/') ? stylesheet : path === '/lifetime.js' ? js : path === '/lifetime.css' ? css : '<!doctype html><link rel="stylesheet" href="/lifetime.css"><div id="root"></div><script src="/lifetime.js"></script>' });
   });
-  await page.goto('http://localhost/'); await page.locator('[data-experience-phase="committed"]').waitFor();
-  assert.deepEqual(assets, []);
-  assert.equal(await page.evaluate(() => globalThis.paints), 0);
+  await page.goto('http://localhost/'); await page.waitForFunction(() => globalThis.paints > 0);
+  assert.ok(assets.length > 0);
+  assert.equal(await page.locator('link[href^="/ui-assets/"][media="all"]').count(), 1);
   assert.equal(await page.evaluate(() => globalThis.closes),0);
   await page.evaluate(() => globalThis.unmount());
   assert.equal(await page.locator('link[href^="/ui-assets/"]').count(),0);

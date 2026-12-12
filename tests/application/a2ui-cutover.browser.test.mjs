@@ -1,54 +1,79 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { canonicalJson } from '@openpane/contracts';
+import { readExperienceDirectory } from '../../apps/host/build/tsc/experience-bundle.js';
 import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
-import { connected, draft, fixture } from './browser-support.mjs';
+import { connected, draft, fixture, root, wait } from './browser-support.mjs';
+import { surfacePublisher } from './a2ui-test-support.mjs';
+import { create, update } from '../a2ui/transport-fixture.mjs';
 
-test('archived declarative selection opens the builtin workspace and retains the original bytes and draft', async t => {
-  const host = await fixture(t), page = await host.page();
-  await page.getByRole('button', { name: 'New recorded conversation' }).click();
-  await connected(page);
-  await draft(page, 'Keep this existing draft');
-  const encoded = readFileSync(new URL('./fixtures/archived-experience-v2.json', import.meta.url), 'utf8');
-  const { digest } = JSON.parse(encoded);
-  const socket = join(host.directory, 'ui.sock');
-  const previous = await requestUi(socket, { op: 'context' });
-  await host.stop();
-  const file = join(host.directory, 'ui.sqlite');
-  const db = new DatabaseSync(file);
-  try {
-    const { value } = db.prepare('SELECT value FROM ui_state WHERE id=1').get();
-    const state = JSON.parse(value);
-    const selected = { kind: 'experience', digest };
-    state.selection.selected = selected;
-    state.selection.previousHealthy = selected;
-    state.healthy = selected;
-    db.prepare('UPDATE ui_state SET value=? WHERE id=1').run(canonicalJson(state));
-    db.prepare('INSERT INTO ui_bundles (digest, value, bytes, created) VALUES (?,?,?,?)').run(digest, encoded, Buffer.byteLength(encoded), Date.now());
-  } finally { db.close(); }
-  const requests = [];
-  page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/ui-assets/')) requests.push(request.url()); });
-  await host.start(Number(new URL(host.origin).port));
-  await page.reload();
-  await connected(page);
-  assert.equal(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue(), 'Keep this existing draft');
+test('AIM and Messenger restyle Home and CSS while a live A2UI card and action revision survive', { timeout: 90000 }, async t => {
+  const host = await fixture(t), page = await host.page(), socket = join(host.directory, 'ui.sock');
+  await page.getByRole('button', { name: 'New recorded conversation', exact: true }).click();
+  await connected(page); await draft(page, 'Keep this existing draft');
+  const editor = page.getByRole('textbox', { name: 'Message', exact: true });
+  let original = await editor.elementHandle();
+  const { publish, scope } = await surfacePublisher(host, page);
+  await publish(0, [create('coexist', 'Existing A2UI card')]);
+  const region = page.getByRole('region', { name: 'Conversation surfaces' });
+  await region.getByText('Existing A2UI card', { exact: true }).waitFor();
+  await region.getByRole('textbox', { name: 'Name', exact: true }).fill('Keep this card input');
+  const context = await requestUi(socket, { op: 'context' }), id = () => `${context.requestEpoch}:${randomUUID()}`;
+  const selected = async () => requestUi(socket, { op: 'context' });
+  const completed = async requestId => {
+    let status;
+    await wait(async () => { status = await requestUi(socket, { op: 'status', requestId }); return status.outcome !== 'pending'; }, 'experience paint');
+    assert.equal(status.outcome, 'all-rendered', JSON.stringify(status)); return status;
+  };
+  const card = async () => {
+    await region.getByText('Existing A2UI card', { exact: true }).waitFor();
+    assert.equal(await region.getByRole('textbox', { name: 'Name', exact: true }).inputValue(), 'Keep this card input');
+    assert.equal(await editor.inputValue(), 'Keep this existing draft');
+    assert.equal(await editor.evaluate((node, prior) => node === prior, original), true);
+    const result = await requestUi(socket, { op: 'display-list', subscription: { scope, subscriptionId: randomUUID(), cursor: null } });
+    assert.equal(result.publications[0].revision, 1);
+    await wait(() => region.getByRole('button', { name: 'Submit', exact: true }).isEnabled(), 'surface action remains available');
+  };
+  const baseline = await page.locator('.desktop-shell').evaluate(node => getComputedStyle(node).fontFamily);
+  const appearances = [];
+  for (const example of ['aim-classic', 'messenger-2002']) {
+    const bundle = await readExperienceDirectory(join(root, 'examples/experiences', example)); appearances.push(bundle);
+    const request = { op: 'apply', requestId: id(), expectedRevision: (await selected()).revision, bundle };
+    await requestUi(socket, request); await completed(request.requestId);
+    await wait(() => page.locator('.experience-content').getAttribute('data-openpane-experience').then(value => value === bundle.digest), example);
+    assert.notEqual(await page.locator('.desktop-shell').evaluate(node => getComputedStyle(node).fontFamily), baseline);
+    await card();
+    const nav = page.getByRole('navigation', { name: 'Workspace views' });
+    await nav.getByRole('button', { name: 'Home', exact: true }).click();
+    await page.locator('[data-home-destination="home"]').waitFor();
+    assert.deepEqual(await page.locator('[data-home-destination="home"] [data-home-pane]:not([hidden])').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-home-pane'))), bundle.manifest.presentation.home.kind === 'stack' ? bundle.manifest.presentation.home.panes : [...bundle.manifest.presentation.home.primary, ...bundle.manifest.presentation.home.secondary]);
+    await nav.getByRole('button', { name: 'Chats', exact: true }).click();
+    await card();
+    const refreshed = { op: 'refresh', requestId: id(), expectedRevision: (await selected()).revision };
+    await requestUi(socket, refreshed); await completed(refreshed.requestId); await card();
+  }
+  // Hostile surface properties cannot enter the experience domain, even under an authored appearance.
+  for (const fields of [{ style: 'body { color:red }' }, { presentation: { chats: 'separate' } }, { theme: { mode: 'dark' } }, { shell: 'alert(1)' }]) {
+    const operation = create('hostile'); Object.assign(operation.createSurface, fields);
+    await assert.rejects(publish(0, [operation]));
+    assert.equal((await selected()).selection.selected.digest, appearances[1].digest);
+  }
+  await host.stop(); await host.start(Number(new URL(host.origin).port));
+  await page.reload(); await connected(page);
+  original = await editor.elementHandle();
+  await region.getByText('Existing A2UI card', { exact: true }).waitFor();
+  assert.equal(await region.getByRole('textbox', { name: 'Name', exact: true }).inputValue(), 'Original', 'reload restores the published data model');
+  await region.getByRole('textbox', { name: 'Name', exact: true }).fill('Keep this card input');
+  await card();
+  assert.equal((await selected()).selection.selected.digest, appearances[1].digest);
+  const recovery = await selected(), restore = { op: 'restore', requestId: `recovery:${recovery.recoveryGeneration}:${randomUUID()}`, expectedRevision: recovery.revision, expectedRecoveryGeneration: recovery.recoveryGeneration };
+  await requestUi(socket, restore); await completed(restore.requestId); await card();
   assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-experience'), null);
-  const composer = page.locator('[data-openpane-part="composer"]');
-  assert.notEqual(await composer.evaluate(element => getComputedStyle(element).color), 'rgb(18, 52, 86)');
-  assert.deepEqual(requests, []);
-  const restored = await requestUi(socket, { op: 'context' });
-  assert.equal(restored.selection.selected.kind, 'builtin');
-  assert.equal(restored.selection.previousHealthy.kind, 'builtin');
-  assert.equal(restored.revision, previous.revision + 1);
-  assert.match(restored.fault, /retired declarative experience/);
-  const retained = new DatabaseSync(file, { readOnly: true });
-  try {
-    assert.equal(retained.prepare('SELECT value FROM ui_bundles WHERE digest=?').get(digest).value, encoded);
-    const state = JSON.parse(retained.prepare('SELECT value FROM ui_state WHERE id=1').get().value);
-    assert.equal(state.healthy.kind, 'builtin');
-  } finally { retained.close(); }
-  await page.locator('[data-home-destination="chats"]').waitFor();
+  assert.equal(await page.locator('.desktop-shell').evaluate(node => getComputedStyle(node).fontFamily), baseline);
+  const prune = { op: 'prune', requestId: id(), keep: 0 };
+  await requestUi(socket, prune); await card();
+  // The same card remains revisable by its independent revision after every appearance operation.
+  assert.equal((await publish(1, [update('coexist', '/title', 'Revised after restyle')])).revision, 2);
+  await region.getByText('Revised after restyle', { exact: true }).waitFor();
 });
