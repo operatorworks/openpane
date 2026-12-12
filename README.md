@@ -1,6 +1,6 @@
 # OpenPane
 
-See the [customization guide](docs/extensions/customization-guide.md) for preferences, palette exchange, executable UI and local preview. The [A2UI authoring guide](docs/customization/agent-experiences.md) covers live conversation surfaces.
+See the [customization guide](docs/extensions/customization-guide.md) for preferences, palette exchange, executable UI and local preview. The [experience and A2UI authoring guide](docs/customization/agent-experiences.md) covers whole-app experiences and live conversation surfaces.
 
 OpenPane is a conversation client for existing agent installations, with React customization for Tauri desktop and a separate React Native iOS client.
 

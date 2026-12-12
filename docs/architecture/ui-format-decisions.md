@@ -1,20 +1,30 @@
 # UI format decisions
 
-> Agent-authored UI uses A2UI 1.0 with openpane's custom catalog. A2UI is the only allowed declarative UI format. There is still no openpane-specific config or layout DSL.
+OpenPane has three explicit UI domains:
 
-> Customization of the app itself (extensions, shell) stays React/TypeScript. Agents describe UI in A2UI, which any renderer can draw.
+- **Shell bundle:** trusted executable React/TypeScript supplying application
+  components and backend integration. Extensions use the same trusted code path.
+- **Experience:** bounded whole-app visual/layout data: theme, scoped stylesheet,
+  local assets and Home/transcript/window policy. Agents apply these live with
+  `experience apply`, refresh selected bytes, restore builtin appearance, inspect
+  status/wait and safely prune unused bundles.
+- **A2UI surface:** conversation-scoped data rendered inside the shell. A2UI 1.0
+  with the OpenPane custom catalog is the only conversation surface format.
+  Surfaces cannot change app appearance or window policy, or publish shell code.
 
 The [portable catalog](../../packages/contracts/a2ui/README.md) defines component
 properties, ordering, bindings, actions and packaged assets. Host ingress
-validates each scoped update before committing an AG-UI activity snapshot.
-Desktop checks the snapshot before rendering. The application projects shared
-DTCG color roles into its native theme adapters and the desktop surface renderer.
-[Authoring guide](../customization/agent-experiences.md).
+validates each exact-scope update before committing an AG-UI activity snapshot.
+Desktop validates it before rendering. Surface revision, actions and terminal
+state remain independent of profile-wide appearance selection. Restyling
+preserves existing surfaces and action reservations without replaying effects.
 
-OpenPane preserves archived experience bytes for recovery and selects builtin
-appearance when opening a profile with a retired declarative selection.
-Executable extension activation and native window preferences use their
-existing mechanisms. The [follow-up scope](../../.agents/plans/a2ui-shared-format/06-execution-handoff.md#follow-ups) covers removal of retired internals in WP-F1 and restoring Datadog metrics through A2UI in WP-F2.
+Experience validation permits bounded tokens, semantic CSS and local assets;
+it supplies no arbitrary executable layout language. Recovery stays outside
+authored styles. The application projects shared DTCG color roles into its
+native theme adapters and surface renderer. Read `ui context`, `experience
+schema` and `display schema` using the per-turn prefix before either authoring
+path. See the [authoring guide](../customization/agent-experiences.md).
 
 ## MCP Apps
 

@@ -2,9 +2,15 @@ import { parseArgs } from 'node:util';
 import { join, resolve } from 'node:path';
 import { count, record } from '@openpane/contracts/decode';
 import { requestUi, uiInput } from './ui-control.js';
-import { RETIRED_EXPERIENCE, UI_FRAME_BYTES, UiRefusal, UiTimeout } from './ui-protocol.js';
+import { UI_FRAME_BYTES, UiRefusal, UiTimeout } from './ui-protocol.js';
+import { readExperienceDirectory } from './experience-bundle.js';
 import { a2uiLimits } from '@openpane/contracts/a2ui';
 import { runDisplayCli } from './ui-display-cli.js';
+
+async function uiInputAsync<T>(read: () => Promise<T>): Promise<T> {
+  try { return await read(); }
+  catch (error) { throw new UiRefusal('invalid-input', error instanceof Error ? error.message.slice(0, 500) : 'Invalid experience directory'); }
+}
 
 async function stdin(maxBytes = UI_FRAME_BYTES): Promise<unknown> {
   const chunks: Buffer[] = []; let bytes = 0;
@@ -52,8 +58,15 @@ export async function runUiCli(args: readonly string[]): Promise<void> {
     case 'targets': request = { op: 'targets', after: values.after ?? null }; break;
     case 'context': request = { op: 'context' }; break;
     case 'experience schema': request = { op: 'schema' }; break;
-    case 'experience apply': case 'experience refresh': case 'experience prune':
-      throw new UiRefusal('invalid-input', RETIRED_EXPERIENCE);
+    case 'experience apply': {
+      if (!!values.stdin === !!values.directory) throw new UiRefusal('invalid-input', 'Use exactly one of --directory or --stdin');
+      const directory = values.directory;
+      const bundle = directory ? await uiInputAsync(() => readExperienceDirectory(resolve(directory))) : await stdin();
+      request = { op: 'apply', requestId: requestId(), expectedRevision: expectedRevision(), bundle };
+      break;
+    }
+    case 'experience refresh': request = { op: 'refresh', requestId: requestId(), expectedRevision: expectedRevision() }; break;
+    case 'experience prune': request = { op: 'prune', requestId: requestId(), keep: integer(values.keep) }; break;
     case 'experience restore':
       if (!values.builtin) throw new UiRefusal('invalid-input', 'Restore requires --builtin');
       request = { op: 'restore', requestId: requestId(), expectedRevision: expectedRevision(), expectedRecoveryGeneration: integer(values['expected-recovery-generation']) }; break;
@@ -77,7 +90,7 @@ export async function runUiCli(args: readonly string[]): Promise<void> {
         await new Promise(resolve => setTimeout(resolve, Math.min(300, Math.max(0, deadline - performance.now()))));
       }
     }
-    default: throw new UiRefusal('invalid-input', 'Use ui context, display schema, experience restore, status, wait, or maintenance compact');
+    default: throw new UiRefusal('invalid-input', 'Use ui context, experience schema/apply/refresh/restore/prune, display schema, status, wait, or maintenance compact');
   }
   process.stdout.write(JSON.stringify(await requestUi(socket, request)) + '\n');
 }

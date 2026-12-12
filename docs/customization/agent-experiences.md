@@ -1,4 +1,4 @@
-# Publish conversation surfaces with A2UI
+# Author experiences and A2UI conversation surfaces
 
 OpenPane renders agent-authored conversation UI from A2UI 1.0 and the OpenPane
 catalog. Use the running host's per-turn CLI prefix. It identifies the installed
@@ -19,6 +19,7 @@ profile directory from its launcher or host operator.
 UI=( '/absolute/path/to/node' '/absolute/path/to/main.js' ui
      --data-dir '/absolute/path/to/profile' )
 "${UI[@]}" context
+"${UI[@]}" experience schema
 "${UI[@]}" display schema
 ```
 
@@ -72,15 +73,123 @@ checks the active window scope, surface revision and source control, then
 continues the conversation with the approved action. Keep provider credentials
 and private data out of surfaces, model values and receipts.
 
-## Customize the application
+## Make one visible edit
 
-App and shell customization uses the [executable React and TypeScript extension
-workflow](../extensions/customization-guide.md). Existing declarative appearance
-bytes are archived locally and the application opens on builtin appearance.
-For builtin recovery, read the current selection revision and recovery generation
-from `ui context`. Use those values and a fresh UUID with the per-turn CLI prefix.
+Copy [Messenger 2002](../../examples/experiences/messenger-2002/) into the
+requested authoring workspace, or create an `experience.json` using the schema.
+Change `theme.light.colors.accent` to `#4a3678` and its dark counterpart to a
+readable color. The title strips and accents change when applied. Tokens alone
+do not require editing the stylesheet.
+
+Read `context` immediately before a new operation. In the following commands,
+replace `REVISION`, `EPOCH`, `UUID` and `DIRECTORY` with the returned revision,
+request epoch, a fresh UUID and the absolute source directory. Quote them as
+individual arguments. Save the chosen request ID before sending the command.
 
 ```sh
-"${UI[@]}" experience restore --builtin --expected-revision "$REVISION" \
-  --expected-recovery-generation "$GENERATION" --request-id "recovery:$GENERATION:$UUID"
+"${UI[@]}" experience apply --directory 'DIRECTORY' \
+  --expected-revision REVISION --request-id 'EPOCH:UUID'
+"${UI[@]}" wait --request-id 'EPOCH:UUID' --wait-ms 30000
+"${UI[@]}" status --request-id 'EPOCH:UUID'
 ```
+
+`apply` validates all bytes before selecting an immutable, content-addressed
+bundle. An exact retry of the same request ID returns its original receipt.
+Different input under that ID conflicts. A stale revision requires reading
+context and making a new deliberate operation. Never turn an ambiguous outcome
+into another request ID without checking the original status.
+
+A receipt identifies each window, visual result and placement result. Pending,
+failed, departed and superseded windows remain explicit. A 30-second wait ending
+with pending is not a successful paint. Hidden windows acknowledge when visible.
+An interrupted wait can be resumed with the same ID. Selection is distinct from
+an actual painted-window acknowledgement.
+
+To redeliver the selected bytes, use a new ID and current revision:
+
+```sh
+"${UI[@]}" experience refresh --expected-revision REVISION --request-id 'EPOCH:UUID'
+"${UI[@]}" experience restore --builtin --expected-revision REVISION \
+  --expected-recovery-generation GENERATION --request-id 'recovery:GENERATION:UUID'
+```
+
+`GENERATION` is `recoveryGeneration` from context. Builtin restore uses the
+reserved `recovery:GENERATION:UUID` request ID. The persistent **Restore
+OpenPane appearance** control and Command/Control–Shift–Backspace also work
+locally during an outage. They reconcile with the host when connected. If a
+newer selection conflicts, retry restore explicitly. Existing child windows
+retain their editor owners; builtin policy puts future new chats inline.
+
+## Author tokens, styles and assets
+
+`experience schema` returns the version-2 manifest schema, pane choices, semantic parts, applicable roles/states, supported declarations and limits. Version 1 experience bundles must be reauthored; the UI wire protocol remains unchanged.
+
+Every v2 manifest adds `theme.density` (`comfortable` or `compact`) and these presentation fields:
+
+```json
+{
+  "home": { "kind": "stack", "panes": ["agents", "conversations"] },
+  "transcript": "lines"
+}
+```
+
+Alternatively, use `{"kind":"columns","primary":["conversation"],"secondary":["extensions","status"],"balance":"primary-wide"}` for Home. Regions are nonempty and pane kinds are unique across the entire composition. Other balance values are `even` and `secondary-wide`; `transcript` can also be `bubbles`. Panes show actual host data and keep ordinary routes to omitted capabilities. A separate-chat main's conversation pane shows placement status; browser fallback can show the real inline editor.
+
+[AIM Classic](../../examples/experiences/aim-classic/) demonstrates the directory/lines look. [Messenger 2002](../../examples/experiences/messenger-2002/) demonstrates the contrasting workbench. Both are optional. A cold v2 startup chooses Home; live apply preserves your current destination. Chats reveals the editor even when Home omits it.
+
+Compact density uses smaller desktop targets only for fine-pointer environments without coarse input. Coarse/hybrid targets remain at least 44px. The same inherited theme reaches main and detached windows. The authoring CSS changes appearance; the manifest owns layout and application actions remain unchanged.
+
+`[data-openpane-part="button"][data-openpane-role="navigation"][data-openpane-state="selected"]` styles selected navigation. Action roles include send, stop, approval and ordinary tones. Use only combinations returned by discovery; role/state attributes must be in the same compound as their applicable part. Native `:active`, `:disabled`, `:checked` and other discovered states remain functional. Bounded gradients and bevel shadows are available; arbitrary layout, imports and remote resources are rejected.
+
+Structural changes wait for active text composition to finish. A visible document's pending receipt can mean this deferral; the protected status says “Appearance waiting for text input to finish”. It is neither a render success nor a failed apply. A newer apply or restore cancels the older candidate. No theme operation sends a message or queries a provider. The local builtin restore can also wait for composition; its notice distinguishes saving the selection from completing the visible restore.
+
+Web CSS cannot repaint native OS window controls. The [reference sheet](references/aim-classic.md) explains the visual target and platform differences.
+
+The theme has system/light/dark mode and separate light/dark token sets: colors,
+spacing, radius, typography, system font stacks, border/shadow treatments and
+chart colors. Presentation selects labeled page navigation or a rail, inline or
+separate native chats, and bounded child geometry/title treatment. A browser
+reports its inline placement fallback.
+
+The stylesheet is restricted to `[data-openpane-part="…"]` selectors and visual
+properties. Use the complete part inventory and exact hyphenated names from
+`experience schema`. Styles cannot add executable
+controls, hide recovery, reposition protected approvals or fetch arbitrary URLs.
+Use the [extension guide](../extensions/customization-guide.md) for new behavior.
+
+Every asset declares its filename, byte count and SHA-256. Use the UTF-8
+encoded length for CSS and the original binary file length for PNGs.
+After changing the example CSS, run `node update-assets.mjs` in its directory.
+The directory loader computes the complete bundle digest. `--stdin` instead of
+`--directory` accepts a complete bundle containing manifest, stylesheet, base64
+PNG assets and canonical digest. Do not pipe a partial manifest to that mode.
+
+Limits are 64 KiB manifest, 128 KiB stylesheet, 16 PNGs totaling 2 MiB and 2048 px
+per image dimension. Assets stay local to the bundle. Remote fonts, images,
+imports and scripts are rejected. Invalid bundles leave the selected experience
+and drafts intact. Failed painting keeps the last usable appearance.
+
+## Prune unused experiences
+
+Read current context and use a fresh `EPOCH:UUID`:
+
+```sh
+"${UI[@]}" experience prune --keep 2 --request-id 'EPOCH:UUID'
+```
+
+Prune reclaims unselected, unreferenced bundles. Selected, healthy, previous
+healthy and pending delivery bytes remain protected. It leaves surfaces, action
+reservations and drafts intact. Exact replay returns the original result.
+
+## Three authoring domains
+
+The shell is trusted executable React/TypeScript, built through the
+[extension workflow](../extensions/customization-guide.md). Experiences are
+bounded visual/layout data for the whole app. A2UI is conversation-scoped data
+inside the shell and inherits its theme. A surface cannot set CSS, window policy,
+app appearance or shell code. Experience selection and surface revisions are
+independent: restyling cannot republish, reactivate or execute a surface action.
+Read `ui context`, `experience schema` and `display schema` before authoring
+with the exact per-turn prefix and ConversationScope. Keep provider credentials
+out of bundles, surfaces and receipts. Recovery controls stay outside authored
+styles. Datadog publication is deferred until it uses A2UI.

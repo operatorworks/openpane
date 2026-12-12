@@ -14,9 +14,16 @@ Credentials that OpenPane uses to call other services, such as the Crew owner to
 
 ## UI format decisions
 
-- Agent-authored UI uses A2UI 1.0 with openpane's custom catalog. A2UI is the only allowed declarative UI format. There is still no openpane-specific config or layout DSL.
-- Customization of the app itself (extensions, shell) stays React/TypeScript. Agents describe UI in A2UI, which any renderer can draw.
+- The shell and extensions are trusted executable React/TypeScript.
+- Experiences are bounded whole-app visual/layout data: theme, scoped stylesheet,
+  local assets and Home/transcript/window policy. Keep apply/refresh/prune,
+  builtin restore and status/wait working alongside conversation surfaces.
+- Agent-authored conversation surfaces use only A2UI 1.0 with OpenPane's custom
+  catalog. A surface cannot change app appearance, window policy or shell code.
 
-## Live conversation surfaces
+## Live experience and surface authoring
 
-Use the per-turn `openpane-ui` CLI prefix and exact ConversationScope for surface publications. Read `ui context` and `display schema` before authoring. Follow [the A2UI authoring guide](docs/customization/agent-experiences.md) and keep provider credentials out of surfaces and receipts.
+Use the per-turn `openpane-ui` CLI prefix and exact ConversationScope. Read
+`ui context`, `experience schema` and `display schema` before authoring. Follow
+[the authoring guide](docs/customization/agent-experiences.md). Keep provider
+credentials out of bundles, surfaces and receipts.

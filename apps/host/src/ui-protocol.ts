@@ -1,10 +1,9 @@
+import { parseExperienceBundle } from './experience-bundle.js';
 import type { DeliveryEnvelope, ExperienceBundle, WindowContext, NativePlacementTarget, DisplaySubscription } from '@openpane/contracts';
 import { parseWindowContext, parseDelivery, parseNativePlacementTarget, parseDisplaySubscription, sameScope } from '@openpane/contracts';
 import { count, identifier, record } from '@openpane/contracts/decode';
 import { parseDisplayRequest } from './ui-display-protocol.js';
 import type { DisplayRequest } from './ui-display-protocol.js';
-
-export const RETIRED_EXPERIENCE = 'Declarative experiences are retired. Use ui display schema for A2UI surfaces or the executable React/TypeScript customization workflow.';
 
 export const UI_FRAME_BYTES = 4 * 1024 * 1024;
 const UI_REFUSAL_CODES = ['invalid-input', 'forbidden-scope', 'wrong-host', 'conflict', 'stale-revision', 'expired', 'capacity', 'unavailable', 'not-found'] as const;
@@ -46,8 +45,10 @@ export function parseUiRequest(value: unknown): UiRequest {
     case 'context': case 'schema': record(input, ['op']); return { op: input.op };
     case 'targets': record(input, ['op', 'after']);
       return { op: input.op, after: input.after === null ? null : identifier(input.after) };
-    case 'apply': case 'refresh': case 'prune':
-      throw new UiRefusal('invalid-input', RETIRED_EXPERIENCE);
+    case 'apply': record(input, ['op', 'requestId', 'expectedRevision', 'bundle']);
+      return { op: input.op, requestId: identifier(input.requestId, 128), expectedRevision: count(input.expectedRevision), bundle: parseExperienceBundle(input.bundle) };
+    case 'refresh': record(input, ['op', 'requestId', 'expectedRevision']);
+      return { op: input.op, requestId: identifier(input.requestId, 128), expectedRevision: count(input.expectedRevision) };
     case 'restore': {
       record(input, ['op', 'requestId', 'expectedRevision', 'expectedRecoveryGeneration', ...(Object.hasOwn(input, 'expectedContext') ? ['expectedContext'] : [])]);
       const context = Object.hasOwn(input, 'expectedContext') ? record(input.expectedContext, ['hostId', 'profileId']) : null;
@@ -55,6 +56,9 @@ export function parseUiRequest(value: unknown): UiRequest {
         ...(context ? { expectedContext: { hostId: identifier(context.hostId), profileId: identifier(context.profileId, 200) } } : {}) };
     }
     case 'status': record(input, ['op', 'requestId']); return { op: input.op, requestId: identifier(input.requestId, 128) };
+    case 'prune': record(input, ['op', 'requestId', 'keep']);
+      if (count(input.keep) > 16) throw new Error('Invalid keep count');
+      return { op: input.op, requestId: identifier(input.requestId, 128), keep: count(input.keep) };
     case 'compact': {
       record(input, Object.hasOwn(input, 'abandonWaits') ? ['op', 'expectedEpoch', 'abandonWaits'] : ['op', 'expectedEpoch']);
       if (input.abandonWaits !== undefined && typeof input.abandonWaits !== 'boolean') throw new Error('Invalid abandon-waits choice');
