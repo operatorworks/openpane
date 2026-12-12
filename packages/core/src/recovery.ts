@@ -14,12 +14,14 @@ export interface UiOperationIdentity extends UiProfileIdentity {
   readonly recoveryEpoch: number;
   readonly operationId: string;
 }
+export interface UiRevisionReference extends UiProfileIdentity, UiRevisionIdentity {}
 /** Feed position advances on refresh even when the selected revision does not. */
-export interface UiFeedCursor extends UiProfileIdentity, UiRevisionIdentity {
+export interface UiFeedPosition {
   readonly position: number;
   readonly deliveryGeneration: number;
 }
-export interface UiDeliveryIdentity extends UiProfileIdentity, UiRevisionIdentity {
+export interface UiFeedCursor extends UiRevisionReference, UiFeedPosition {}
+export interface UiDeliveryIdentity extends UiRevisionReference {
   readonly deliveryGeneration: number;
   readonly shellArtifactHash: string;
   readonly experienceHash: string | null;
@@ -46,13 +48,14 @@ export interface UiOperationReceipt {
   readonly outcome: UiOperationOutcome;
 }
 /** Compare only within the same installation/profile. Invalid counters always refuse. */
-export function compareUiRevision(left: UiRevisionIdentity, right: UiRevisionIdentity): -1 | 0 | 1 {
+export function compareUiRevision(left: UiRevisionReference, right: UiRevisionReference): -1 | 0 | 1 {
+  if (left.installationId !== right.installationId || left.profileId !== right.profileId) throw new Error('UI revision profile mismatch');
   for (const item of [left, right]) { count(item.recoveryEpoch); count(item.sequence); }
   if (left.recoveryEpoch !== right.recoveryEpoch) return left.recoveryEpoch < right.recoveryEpoch ? -1 : 1;
   return left.sequence === right.sequence ? 0 : left.sequence < right.sequence ? -1 : 1;
 }
 /** A higher epoch requires an authoritative snapshot, never incremental application. */
-export function uiRevisionDisposition(current: UiRevisionIdentity, incoming: UiRevisionIdentity): 'stale' | 'same' | 'advance' | 'reset' {
+export function uiRevisionDisposition(current: UiRevisionReference, incoming: UiRevisionReference): 'stale' | 'same' | 'advance' | 'reset' {
   const order = compareUiRevision(incoming, current);
   return order < 0 ? 'stale' : order === 0 ? 'same' : incoming.recoveryEpoch > current.recoveryEpoch ? 'reset' : 'advance';
 }

@@ -10,7 +10,9 @@
     }
   },
   "files": [
-    "dist"
+    "dist/react.js",
+    "dist/react.js.map",
+    "dist/react.d.ts"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.react.json",
@@ -22,11 +24,6 @@
   "devDependencies": {
     "@types/react": "19.3.0",
     "react": "19.3.1"
-  },
-  "peerDependenciesMeta": {
-    "react": {
-      "optional": true
-    }
   },
   "dependencies": {
     "@openpane/core": "0.0.0"

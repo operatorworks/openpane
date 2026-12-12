@@ -31,7 +31,8 @@
     "./output": {
       "types": "./dist/output.d.ts",
       "import": "./dist/output.js"
-    }
+    },
+    "./a2ui/assets/openpane-mark.png": "./a2ui/assets/openpane-mark.png"
   },
   "files": [
     "dist",

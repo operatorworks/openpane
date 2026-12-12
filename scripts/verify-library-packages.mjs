@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { build as buildBrowser } from 'vite';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
-const consumer = mkdtempSync(join(tmpdir(), 'openpane-library-consumer-'));
+const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
+const consumer = realpathSync(mkdtempSync(join(tmpdir(), 'openpane-library-consumer-')));
 const packages = ['core', 'shell'];
 const names = packages.map(name => `@openpane/${name}`);
 function run(command, args, cwd = consumer) {
@@ -27,6 +28,11 @@ function inspectManifest(pkg) {
   assert.deepEqual(pkg.dependencies ?? {}, pkg.name === '@openpane/shell' ? { '@openpane/core': '0.0.0' } : {});
   for (const version of Object.values(pkg.dependencies ?? {})) assert.match(version, /^\d+\.\d+\.\d+$/u);
   for (const entry of Object.values(pkg.exports)) {
+    if (typeof entry === 'string') {
+      assert.equal(pkg.name, '@openpane/core');
+      assert.equal(entry, './a2ui/assets/openpane-mark.png');
+      continue;
+    }
     assert.match(entry.import, /^\.\/dist\/[a-z0-9-]+\.js$/u);
     assert.match(entry.types, /^\.\/dist\/[a-z0-9-]+\.d\.ts$/u);
   }
@@ -50,6 +56,14 @@ try {
       assert(allowed, `unexpected packed file: ${name}/${file}`);
       assert(!/(?:credential|transcript|\.tsbuildinfo|node_modules|cache|\.env)/iu.test(file), file);
     }
+    const required = ['package.json', 'README.md', 'LICENSE', ...Object.values(pkg.exports).flatMap(entry =>
+      typeof entry === 'string' ? [entry.slice(2)] : [entry.types.slice(2), entry.import.slice(2)])];
+    if (name === 'core') required.push('dist/a2ui-documents.js', 'dist/a2ui-documents.d.ts', 'dist/a2ui-schema.js',
+      'a2ui/LICENSE', 'a2ui/catalog.json', 'a2ui/assets/manifest.json', 'tokens/default.tokens.json', 'tokens/README.md',
+      ...['catalog', 'incremental', 'rejections'].map(file => `a2ui/fixtures/renderer/${file}.json`),
+      'a2ui/fixtures/host-ingress/publication.json',
+      ...['agent_to_renderer', 'renderer_to_agent', 'common_types', 'catalog_definition', 'source'].map(file => `a2ui/schemas/${file}.json`));
+    for (const file of required) assert(pack.files.some(item => item.path === file), `missing packed resource: ${name}/${file}`);
     const [packed] = JSON.parse(run('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', consumer], path));
     assert.deepEqual(packed.files, pack.files, 'dry-run and emitted archive differ');
     archives.push(join(consumer, packed.filename));
@@ -76,14 +90,13 @@ try {
     }
   }
   inspectModules(join(consumer, 'node_modules'));
-  const entries = manifests.flatMap(pkg => Object.keys(pkg.exports).map(key => pkg.name + (key === '.' ? '' : key.slice(1))));
+  const entries = manifests.flatMap(pkg => Object.keys(pkg.exports).filter(key => typeof pkg.exports[key] !== 'string').map(key => pkg.name + (key === '.' ? '' : key.slice(1))));
   const imports = entries.map((entry, index) => `import * as entry${index} from '${entry}'; void entry${index};`).join('\n');
   writeFileSync(join(consumer, 'imports.mjs'), imports + `
-import assert from 'node:assert/strict';
 import { applyA2uiBatch, A2UI_CATALOG_ID } from '@openpane/core/a2ui';
 import { createTheme } from '@openpane/core/tokens';
-assert.equal(applyA2uiBatch([{ version: '1.0', createSurface: { surfaceId: 'example', catalogId: A2UI_CATALOG_ID } }]).kind, 'live');
-assert.equal(createTheme().appearance, 'light');
+if (applyA2uiBatch([{ version: '1.0', createSurface: { surfaceId: 'example', catalogId: A2UI_CATALOG_ID } }]).kind !== 'live') throw new Error('A2UI smoke failed');
+if (createTheme().appearance !== 'light') throw new Error('Token smoke failed');
 console.log('Every public runtime entry imported; A2UI validator and tokens work.');
 `);
   run(process.execPath, ['imports.mjs']);
@@ -104,12 +117,23 @@ export type ForeignReact = React.ReactNode;
   }, files: ['consumer.ts'] }));
   run(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.json']);
   const bundled = await build({ absWorkingDir: consumer, entryPoints: ['imports.mjs'], bundle: true, platform: 'neutral', write: false,
-    external: ['node:assert/strict'], metafile: true, logLevel: 'silent' });
+    metafile: true, logLevel: 'silent' });
   for (const path of Object.keys(bundled.metafile.inputs)) {
     const absolute = resolve(consumer, path);
     assert(absolute.startsWith(consumer + '/'), `source alias or outside dependency: ${path}`);
   }
-  assert(Object.values(bundled.metafile.outputs).every(output => output.imports.every(item => item.path === 'node:assert/strict')));
+  assert(Object.values(bundled.metafile.outputs).every(output => output.imports.length === 0));
+  const assetEntry = '@openpane/core/a2ui/assets/openpane-mark.png';
+  const assetUrl = run(process.execPath, ['--input-type=module', '-e', `console.log(import.meta.resolve('${assetEntry}'))`]).trim();
+  const assetBytes = readFileSync(fileURLToPath(assetUrl));
+  writeFileSync(join(consumer, 'asset-entry.mjs'), `console.log(new URL('${assetEntry}?no-inline', import.meta.url).href);`);
+  writeFileSync(join(consumer, 'index.html'), '<script type="module" src="./asset-entry.mjs"></script>');
+  await buildBrowser({ root: consumer, configFile: false, logLevel: 'silent', build: { outDir: join(consumer, 'browser-dist') } });
+  const emittedAssets = join(consumer, 'browser-dist/assets');
+  const png = readdirSync(emittedAssets).find(name => name.endsWith('.png'));
+  assert(png, 'public PNG must emit as a separate resource');
+  assert.deepEqual(readFileSync(join(emittedAssets, png)), assetBytes);
+  console.log('Public catalog image resolved and emitted through the installed archive export.');
   console.log('PASS: isolated archive closure, runtime imports, pure-ES types and neutral bundle.');
 } finally {
   rmSync(consumer, { recursive: true, force: true });

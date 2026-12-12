@@ -12,7 +12,9 @@ A declaration alone supplies no verifier. Implementations must enforce bounds,
 capabilities, exact conversation/window identity and fixed transport authority.
 `AuthorityEpochPort` observes active ownership outside restored UI state and
 fails closed when authority is missing. Revision, context, feed, operation,
-action and acknowledgement identities carry `recoveryEpoch`. A higher epoch
+action and acknowledgement identities carry `recoveryEpoch`. Context/feed
+events take identity exclusively from their signed revision; their cursor
+metadata contains only position and delivery generation. A higher epoch
 requires authoritative reset and retires earlier cursors and delivery cohorts.
 
 Build order is core → shell types → UI consumers. The package has no React,

@@ -1,4 +1,4 @@
-import { canonicalJson, foldDocument, parseFeedItem, FeedMismatchError, parseReceipt, parseScope, sameScope } from './index.js';
+import { canonicalJson, foldDocument, parseFeedItem, FeedMismatchError, parseReceipt, parseScope, sameScope } from './durable.js';
 import type { ConversationDocument, ConversationScope, FeedItem, Projection, Receipt } from './index.js';
 
 const RETAINED_SEQUENCE_IDENTITIES = 256;

@@ -11,7 +11,7 @@ node ../../../scripts/check-toolchain.mjs
 mkdir -p .work
 rm -f .work/prepared-inputs.sha256
 npm --prefix ../../.. ci --no-audit --no-fund
-npm --prefix ../../.. run build --workspace=@openpane/theme --workspace=@openpane/ui-primitives
+npm --prefix ../../.. run build --workspace=@openpane/core --workspace=@openpane/shell --workspace=@openpane/theme --workspace=@openpane/ui-primitives
 npm ci --no-audit --no-fund
 node normalize-hermes.cjs
 cp ios/Podfile.lock ios/Podfile.lock.expected
@@ -21,8 +21,10 @@ diff -u ios/Podfile.lock.expected ios/Podfile.lock >&2 || {
   cp ios/Podfile.lock.expected ios/Podfile.lock
   echo 'Podfile.lock changed during preparation.' >&2; exit 1;
 }
-shasum -a 256 package.json package-lock.json ../package.json ios/Podfile ios/Podfile.lock \
-  normalize-hermes.cjs metro.config.cjs ../../../package.json ../../../package-lock.json ../../../.node-version \
-  ../../../tsconfig.base.json ../../../packages/{theme,ui-primitives}/{package.json,tsconfig*.json,src/*,dist/*.js} \
-  > .work/prepared-inputs.sha256.tmp
+{
+  shasum -a 256 package.json package-lock.json ../package.json ios/Podfile ios/Podfile.lock \
+    normalize-hermes.cjs metro.config.cjs ../../../package.json ../../../package-lock.json ../../../.node-version \
+    ../../../tsconfig.base.json ../../../packages/{core,shell,theme,ui-primitives}/{package.json,tsconfig*.json}
+  find ../../../packages/{core,shell,theme,ui-primitives}/{src,dist} -type f -exec shasum -a 256 {} +
+} > .work/prepared-inputs.sha256.tmp
 mv .work/prepared-inputs.sha256.tmp .work/prepared-inputs.sha256

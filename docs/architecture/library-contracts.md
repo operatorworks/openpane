@@ -16,29 +16,33 @@ injected shell-server authority, not a second authority implementation.
 
 ## H5 disposition
 
-Source review against reviewed O1 head `2862f72` found three distinct counters:
+Source review against reviewed O1 head `2862f72` found several distinct counters:
 `apps/host/src/ui-store.ts` stores the request `epoch` and builtin
 `recoveryGeneration` beside UI selection state; `ui-protocol.ts` validates
 EPOCH:UUID request IDs and delivery envelopes. Neither is the proposed external
 post-restore authority. `packages/client/src/store.ts` retains exact command
 identity; its delivery reducer (now core) rejects regressing conversation
 cursors and gaps. `window-runtime.ts` uses native reservation/binding and
-recovery sequences. A2UI display cursors have their own `epoch`, and surface
-revision/publication/action identities remain conversation-scoped. None of
+recovery sequences. A2UI display live cursors use the store request-compaction epoch; their
+sequence and surface revision/publication/action identities remain
+conversation-scoped. UI selection revision and delivery generation track
+appearance independently; native own-intents history has another epoch. None of
 these counters should be silently renamed to recoveryEpoch.
 
 The plan describes signed shell revisions and external recovery authority as
 new work, rather than existing O1 behavior. No contradictory source assertion
 was found in the O2a prerequisite. O1 runtime formats and behavior remain
 unchanged during extraction. New core shell vocabulary requires recoveryEpoch
-on revision, operation, receipt identity, cursor, action and ACK. Shell types
-carry it through signed UiRevisionV1, context and feed events, and expose
+on revision, operation, receipt identity, cursor, action and ACK. The signed
+UiRevisionV1 is the sole identity in each shell context/feed event; feed
+position and delivery generation are independent metadata. Shell types expose
 AuthorityEpochPort.observeOwnership for active-owner admission. The future
 implementation must sign that epoch with profile/sequence/content identities,
 reject missing authority, and never derive it from restored UI state.
 
 Core's pure ordering helper validates safe nonnegative counters, orders by
-`(recoveryEpoch, sequence)`, rejects stale epochs even with larger sequences,
+`(recoveryEpoch, sequence)`, refuses cross-profile comparisons, rejects stale
+epochs even with larger sequences,
 and requires reset for a higher epoch. Unit and compile tests cover these
 rules and required epoch fields. These are contract tests, not evidence of
 database restore conformance.
