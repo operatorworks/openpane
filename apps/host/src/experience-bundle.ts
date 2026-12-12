@@ -4,9 +4,9 @@ import { constants } from 'node:fs';
 import { open, realpath } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { scopeExperienceCss } from './experience-css.js';
-import { canonicalJson, EXPERIENCE_LIMITS, parseExperience } from '@openpane/contracts';
-import type { ExperienceBundle, ExperienceV2 } from '@openpane/contracts';
-import { hex, identifier, record } from '@openpane/contracts/decode';
+import { canonicalJson, EXPERIENCE_LIMITS, parseExperience } from '@openpane/core';
+import type { ExperienceBundle, ExperienceV2 } from '@openpane/core';
+import { hex, identifier, record } from '@openpane/core/decode';
 
 export const sha256 = (value: string | Uint8Array): string => createHash('sha256').update(value).digest('hex');
 export { scopeExperienceCss } from './experience-css.js';

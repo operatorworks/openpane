@@ -1,7 +1,7 @@
 import type { DraftStoragePort } from '@openpane/client';
-import type { ConversationScope } from '@openpane/contracts';
-import { parseScope } from '@openpane/contracts';
-import { identifier, record } from '@openpane/contracts/decode';
+import type { ConversationScope } from '@openpane/core';
+import { parseScope } from '@openpane/core';
+import { identifier, record } from '@openpane/core/decode';
 
 export class IndependentDraftsError extends Error {
   constructor(readonly viewIds: readonly string[]) { super(`Independent drafts exist in views ${viewIds.join(', ')}. Choose a saved view to inspect its text.`); this.name = 'IndependentDrafts'; }

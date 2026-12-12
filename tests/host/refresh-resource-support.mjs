@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
-import { canonicalJson, JSON_MAX_NODES, JsonLimitError } from '@openpane/contracts';
+import { canonicalJson, JSON_MAX_NODES, JsonLimitError } from '@openpane/core';
 import { parseServerCustomizationArtifact, readServerCustomizationArtifact, serverCustomizationArtifactId } from '@openpane/host/customization';
 import { treeIdentity } from '../../packages/host/dist/customization/repository.js';
 import { packageIdentity } from '../../packages/host/dist/customization/sources.js';

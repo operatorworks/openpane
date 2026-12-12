@@ -1,10 +1,10 @@
 import { parseArgs } from 'node:util';
 import { join, resolve } from 'node:path';
-import { count, record } from '@openpane/contracts/decode';
+import { count, record } from '@openpane/core/decode';
 import { requestUi, uiInput } from './ui-control.js';
 import { UI_FRAME_BYTES, UiRefusal, UiTimeout, requestEpochOf } from './ui-protocol.js';
 import { readExperienceDirectory } from './experience-bundle.js';
-import { a2uiLimits } from '@openpane/contracts/a2ui';
+import { a2uiLimits } from '@openpane/core/a2ui';
 import { runDisplayCli } from './ui-display-cli.js';
 
 async function uiInputAsync<T>(read: () => Promise<T>): Promise<T> {

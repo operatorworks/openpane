@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { OutboxEntry } from '@openpane/client';
-import type { ConversationPermission } from '@openpane/contracts';
+import type { ConversationPermission } from '@openpane/core';
 import type { ConversationActions, PermissionState } from './application-controller.js';
 
 /** Hidden when the provider does not report permissions, and while the first read is in progress. */

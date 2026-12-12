@@ -420,7 +420,7 @@ test('an expired main presence cannot complete an idle placement as rendered', a
 });
 
 test('unsupported selected and healthy bundles recover once and allow a fresh v2 write without resetting UI data', async t => {
-  const { canonicalJson } = await import('@openpane/contracts');
+  const { canonicalJson } = await import('@openpane/core');
   const { sha256 } = await import('../../apps/host/build/tsc/experience-bundle.js');
   for (const mode of ['selected', 'healthy', 'builtin']) {
     const f = await fixture(t), valid = bundle(`valid-${mode}`);

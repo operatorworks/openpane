@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { canonicalJson, parseDisplayPage } from '@openpane/contracts';
-import { decodeA2uiSnapshot } from '@openpane/contracts/a2ui';
+import { canonicalJson, parseDisplayPage } from '@openpane/core';
+import { decodeA2uiSnapshot } from '@openpane/core/a2ui';
 import { DISPLAY_HISTORY_BYTES, displayTombstoneReserve } from '../../apps/host/build/tsc/ui-display-db.js';
 import { UiStore } from '../../apps/host/build/tsc/ui-store.js';
 import { parseUiRequest } from '../../apps/host/build/tsc/ui-protocol.js';
@@ -242,7 +242,7 @@ test('delivery refuses a publication whose metadata disagrees with its receipt',
   assert.deepEqual(await f.execute({ op: 'display-status', scope, publicationId: first.publicationId }), first);
 });
 
-const ingress = JSON.parse(await readFile(new URL('../../packages/contracts/a2ui/fixtures/host-ingress/publication.json', import.meta.url)));
+const ingress = JSON.parse(await readFile(new URL('../../packages/core/a2ui/fixtures/host-ingress/publication.json', import.meta.url)));
 for (const entry of ingress.cases) {
   test('portable host ingress / ' + entry.id, async t => {
     const f = await fixture(t), first = f.request([create()]);

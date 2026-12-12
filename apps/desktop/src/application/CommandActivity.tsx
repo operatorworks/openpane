@@ -1,4 +1,4 @@
-import type { Transcript } from '@openpane/contracts/conversation';
+import type { Transcript } from '@openpane/core/conversation';
 import { activityStatus } from './activity-status.js';
 
 export function CommandActivity({ transcript, connected, paused = false }: { readonly transcript: Transcript; readonly connected: boolean; readonly paused?: boolean }) {

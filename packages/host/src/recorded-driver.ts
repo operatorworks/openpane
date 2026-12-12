@@ -1,6 +1,6 @@
 import type { V1Command } from './provider-commands.js';
 import { appendFileSync, closeSync, existsSync, fsyncSync, openSync, readFileSync } from 'node:fs';
-import { canonicalJson } from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
 import type { NativeDispatchObservation } from '@operatorworks/switchboard';
 import { nonempty, object } from './codec.js';
 import { output, parseEvidence } from './native-execution.js';

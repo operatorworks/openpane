@@ -1,5 +1,5 @@
 import { SavedDraftRecovery } from '../application/SavedDraftRecovery.js';
-import { BUILTIN_HOME, homePaneOrder, sameScope, type ConversationOpenResult } from '@openpane/contracts';
+import { BUILTIN_HOME, homePaneOrder, sameScope, type ConversationOpenResult } from '@openpane/core';
 import { useExperience, useExperienceBootstrap, useExperienceCommitted, useUiActions } from '../application/experience-state.js';
 import { useDisplayScope } from '../application/display-state.js';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
@@ -22,10 +22,10 @@ import { NewConversation } from '../application/NewConversation.js';
 import { continuationAnnouncement } from '../application/continuation-copy.js';
 import { ExtensionsList, ExtensionWorkspace, conversationSlots, extensionRows, openableRow } from '../application/ExtensionsView.js';
 import { ThemeScope } from '@openpane/ui-primitives/desktop';
-import { paletteColors, palettes } from '@openpane/theme';
+import { paletteColors, palettes } from '@openpane/core/tokens';
 import { usePersonalization } from '../application/use-personalization.js';
 import { PersonalizationSettings } from '../application/PersonalizationSettings.js';
-import { conversationLabel } from '@openpane/contracts/conversation';
+import { conversationLabel } from '@openpane/core/conversation';
 import type { ApplicationController, OpenConversation } from '../application/application-controller.js';
 
 type ConnectionPresentation =

@@ -1,9 +1,9 @@
-import { parseDisplayCursor, parseDisplayPage, parseScope, parseUiContext } from '@openpane/contracts';
-import { count, identifier } from '@openpane/contracts/decode';
+import { parseDisplayCursor, parseDisplayPage, parseScope, parseUiContext } from '@openpane/core';
+import { count, identifier } from '@openpane/core/decode';
 import { requestUi, uiInput } from './ui-control.js';
 import { displayDigest } from './ui-display-db.js';
 import { UiRefusal } from './ui-protocol.js';
-import { decodeA2uiBatch } from '@openpane/contracts/a2ui';
+import { decodeA2uiBatch } from '@openpane/core/a2ui';
 
 export async function runDisplayCli(action: string | undefined, socket: string, values: Readonly<Record<string, string | boolean | undefined>>, stdin: () => Promise<unknown>): Promise<unknown> {
   const required = (name: string): string => { const value = values[name]; if (typeof value !== 'string' || !value) throw new UiRefusal('invalid-input', `Provide --${name}`); return value; };

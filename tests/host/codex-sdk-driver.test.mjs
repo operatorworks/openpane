@@ -6,9 +6,9 @@ import test from 'node:test';
 import { openLocalHost } from '@openpane/host';
 import { createCodexSdkDriver } from '@openpane/host/codex-sdk';
 import { CODEX_RUNTIME } from '@openpane/contracts/compatibility';
-import { canonicalJson } from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
 import { createConversationStore } from '@openpane/client';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { command, scope, until } from './fixture.mjs';
 
 async function fixture(t) {

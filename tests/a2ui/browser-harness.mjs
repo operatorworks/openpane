@@ -2,14 +2,14 @@ import { readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { A2uiError, applyA2uiBatch, a2uiSnapshot } from '@openpane/contracts/a2ui';
+import { A2uiError, applyA2uiBatch, a2uiSnapshot } from '@openpane/core/a2ui';
 import { publication } from './transport-fixture.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const contentType = { '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2' };
 export const fontPath = join(root, 'node_modules/@fontsource/inter/files/inter-latin-400-normal.woff2');
 export const fixtures = await Promise.all(['catalog', 'incremental', 'rejections'].map(async id =>
-  JSON.parse(await readFile(join(root, 'packages/contracts/a2ui/fixtures/renderer', id + '.json'), 'utf8'))));
+  JSON.parse(await readFile(join(root, 'packages/core/a2ui/fixtures/renderer', id + '.json'), 'utf8'))));
 
 export function fixtureCheckpoints(fixture) {
   let prior, revision = 0;
@@ -41,7 +41,7 @@ async function files() {
   return new Map([
     ...result.outputFiles.map(file => ['/' + basename(file.path), file.contents]),
     ['/inter.woff2', await readFile(fontPath)],
-    ['/packages/contracts/a2ui/assets/openpane-mark.png', await readFile(join(root, 'packages/contracts/a2ui/assets/openpane-mark.png'))],
+    ['/packages/core/a2ui/assets/openpane-mark.png', await readFile(join(root, 'packages/core/a2ui/assets/openpane-mark.png'))],
   ]);
 }
 

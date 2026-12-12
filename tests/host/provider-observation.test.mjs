@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { openLocalHost } from '@openpane/host';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 
 const installation = { kind: 'provider', contributionId: 'test', instance: { namespace: 'test', installationId: 'test', generation: '1', protocolVersion: '1' },
   agent: { opaqueId: 'agent', name: 'Agent' }, presentationVersion: 1, expectedAuthority: 'remote-provider' };

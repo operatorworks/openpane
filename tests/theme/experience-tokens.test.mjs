@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createTheme, spacing, radius, typography, palettes } from '@openpane/theme';
+import { createTheme, spacing, radius, typography, palettes } from '@openpane/core/tokens';
 import { toCssVariables } from '@openpane/ui-primitives/desktop';
-import { EXPERIENCE_COLOR_ROLES } from '@openpane/contracts';
+import { EXPERIENCE_COLOR_ROLES } from '@openpane/core';
 test('omitted experience tokens preserve builtin values and authoritative color roles', () => {
   const theme = createTheme();
   assert.deepEqual(theme.colors, palettes.light); assert.deepEqual(theme.spacing, spacing);

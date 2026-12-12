@@ -1,4 +1,4 @@
-import type { ConversationScope, Json, RunIdentity } from '@openpane/contracts';
+import type { ConversationScope, Json, RunIdentity } from '@openpane/core';
 import type { FrontendPlatform, FrontendTool, FrontendToolOutcome } from '@openpane/sdk/tools';
 import type { LocalHost } from '../local-host.js';
 import { createFrontendCoordinator } from './coordinator.js';

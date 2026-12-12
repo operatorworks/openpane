@@ -1,6 +1,6 @@
-import { canonicalJson, copyJson, parseProviderBinding, parseRunAuthority, parseScope, sameScope } from '@openpane/contracts';
-import type { ConversationScope, Json, RunAuthority } from '@openpane/contracts';
-import { identifier, record } from '@openpane/contracts/decode';
+import { canonicalJson, copyJson, parseProviderBinding, parseRunAuthority, parseScope, sameScope } from '@openpane/core';
+import type { ConversationScope, Json, RunAuthority } from '@openpane/core';
+import { identifier, record } from '@openpane/core/decode';
 import type { CreationIntent, CredentialHandle, ProviderConversation, ProviderInstance } from '@openpane/sdk';
 import type { Installation } from './durable-model.js';
 import { installation } from './native-execution.js';

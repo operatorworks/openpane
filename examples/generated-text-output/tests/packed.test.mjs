@@ -16,7 +16,7 @@ test('genuine first-party archives run with copied third-party runtime closure o
   };
   const modules = join(directory, 'node_modules'); mkdirSync(join(modules, '@openpane'), { recursive: true });
   writeFileSync(join(directory, 'package.json'), '{"private":true,"type":"module"}');
-  const firstParty = new Set(['contracts', 'protocol', 'sdk', 'host', 'example-generated-text-output']);
+  const firstParty = new Set(['core', 'contracts', 'protocol', 'sdk', 'host', 'example-generated-text-output']);
   for (const name of readdirSync(join(root, 'node_modules'))) {
     if (name.startsWith('.')) continue;
     if (name === '@openpane') {
@@ -25,7 +25,7 @@ test('genuine first-party archives run with copied third-party runtime closure o
       }
     } else symlinkSync(realpathSync(join(root, 'node_modules', name)), join(modules, name), 'dir');
   }
-  for (const source of ['packages/contracts', 'packages/protocol', 'packages/sdk', 'packages/host', 'examples/generated-text-output']) {
+  for (const source of ['packages/core', 'packages/contracts', 'packages/protocol', 'packages/sdk', 'packages/host', 'examples/generated-text-output']) {
     const [packed] = JSON.parse(execFileSync('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', directory], { cwd: join(root, source), encoding: 'utf8' }));
     const target = join(modules, packed.name); mkdirSync(target, { recursive: true });
     execFileSync('tar', ['-xzf', join(directory, packed.filename), '--strip-components=1', '-C', target]);
@@ -73,5 +73,5 @@ test('genuine first-party archives run with copied third-party runtime closure o
     const path = fileURLToPath(url); assert.ok(realpathSync(path).startsWith(directory + '/'), 'final runtime is entirely copied outside checkout');
     assert.equal(lstatSync(path).isSymbolicLink(), false);
   }
-  t.diagnostic(`Five genuine first-party archives passed with ${copies.size} traced third-party copies (${[...copies.keys()].map(path => relative(modules, path)).join(', ')}) and ${hostCopies.length} host-local copies (${hostCopies.join(', ')}). This exercises a copied runtime closure, not npm installation of the complete declared dependency closure.`);
+  t.diagnostic(`Six genuine first-party archives passed with ${copies.size} traced third-party copies (${[...copies.keys()].map(path => relative(modules, path)).join(', ')}) and ${hostCopies.length} host-local copies (${hostCopies.join(', ')}). This exercises a copied runtime closure, not npm installation of the complete declared dependency closure.`);
 });

@@ -1,4 +1,4 @@
-import { A2UI_CATALOG_ID } from '@openpane/contracts/a2ui';
+import { A2UI_CATALOG_ID } from '@openpane/core/a2ui';
 
 export const scope = { hostId: 'host', conversationId: 'chat' };
 export const create = (surfaceId = 'survey', label = 'First') => ({

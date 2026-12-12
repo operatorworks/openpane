@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { canonicalJson } from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
 import { openReportExample } from '../dist/consumer.js';
 
 for (const [name, text] of [['BOM-prefixed', '\ufeffReport preserves its first character. é🐦\n'], ['BOM-only', '\ufeff']]) {

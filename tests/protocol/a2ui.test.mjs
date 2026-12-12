@@ -5,9 +5,9 @@ import test from 'node:test';
 import {
   A2UI_CATALOG_ID, A2uiError, a2uiBindingValue, a2uiLimits, a2uiSnapshot, applyA2uiBatch,
   decodeA2uiBatch, decodeA2uiSnapshot,
-} from '@openpane/contracts/a2ui';
+} from '@openpane/core/a2ui';
 
-const base = new URL('../../packages/contracts/a2ui/', import.meta.url);
+const base = new URL('../../packages/core/a2ui/', import.meta.url);
 const json = file => JSON.parse(readFileSync(new URL(file, base)));
 const initial = components => [{ version: '1.0', createSurface: { surfaceId: 'test', catalogId: A2UI_CATALOG_ID, components } }];
 const update = fields => ({ version: '1.0', updateDataModel: { surfaceId: 'test', ...fields } });

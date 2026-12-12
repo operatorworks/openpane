@@ -1,8 +1,8 @@
-import { record, exact } from './decode.js';
-import { parseScope, sameScope } from './durable.js';
-import type { ConversationScope } from './index.js';
-import { parseOutputId, parseTextMetadata, OUTPUT_MAX_COUNT } from './output.js';
-import type { OutputId, OutputListing, OutputRead, OutputFailure, TextOutput } from './output.js';
+import { record, exact } from '@openpane/core/decode';
+import { parseScope, sameScope } from '@openpane/core';
+import type { ConversationScope } from '@openpane/core';
+import { parseOutputId, parseTextMetadata, OUTPUT_MAX_COUNT } from '@openpane/core/output';
+import type { OutputId, OutputListing, OutputRead, OutputFailure, TextOutput } from '@openpane/core/output';
 export type OutputListValue = { readonly scope: ConversationScope; readonly result: OutputListing };
 export type OutputReadValue = { readonly scope: ConversationScope; readonly outputId: OutputId; readonly result:
   Exclude<OutputRead, { readonly kind: 'available' }> | { readonly kind: 'available'; readonly output: TextOutput; readonly base64: string } };

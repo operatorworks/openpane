@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { type HomeComposition, type HomePaneKind } from '@openpane/contracts';
+import { type HomeComposition, type HomePaneKind } from '@openpane/core';
 import './home.css';
 import { homeLayout } from './home-layout.js';
 

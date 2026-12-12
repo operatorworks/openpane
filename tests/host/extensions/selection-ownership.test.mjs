@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { canonicalJson } from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
 import { CODEX_RUNTIME } from '@openpane/contracts/compatibility';
 import { takeServerExtensionConfiguration } from '../../../apps/host/build/tsc/server-extension-config.js';
 import { requestControl } from '../../../apps/host/build/tsc/control.js';

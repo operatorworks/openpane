@@ -1,4 +1,4 @@
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chromium } from 'playwright';

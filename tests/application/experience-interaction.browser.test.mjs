@@ -276,7 +276,7 @@ test('selective disable withdraws only its ready tool namespace before palette h
     import {PersonalizationSession} from './apps/desktop/src/application/use-personalization.tsx';
     import {useDesktopCustomizations} from './apps/desktop/src/application/DesktopCustomizations.tsx';
     import {createFrontendSends,createGenerationSource} from './apps/desktop/src/application/frontend-sends.ts';
-    import {starterPalette} from '@openpane/theme';
+    import {starterPalette} from '@openpane/core/tokens';
     const session=new PersonalizationSession(); session.start();
     const source=createGenerationSource(), owner=createFrontendSends({generations:source,rowsChanged(){}});
     window.ready=owner.session({hostId:'host',principalId:'principal'},{frontendBinding(){throw Error('No network before commit');}});

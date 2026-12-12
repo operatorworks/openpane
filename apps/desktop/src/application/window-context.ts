@@ -1,9 +1,9 @@
 import type { EditorRecoveryGrant } from './editor-bindings.js';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { parseScope, parseConversationOpenResult, sameScope } from '@openpane/contracts';
-import type { ConversationScope, ConversationOpenResult } from '@openpane/contracts';
-import { identifier, record } from '@openpane/contracts/decode';
+import { parseScope, parseConversationOpenResult, sameScope } from '@openpane/core';
+import type { ConversationScope, ConversationOpenResult } from '@openpane/core';
+import { identifier, record } from '@openpane/core/decode';
 
 export interface NativeReservation {
   readonly scope: ConversationScope;

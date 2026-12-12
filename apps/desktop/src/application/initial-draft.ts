@@ -1,6 +1,6 @@
-import { parseScope, sameScope } from '@openpane/contracts';
-import type { ConversationScope } from '@openpane/contracts';
-import { record } from '@openpane/contracts/decode';
+import { parseScope, sameScope } from '@openpane/core';
+import type { ConversationScope } from '@openpane/core';
+import { record } from '@openpane/core/decode';
 import type { LocalRecords } from '@openpane/client';
 import { decodeView } from './view-state.js';
 

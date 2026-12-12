@@ -12,7 +12,7 @@ OpenPane has three explicit UI domains:
   with the OpenPane custom catalog is the only conversation surface format.
   Surfaces cannot change app appearance or window policy, or publish shell code.
 
-The [portable catalog](../../packages/contracts/a2ui/README.md) defines component
+The [portable catalog](../../packages/core/a2ui/README.md) defines component
 properties, ordering, bindings, actions and packaged assets. Host ingress
 validates each exact-scope update before committing an AG-UI activity snapshot.
 Desktop validates it before rendering. Surface revision, actions and terminal

@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync } from 'node:zlib';
 import test from 'node:test';
 import { openLocalHost } from '@openpane/host';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { frontendToolsFor } from '@openpane/host/frontend-tools';
 import { openDatabase as openOriginal5 } from './fixtures/sqlite-format5.ts';
 import { openDatabase as openOriginal6 } from './fixtures/sqlite-format6.ts';

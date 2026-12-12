@@ -1,10 +1,10 @@
 import type { V1Command } from './provider-commands.js';
-import { canonicalJson } from '@openpane/contracts';
-import { utf8Bytes } from '@openpane/contracts/decode';
+import { canonicalJson } from '@openpane/core';
+import { utf8Bytes } from '@openpane/core/decode';
 import { RECORDED_RUNTIME } from '@openpane/contracts/compatibility';
-import type { Envelope } from '@openpane/contracts';
-import { transcriptProjection } from '@openpane/contracts/conversation';
-import type { Transcript, TranscriptEvent } from '@openpane/contracts/conversation';
+import type { Envelope } from '@openpane/core';
+import { transcriptProjection } from '@openpane/core/conversation';
+import type { Transcript, TranscriptEvent } from '@openpane/core/conversation';
 import { budgets } from './durable-model.js';
 import type { CapturedTarget, CommandResult, HostOutput, Installation, NativeRun, ProviderDriver } from './durable-model.js';
 import { openLocalHost } from './local-host.js';

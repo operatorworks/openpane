@@ -2,8 +2,8 @@ import type { AguiObservations } from './agui-observations.js';
 import type { RunAgentInput } from '@openpane/protocol';
 import { EXTENSION_SDK_VERSION } from '@openpane/contracts/compatibility';
 import { EXTENSION_NAMESPACE_PATTERN } from '@openpane/contracts/service';
-import { nonempty, record } from '@openpane/contracts/decode';
-import type { Json } from '@openpane/contracts';
+import { nonempty, record } from '@openpane/core/decode';
+import type { Json } from '@openpane/core';
 import type { BackendProvider, CredentialHandle, ProviderInstance, ProviderModel } from './providers.js';
 import type { ProviderPresentation, ServerProviderCredentials } from './provider-presentation.js';
 

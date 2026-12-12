@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { RunAuthority } from '@openpane/contracts';
-import { canonicalJson } from '@openpane/contracts';
-import { identifier } from '@openpane/contracts/decode';
+import type { RunAuthority } from '@openpane/core';
+import { canonicalJson } from '@openpane/core';
+import { identifier } from '@openpane/core/decode';
 import { providerIdentity } from '@openpane/host';
 import type { ProviderAuthority, ProviderIdentity } from '@openpane/host';
 import type { CredentialHandle, ProviderInstance } from '@openpane/sdk';

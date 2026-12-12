@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, realpathSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const consumer = mkdtempSync(join(tmpdir(), 'openpane-library-consumer-'));
+const packages = ['core', 'shell'];
+const names = packages.map(name => `@openpane/${name}`);
+function run(command, args, cwd = consumer) {
+  console.log(`$ ${command === process.execPath ? 'node' : command} ${args.map(arg => arg.replaceAll(root, '<repo>')).join(' ')}`);
+  const output = execFileSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  if (output.trim()) console.log(output.trim());
+  return output;
+}
+function inspectManifest(pkg) {
+  assert(names.includes(pkg.name));
+  assert(!pkg.private);
+  assert.equal(pkg.license, 'MIT');
+  assert.deepEqual(pkg.devDependencies ?? {}, pkg.name === '@openpane/core' ? { ajv: '8.20.0' } : {});
+  assert.equal(pkg.peerDependencies, undefined);
+  assert.equal(pkg.optionalDependencies, undefined);
+  assert.equal(pkg.bundledDependencies, undefined);
+  assert.deepEqual(pkg.dependencies ?? {}, pkg.name === '@openpane/shell' ? { '@openpane/core': '0.0.0' } : {});
+  for (const version of Object.values(pkg.dependencies ?? {})) assert.match(version, /^\d+\.\d+\.\d+$/u);
+  for (const entry of Object.values(pkg.exports)) {
+    assert.match(entry.import, /^\.\/dist\/[a-z0-9-]+\.js$/u);
+    assert.match(entry.types, /^\.\/dist\/[a-z0-9-]+\.d\.ts$/u);
+  }
+}
+try {
+  assert(relative(root, consumer).startsWith('..'), 'consumer must be outside the checkout');
+  const archives = [];
+  const manifests = [];
+  for (const name of packages) {
+    const path = join(root, 'packages', name);
+    const pkg = JSON.parse(readFileSync(join(path, 'package.json'), 'utf8'));
+    inspectManifest(pkg);
+    manifests.push(pkg);
+    const [pack] = JSON.parse(run('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], path));
+    for (const { path: file } of pack.files) {
+      const allowed = file === 'package.json' || file === 'README.md' || file === 'LICENSE'
+        || /^dist\/[a-z0-9-]+\.(?:js(?:\.map)?|d\.ts)$/u.test(file)
+        || name === 'core' && (/^dist\/generated\/color-tokens\.(?:js(?:\.map)?|d\.ts)$/u.test(file)
+          || /^a2ui\/(?:catalog\.json|LICENSE|schemas\/[a-z_]+\.json|assets\/[a-z0-9-]+\.(?:json|png)|fixtures\/(?:renderer|host-ingress)\/[a-z0-9-]+\.json)$/u.test(file)
+          || /^tokens\/(?:README\.md|default\.tokens\.json)$/u.test(file));
+      assert(allowed, `unexpected packed file: ${name}/${file}`);
+      assert(!/(?:credential|transcript|\.tsbuildinfo|node_modules|cache|\.env)/iu.test(file), file);
+    }
+    const [packed] = JSON.parse(run('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', consumer], path));
+    assert.deepEqual(packed.files, pack.files, 'dry-run and emitted archive differ');
+    archives.push(join(consumer, packed.filename));
+  }
+  writeFileSync(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
+  run('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', ...archives]);
+  const closure = JSON.parse(run('npm', ['ls', '--all', '--json']));
+  assert.deepEqual(Object.keys(closure.dependencies).sort(), names.toSorted());
+  for (const pkg of manifests) {
+    const installed = join(consumer, 'node_modules', pkg.name);
+    assert(realpathSync(installed).startsWith(consumer + '/'), 'workspace symlink leaked');
+    assert.deepEqual(JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8')), pkg);
+  }
+  // Inspect the resolved dependency closure, including nested packages, not just root aliases.
+  function inspectModules(directory) {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue;
+      if (entry.name.startsWith('@')) { inspectModules(join(directory, entry.name)); continue; }
+      const location = join(directory, entry.name);
+      const pkg = JSON.parse(readFileSync(join(location, 'package.json'), 'utf8'));
+      assert(names.includes(pkg.name), `unexpected dependency ${pkg.name}`);
+      inspectManifest(pkg);
+      try { inspectModules(join(location, 'node_modules')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+  }
+  inspectModules(join(consumer, 'node_modules'));
+  const entries = manifests.flatMap(pkg => Object.keys(pkg.exports).map(key => pkg.name + (key === '.' ? '' : key.slice(1))));
+  const imports = entries.map((entry, index) => `import * as entry${index} from '${entry}'; void entry${index};`).join('\n');
+  writeFileSync(join(consumer, 'imports.mjs'), imports + `
+import assert from 'node:assert/strict';
+import { applyA2uiBatch, A2UI_CATALOG_ID } from '@openpane/core/a2ui';
+import { createTheme } from '@openpane/core/tokens';
+assert.equal(applyA2uiBatch([{ version: '1.0', createSurface: { surfaceId: 'example', catalogId: A2UI_CATALOG_ID } }]).kind, 'live');
+assert.equal(createTheme().appearance, 'light');
+console.log('Every public runtime entry imported; A2UI validator and tokens work.');
+`);
+  run(process.execPath, ['imports.mjs']);
+  writeFileSync(join(consumer, 'consumer.ts'), imports + `
+import type { ConversationScope, UiAcknowledgement, UiFeedCursor, UiOperationIdentity } from '@openpane/core';
+import type { WindowPort, ShellTransport, NativeBridgeV1, VerifiedExperience, AuthorityEpochPort, UiRevisionV1 } from '@openpane/shell';
+export type PublicContracts = [ConversationScope, UiAcknowledgement, UiFeedCursor, UiOperationIdentity, WindowPort, ShellTransport, NativeBridgeV1, VerifiedExperience, AuthorityEpochPort, UiRevisionV1];
+// @ts-expect-error core/shell must not introduce DOM globals
+void document;
+// @ts-expect-error core/shell must not introduce Node globals
+void process;
+// @ts-expect-error core/shell must not introduce React globals
+export type ForeignReact = React.ReactNode;
+`);
+  writeFileSync(join(consumer, 'tsconfig.json'), JSON.stringify({ compilerOptions: {
+    target: 'ES2023', module: 'NodeNext', moduleResolution: 'NodeNext', strict: true,
+    exactOptionalPropertyTypes: true, noEmit: true, skipLibCheck: false, types: [], lib: ['ES2023'],
+  }, files: ['consumer.ts'] }));
+  run(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.json']);
+  const bundled = await build({ absWorkingDir: consumer, entryPoints: ['imports.mjs'], bundle: true, platform: 'neutral', write: false,
+    external: ['node:assert/strict'], metafile: true, logLevel: 'silent' });
+  for (const path of Object.keys(bundled.metafile.inputs)) {
+    const absolute = resolve(consumer, path);
+    assert(absolute.startsWith(consumer + '/'), `source alias or outside dependency: ${path}`);
+  }
+  assert(Object.values(bundled.metafile.outputs).every(output => output.imports.every(item => item.path === 'node:assert/strict')));
+  console.log('PASS: isolated archive closure, runtime imports, pure-ES types and neutral bundle.');
+} finally {
+  rmSync(consumer, { recursive: true, force: true });
+}

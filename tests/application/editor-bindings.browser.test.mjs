@@ -11,7 +11,7 @@ async function fixture(t) {
     import { windowContext } from './tests/application/window-context-fixture.mjs';
     import { WindowCoordinator } from './apps/desktop/src/application/window-coordinator.ts';
     import { createConversationStore } from '@openpane/client';
-    import { transcriptProjection } from '@openpane/contracts/conversation';
+    import { transcriptProjection } from '@openpane/core/conversation';
     import { WindowRuntime } from './apps/desktop/src/application/window-runtime.ts';
     import { createFrontendRecovery } from './apps/desktop/src/application/frontend-recovery.ts';
     import { createViewLeasePool } from './apps/desktop/src/application/view-leases.ts';

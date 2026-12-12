@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import {
-  assertIosArtifactId, assertIosRuntime, canonicalJson, iosArtifactIdentityText, parseOptionalIosArtifact,
-} from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
+import { assertIosArtifactId, assertIosRuntime, iosArtifactIdentityText, parseOptionalIosArtifact } from '@openpane/contracts';
 import { EXTENSION_SDK_VERSION } from '@openpane/contracts/compatibility';
 
 const digest = text => createHash('sha256').update(text).digest('hex');

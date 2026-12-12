@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { openLocalHost } from '@openpane/host';
 import { createPiDriver } from '@openpane/host/pi';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { command, scope, until } from './fixture.mjs';
 
 const frame = (content, finish_reason = null) => `data: ${JSON.stringify({

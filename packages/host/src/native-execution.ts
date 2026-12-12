@@ -1,5 +1,5 @@
-import { canonicalJson, parseDecision, parseRunIdentity, sameScope } from '@openpane/contracts';
-import type { ConversationScope, Json, Projection } from '@openpane/contracts';
+import { canonicalJson, parseDecision, parseRunIdentity, sameScope } from '@openpane/core';
+import type { ConversationScope, Json, Projection } from '@openpane/core';
 import { createDispatchOperation, parseSessionReference } from '@operatorworks/switchboard';
 import type { DispatchEvidence, DispatchIdentity } from '@operatorworks/switchboard';
 import type { CapturedTarget, HostOutput, Installation, NativeRun, NotDispatched, ObservedResult, ProviderDispatchObservation, ProviderDriver, NativeStoredCommand } from './durable-model.js';

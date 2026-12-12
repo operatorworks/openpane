@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseCommand } from '@openpane/contracts';
+import { parseCommand } from '@openpane/core';
 import { parseServiceRequest, parseServiceResponse } from '@openpane/contracts/service';
 
 const scope = { hostId: 'host', conversationId: 'conversation' };

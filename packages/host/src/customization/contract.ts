@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isAbsolute, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { record } from '@openpane/contracts/decode';
+import { record } from '@openpane/core/decode';
 import { parseExtensionManifest, type ExtensionManifest } from '@openpane/sdk';
 
 const supportedNodeMinimum = [24, 22, 3] as const;

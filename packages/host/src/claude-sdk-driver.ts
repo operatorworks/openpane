@@ -1,7 +1,7 @@
 import { claudeSdkInstallation } from './native-installations.js';
-import type { ConversationScope } from '@openpane/contracts';
+import type { ConversationScope } from '@openpane/core';
 import type { ClaudeSdkModel } from '@openpane/contracts/compatibility';
-import type { TranscriptEvent } from '@openpane/contracts/conversation';
+import type { TranscriptEvent } from '@openpane/core/conversation';
 import { createClaudeRuntime } from '@openpane/switchboard-claude/claude';
 import type { HostOutput } from './durable-model.js';
 import { createSdkChatDriver } from './sdk-chat-driver.js';

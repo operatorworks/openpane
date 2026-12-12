@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { canonicalJson, DEFAULT_MAX_COMMAND_BYTES, foldDocument } from '@openpane/contracts';
-import { conversationPreview, parseTranscript, parseTranscriptEvent, transcriptProjection } from '@openpane/contracts/conversation';
+import { canonicalJson, DEFAULT_MAX_COMMAND_BYTES, foldDocument } from '@openpane/core';
+import { conversationPreview, parseTranscript, parseTranscriptEvent, transcriptProjection } from '@openpane/core/conversation';
 import { createConversationStore } from '@openpane/client';
 import { openRecordedHost, recordedInstallation } from '@openpane/host/recorded';
 

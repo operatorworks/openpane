@@ -1,8 +1,8 @@
-import type { ExperienceV2 } from '@openpane/contracts';
+import type { ExperienceV2 } from '@openpane/core';
 import { Component, useState, type ReactNode } from 'react';
 import { Button, Surface, Text, ThemeScope } from '@openpane/ui-primitives/desktop';
 
-import { palettes, type Appearance, type ThemeColors } from '@openpane/theme';
+import { palettes, type Appearance, type ThemeColors } from '@openpane/core/tokens';
 
 type ContentState = { readonly kind: 'ready' } | { readonly kind: 'failed' };
 

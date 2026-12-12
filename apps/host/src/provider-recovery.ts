@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { canonicalJson } from '@openpane/contracts';
-import type { Transcript, TranscriptEvent } from '@openpane/contracts/conversation';
+import { canonicalJson } from '@openpane/core';
+import type { Transcript, TranscriptEvent } from '@openpane/core/conversation';
 import { HostCapacityError } from '@openpane/host';
 import type { Installation, LocalHost } from '@openpane/host';
 

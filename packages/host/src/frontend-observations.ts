@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { canonicalJson } from '@openpane/contracts';
-import type { ConversationScope } from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
+import type { ConversationScope } from '@openpane/core';
 import type { AguiOriginalRun } from '@openpane/sdk';
 import { isOffered, scopeKey } from './durable-model.js';
 import type { OfferedStoredCommand } from './durable-model.js';

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { canonicalJson, parseScope } from '@openpane/contracts';
-import type { ConversationScope, RunIdentity } from '@openpane/contracts';
+import { canonicalJson, parseScope } from '@openpane/core';
+import type { ConversationScope, RunIdentity } from '@openpane/core';
 import { CrewClient, CrewHttpError } from '@birbcrew/client';
 import { openConversationSchema, requestReceiptResponseSchema, submitRequestSchema } from '@birbcrew/client/contract';
 

@@ -10,6 +10,7 @@
   "dependencies": {
     "@openpane/contracts": "0.0.0",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "zod": "4.6.6"
+    "zod": "4.6.6",
+    "@openpane/core": "0.0.0"
   }
 }

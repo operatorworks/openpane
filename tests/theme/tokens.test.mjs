@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createTheme, buttonTones } from '@openpane/theme';
+import { createTheme, buttonTones } from '@openpane/core/tokens';
 
 function contrast(foreground, background) {
   const luminance = (hex) => {

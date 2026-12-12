@@ -2,8 +2,8 @@ import { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION } from './compatibility.js'
 import type { NativeRuntimeIdentity } from './compatibility.js';
 import { assetInventory, runtimeIdentity, RUNTIME_IDENTITY_FIELDS } from './artifact-data.js';
 import type { ArtifactAsset } from './artifact-data.js';
-import { canonicalJson } from './durable.js';
-import { record, hex } from './decode.js';
+import { canonicalJson } from '@openpane/core';
+import { record, hex } from '@openpane/core/decode';
 
 type SourceDirty = { readonly kind: 'clean' } | { readonly kind: 'dirty'; readonly fingerprint: string };
 export interface ArtifactManifest {

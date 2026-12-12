@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { TranscriptEvent } from '@openpane/contracts/conversation';
+import type { TranscriptEvent } from '@openpane/core/conversation';
 import type { AgentDescriptor } from '@openpane/contracts/service';
 import { piInstallation } from '@openpane/host';
 import type { ProviderDriver } from '@openpane/host';

@@ -3,7 +3,7 @@ export type {
   AdapterInstance, AdapterRegistration, Capability, EventObserver, EventStream,
   InteractionContinuation, PendingInteraction, SessionBinding, SessionReference,
 } from '@operatorworks/switchboard';
-export type { ProviderBinding, RunAuthority, RunIdentity } from '@openpane/contracts';
+export type { ProviderBinding, RunAuthority, RunIdentity } from '@openpane/core';
 
 export { imageFailure } from './image-input.js';
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SERVICE_MAX_RESPONSE_BYTES } from '@openpane/contracts/service';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { parseOrigin } from '../../../../examples/mcp-control/read/dist/host.js';
 import { Reader } from '../../../../examples/mcp-control/read/dist/reader.js';
 import { compatibility, connect, data, listen } from './support.mjs';

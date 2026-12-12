@@ -1,6 +1,6 @@
-import { canonicalJson, sameDisplaySurfaceIdentity, sameScope } from '@openpane/contracts';
-import { a2uiLimits } from '@openpane/contracts/a2ui';
-import type { ConversationScope, DisplayDelivery, DisplayPage, DisplayPublication, DisplaySubscription } from '@openpane/contracts';
+import { canonicalJson, sameDisplaySurfaceIdentity, sameScope } from '@openpane/core';
+import { a2uiLimits } from '@openpane/core/a2ui';
+import type { ConversationScope, DisplayDelivery, DisplayPage, DisplayPublication, DisplaySubscription } from '@openpane/core';
 
 export type DisplayView = { readonly kind: 'none' }
   | { readonly kind: 'loading' | 'ready'; readonly scope: ConversationScope; readonly publications: readonly DisplayPublication[]; readonly subscriptionId: string }

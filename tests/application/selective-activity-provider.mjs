@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { EXTENSION_SDK_VERSION, backendProviderContractVersion } from '@openpane/sdk';
-import { parseTranscript, transcriptProjection } from '@openpane/contracts/conversation';
+import { parseTranscript, transcriptProjection } from '@openpane/core/conversation';
 
 export async function activityProvider(t) {
   const instance = { namespace: 'activity-feed', installationId: 'activity-install', generation: 'one', protocolVersion: '1' };

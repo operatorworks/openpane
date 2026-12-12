@@ -1,9 +1,9 @@
-import { IMAGE_TRANSFER_MAX_BYTES } from '@openpane/contracts/image';
-import { utf8Bytes } from '@openpane/contracts/decode';
-import { record, identifier, count } from '@openpane/contracts/decode';
+import { IMAGE_TRANSFER_MAX_BYTES } from '@openpane/core/image';
+import { utf8Bytes } from '@openpane/core/decode';
+import { record, identifier, count } from '@openpane/core/decode';
 import { parseServiceRequest, ServiceError } from '@openpane/contracts/service';
 import type { ServiceConnection, ServiceRequest } from '@openpane/contracts/service';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { createServiceConnection, ServiceConnectionLost } from './service-engine.js';
 import type { ServiceConnectionOptions } from './service-engine.js';
 

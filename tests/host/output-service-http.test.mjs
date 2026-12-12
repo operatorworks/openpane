@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createBrowserConnection } from '@openpane/client/service';
-import { canonicalJson } from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
 import { EXTENSION_SDK_VERSION } from '@openpane/sdk';
 import { startBrowserHost } from '../../apps/host/build/tsc/server.js';
 import { instance } from '../../examples/generated-text-output/dist/model.js';

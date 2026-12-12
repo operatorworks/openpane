@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { openLocalHost, createCodexDriver } from '@openpane/host';
 import { budgets as defaultHostBudgets } from '../../packages/host/dist/durable-model.js';
 import { command, scope, other, until } from './fixture.mjs';

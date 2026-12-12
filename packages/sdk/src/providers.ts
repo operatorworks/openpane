@@ -1,4 +1,4 @@
-import type { ConversationPermission, PermissionScope, ConversationScope, Json, ProviderBinding, RunAuthority, TextMetadata } from '@openpane/contracts';
+import type { ConversationPermission, PermissionScope, ConversationScope, Json, ProviderBinding, RunAuthority, TextMetadata } from '@openpane/core';
 
 export const backendProviderContractVersion = 1;
 

@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { openLocalHost } from '@openpane/host';
 import { createClaudeSdkDriver } from '@openpane/host/claude-sdk';
 import { CLAUDE_SDK_RUNTIMES } from '@openpane/contracts/compatibility';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { command, scope, until } from './fixture.mjs';
 
 async function fixture(t) {

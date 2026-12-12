@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canonicalJson } from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
 import { frontendToolsFor } from '@openpane/host/frontend-tools';
 import { observationFixture, actor, scope, events, command } from './provider-observations-fixture.mjs';
 import { until } from '../host/fixture.mjs';

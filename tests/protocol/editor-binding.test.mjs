@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseEditorBinding } from '../../packages/contracts/dist/index.js';
+import { parseEditorBinding } from '@openpane/core';
 const binding = { schemaVersion: 1, kind: 'editing', scope: { hostId: 'host', conversationId: 'chat' }, viewId: 'dedicated', revision: 1, writerGeneration: 2 };
 test('versioned editor bindings distinguish active ownership and one reserved target', () => {
   assert.deepEqual(parseEditorBinding(binding), binding);

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:net';
 import { createServer as createHttpServer } from 'node:http';
 import { chromium } from 'playwright';
-import { paletteColors, parsePaletteDocument } from '@openpane/theme';
+import { paletteColors, parsePaletteDocument } from '@openpane/core/tokens';
 import { repository, buildCustom } from '../customization/build/support.mjs';
 import { bundledPlan } from '../../scripts/bundled-extensions.mjs';
 import { startCustomizationPreview } from '../../scripts/customization-dev.mjs';

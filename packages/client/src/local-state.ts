@@ -1,7 +1,7 @@
-import { canonicalJson, parseCommand, parseScope, sameScope } from '@openpane/contracts';
-import type { ConversationScope } from '@openpane/contracts';
-import { exact, identifier, record } from '@openpane/contracts/decode';
-import { IMAGE_MAX_BYTES, parseImageAttachment, parseImageName, parseUploadId } from '@openpane/contracts/image';
+import { canonicalJson, parseCommand, parseScope, sameScope } from '@openpane/core';
+import type { ConversationScope } from '@openpane/core';
+import { exact, identifier, record } from '@openpane/core/decode';
+import { IMAGE_MAX_BYTES, parseImageAttachment, parseImageName, parseUploadId } from '@openpane/core/image';
 import type { FrontendRecoveryReference, ComposerImageRecord, LocalRecords, OutboxEntry } from './types.js';
 
 export function immutable<T>(value: T, visited = new WeakSet<object>()): T {

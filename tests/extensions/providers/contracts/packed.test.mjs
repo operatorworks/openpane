@@ -17,10 +17,10 @@ function run(command, args, cwd) {
 test('packed SDK supports isolated platform-neutral provider authors through public exports', async () => {
   const temporary = await mkdtemp(join(tmpdir(), 'openpane-provider-consumer-'));
   try {
-    const packs = JSON.parse(run('npm', ['pack', './packages/sdk', './packages/contracts', './packages/protocol', './node_modules/@cfworker/json-schema', './node_modules/@ag-ui/core', './node_modules/zod', '--json', '--ignore-scripts', '--pack-destination', temporary], root));
+    const packs = JSON.parse(run('npm', ['pack', './packages/sdk', './packages/core', './packages/contracts', './packages/protocol', './node_modules/@cfworker/json-schema', './node_modules/@ag-ui/core', './node_modules/zod', '--json', '--ignore-scripts', '--pack-destination', temporary], root));
     const sdk = join(temporary, 'node_modules', '@openpane/sdk');
     const protocol = join(sdk, 'node_modules', '@openpane/protocol');
-    const destinationFor = name => name === '@openpane/sdk' ? sdk : name === '@openpane/contracts' ? join(temporary, 'node_modules', name) : join(name === '@ag-ui/core' ? protocol : sdk, 'node_modules', name);
+    const destinationFor = name => name === '@openpane/sdk' ? sdk : ['@openpane/contracts', '@openpane/core'].includes(name) ? join(temporary, 'node_modules', name) : join(name === '@ag-ui/core' ? protocol : sdk, 'node_modules', name);
     for (const pack of packs) {
       const destination = destinationFor(pack.name);
       await mkdir(destination, { recursive: true });
@@ -75,7 +75,7 @@ test('packed SDK supports isolated platform-neutral provider authors through pub
       import assert from 'node:assert/strict';
       import { backendProviderContractVersion } from '@openpane/sdk';
       assert.equal(backendProviderContractVersion, 1);
-      const contract = await import('@openpane/contracts/output');
+      const contract = await import('@openpane/core/output');
       assert.equal(contract.parseOutputId('output-' + 'a'.repeat(64)), 'output-' + 'a'.repeat(64));
       assert.equal(contract.OUTPUT_MAX_BYTES, 65536);
       await assert.rejects(import('@openpane/sdk/src/providers.js'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });

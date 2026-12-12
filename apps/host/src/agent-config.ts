@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { identifier, record, exact } from '@openpane/contracts/decode';
+import { identifier, record, exact } from '@openpane/core/decode';
 import { CODEX_RUNTIME } from '@openpane/contracts/compatibility';
 import type { ClaudeSdkModel } from '@openpane/contracts/compatibility';
 import { codexInstallation, codexSdkInstallation, claudeSdkInstallation, piInstallation } from '@openpane/host';

@@ -1,7 +1,7 @@
 import { parseExperienceBundle } from './experience-bundle.js';
-import type { DeliveryEnvelope, ExperienceBundle, WindowContext, NativePlacementTarget, DisplaySubscription } from '@openpane/contracts';
-import { parseWindowContext, parseDelivery, parseNativePlacementTarget, parseDisplaySubscription, sameScope } from '@openpane/contracts';
-import { count, identifier, record } from '@openpane/contracts/decode';
+import type { DeliveryEnvelope, ExperienceBundle, WindowContext, NativePlacementTarget, DisplaySubscription } from '@openpane/core';
+import { parseWindowContext, parseDelivery, parseNativePlacementTarget, parseDisplaySubscription, sameScope } from '@openpane/core';
+import { count, identifier, record } from '@openpane/core/decode';
 import { parseDisplayRequest } from './ui-display-protocol.js';
 import type { DisplayRequest } from './ui-display-protocol.js';
 

@@ -1,6 +1,6 @@
 import type { Socket } from 'node:net';
-import { canonicalJson } from '@openpane/contracts';
-import { record } from '@openpane/contracts/decode';
+import { canonicalJson } from '@openpane/core';
+import { record } from '@openpane/core/decode';
 import { isUiRefusalCode, UI_FRAME_BYTES, UiRefusal, UiTimeout } from './ui-protocol.js';
 
 export function uiFrame(value: unknown): string {

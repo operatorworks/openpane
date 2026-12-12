@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const bundle = build({ stdin: { contents: `import {PersonalizationStorage,PERSONALIZATION_DATABASE,paletteDigest} from './apps/desktop/src/application/personalization-storage.ts';
  import {PersonalizationSession} from './apps/desktop/src/application/use-personalization.tsx';
  import {defaultDesktopPreferences} from './apps/desktop/src/application/personalization.ts';
- import {starterPalette,canonicalPaletteText,paletteExtension} from '@openpane/theme';
+ import {starterPalette,canonicalPaletteText,paletteExtension} from '@openpane/core/tokens';
  const labeledPalette = (document, label) => ({ ...document, $extensions: { [paletteExtension]: { ...document.$extensions[paletteExtension], label } } });
  Object.assign(globalThis,{labeledPalette,PersonalizationStorage,PERSONALIZATION_DATABASE,PersonalizationSession,defaultDesktopPreferences,starterPalette,canonicalPaletteText,paletteDigest});`, resolveDir: root }, bundle: true, write: false, format: 'iife', jsx: 'automatic' });
 async function fixture(t) {

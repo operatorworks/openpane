@@ -11,7 +11,7 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const bundle = await build({ stdin: { contents: `import React from 'react';
   import { createRoot } from 'react-dom/client';
   import { createConversationStore } from '@openpane/client';
-  import { transcriptProjection } from '@openpane/contracts/conversation';
+  import { transcriptProjection } from '@openpane/core/conversation';
   import { ConversationView } from './apps/desktop/src/application/ConversationView.tsx';
   const scope = { hostId: 'host', conversationId: 'image' };
   const saved = new Map();

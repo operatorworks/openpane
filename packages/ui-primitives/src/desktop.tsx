@@ -1,5 +1,5 @@
 import { useCallback, useId, useSyncExternalStore, type HTMLAttributes, type ButtonHTMLAttributes, type InputHTMLAttributes } from 'react';
-import { buttonTones, textVariantColor, control, type ButtonTone, type TextVariant, type Theme, type Appearance, type ThemeColors, type ThemeOptions } from '@openpane/theme';
+import { buttonTones, textVariantColor, control, type ButtonTone, type TextVariant, type Theme, type Appearance, type ThemeColors, type ThemeOptions } from '@openpane/core/tokens';
 import { ThemeProvider, useProvidedTheme, useTheme, type ThemeProviderProps } from '@openpane/theme/react';
 
 function colorVariable(role: string): `--aui-color-${string}` {

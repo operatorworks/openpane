@@ -1,6 +1,6 @@
 import { nativeEditorOriginKey, nativeEditorOriginMatches, parseNativeEditorOrigin } from './native-editor-origin-records.js';
-import { canonicalJson, parseEditorBinding, parseScope, sameScope } from '@openpane/contracts';
-import type { ConversationScope, EditorBinding } from '@openpane/contracts';
+import { canonicalJson, parseEditorBinding, parseScope, sameScope } from '@openpane/core';
+import type { ConversationScope, EditorBinding } from '@openpane/core';
 import type { SavedView } from './view-state.js';
 import { decodeView } from './view-state.js';
 import { carryKey, carryPrefix, namedCarry } from './draft-carry-records.js';

@@ -1,10 +1,10 @@
 import type { PlacementPurpose } from './placement-port.js';
 import { carriedDraftText, copiedDraftPresent } from './draft-carry-records.js';
 import { ServiceError } from '@openpane/contracts/service';
-import { sameScope } from '@openpane/contracts';
-import type { ConversationOpenResult, ConversationScope } from '@openpane/contracts';
-import { conversationPreview, transcriptProjection } from '@openpane/contracts/conversation';
-import type { Transcript } from '@openpane/contracts/conversation';
+import { sameScope } from '@openpane/core';
+import type { ConversationOpenResult, ConversationScope } from '@openpane/core';
+import { conversationPreview, transcriptProjection } from '@openpane/core/conversation';
+import type { Transcript } from '@openpane/core/conversation';
 import type { ContinuationAction, ContinuationView, ConversationCatalogEntry, ServiceConnection } from '@openpane/contracts/service';
 import type { SavedView } from './view-state.js';
 import type { StoreBorrow, ViewBorrow } from './view-leases.js';

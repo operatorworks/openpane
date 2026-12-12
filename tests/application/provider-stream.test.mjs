@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chromium } from 'playwright';
 import { SqliteStore } from '../../packages/host/dist/sqlite-store.js';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { join } from 'node:path';
 import { providerService, fixture, saved, send } from './provider-stream-fixture.mjs';
 import { until } from '../host/fixture.mjs';

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { canonicalJson, parseTextMetadata } from '@openpane/contracts';
+import { canonicalJson, parseTextMetadata } from '@openpane/core';
 import { z } from 'zod';
 import { binding, conversation, instance, operation, outputListing, reportMetadata, settlement, supportsOutputs } from './model.js';
 import type { ConversationRef, ProviderConversation, ProviderOutputListing, ProviderOutputRead } from '@openpane/sdk';

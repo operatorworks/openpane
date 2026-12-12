@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { hex, identifier, record } from '@openpane/contracts/decode';
+import { hex, identifier, record } from '@openpane/core/decode';
 import { providerIdentity } from '@openpane/host';
 import { EXTENSION_SDK_VERSION, parseExtensionManifest } from '@openpane/sdk';
 import { normalizeGrantPool, normalizeProviderInstallations } from './provider-credentials.js';

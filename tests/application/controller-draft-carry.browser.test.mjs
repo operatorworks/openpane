@@ -13,7 +13,7 @@ async function fixture(t, { captureRuntimeFactory = false } = {}) {
     import { fixture as controllerFixture } from './tests/application/controller-fixture.mjs';
     import { BrowserViewStorage } from './apps/desktop/src/application/browser-storage.ts';
     import { createConversationStore } from './packages/client/src/index.ts';
-    import { transcriptProjection } from '@openpane/contracts/conversation';
+    import { transcriptProjection } from '@openpane/core/conversation';
     import { recordNativeEditorOrigin, nativeEditorOrigin } from './apps/desktop/src/application/native-editor-origin.ts';
     import * as carries from './apps/desktop/src/application/draft-carry.ts';
     Object.assign(globalThis, { recordNativeEditorOrigin, nativeEditorOrigin, controllerFixture, WindowCoordinator, WindowRuntime, BrowserViewStorage, carries, createConversationStore, transcriptProjection });`, resolveDir: root }, bundle: true, write: false, format: 'iife', plugins: [

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { canonicalJson } from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
 import { ContinuationRefused } from '@openpane/host';
 import { observationFixture, actor, scope, events } from './provider-observations-fixture.mjs';
 import { until } from '../host/fixture.mjs';

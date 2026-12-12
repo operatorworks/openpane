@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { canonicalJson } from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
 import type { BackendProvider, ConnectedProvider, CreationIntent, ProviderCommand, ProviderPresentation } from '@openpane/sdk';
 import { instance, request } from './model.js';
 import type { ReportModel } from './model.js';

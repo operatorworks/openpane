@@ -2,9 +2,8 @@ import postcss from 'postcss';
 import type { Container, Document } from 'postcss';
 import selectorParser from 'postcss-selector-parser';
 import valueParser from 'postcss-value-parser';
-import { EXPERIENCE_COLOR_ROLES, EXPERIENCE_CHART_ROLES, EXPERIENCE_LIMITS, EXPERIENCE_PROPERTIES, EXPERIENCE_PSEUDO_CLASSES,
-  LOCAL_FONT_STACK_PATTERN, experienceRoleApplies, experienceStateApplies, isExperiencePart } from '@openpane/contracts';
-import { hex } from '@openpane/contracts/decode';
+import { EXPERIENCE_COLOR_ROLES, EXPERIENCE_CHART_ROLES, EXPERIENCE_LIMITS, EXPERIENCE_PROPERTIES, EXPERIENCE_PSEUDO_CLASSES, LOCAL_FONT_STACK_PATTERN, experienceRoleApplies, experienceStateApplies, isExperiencePart } from '@openpane/core';
+import { hex } from '@openpane/core/decode';
 
 type ValueNode = valueParser.Node;
 const meaningful = (nodes: readonly ValueNode[]) => nodes.filter(node => node.type !== 'space');

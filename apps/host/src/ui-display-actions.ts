@@ -1,8 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { canonicalJson, parseCommand, sameScope } from '@openpane/contracts';
-import type { ClientCommand, ConversationPort, Receipt, SubmitResult } from '@openpane/contracts';
-import { a2uiBindingValue, a2uiCommandId, A2uiError, decodeA2uiSnapshot, encodeA2uiAction } from '@openpane/contracts/a2ui';
-import { count } from '@openpane/contracts/decode';
+import { canonicalJson, parseCommand, sameScope } from '@openpane/core';
+import type { ClientCommand, ConversationPort, Receipt, SubmitResult } from '@openpane/core';
+import { a2uiBindingValue, a2uiCommandId, A2uiError, decodeA2uiSnapshot, encodeA2uiAction } from '@openpane/core/a2ui';
+import { count } from '@openpane/core/decode';
 import { ServiceError, parseServiceResponse } from '@openpane/contracts/service';
 import type { A2uiActionResult, ServiceRequest } from '@openpane/contracts/service';
 import { displayDigest, displayScope, displayText } from './ui-display-db.js';

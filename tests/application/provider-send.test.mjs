@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
-import { canonicalJson } from '@openpane/contracts';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { canonicalJson } from '@openpane/core';
+import { transcriptProjection } from '@openpane/core/conversation';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import test from 'node:test';

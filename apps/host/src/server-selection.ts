@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
-import { canonicalJson } from '@openpane/contracts';
-import { count, hex, identifier, record } from '@openpane/contracts/decode';
+import { canonicalJson } from '@openpane/core';
+import { count, hex, identifier, record } from '@openpane/core/decode';
 import { parseServerCustomizationArtifact } from '@openpane/host/customization';
 import type { ServerExtensionReplacement, ServerExtensionStatus } from '@openpane/host/extensions';
 import type { AccessDatabase } from './access-database.js';

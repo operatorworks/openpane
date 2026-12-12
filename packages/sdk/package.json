@@ -31,7 +31,8 @@
   "dependencies": {
     "@openpane/contracts": "0.0.0",
     "@openpane/protocol": "0.0.0",
-    "@cfworker/json-schema": "4.1.6"
+    "@cfworker/json-schema": "4.1.6",
+    "@openpane/core": "0.0.0"
   },
   "peerDependencies": {
     "react": "^19.3.0"

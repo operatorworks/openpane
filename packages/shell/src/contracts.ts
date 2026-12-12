@@ -1,0 +1,82 @@
+import type {
+  ConversationScope, ExperienceBundle, Json, UiAcknowledgement, UiActionIdentity,
+  UiDeliveryIdentity, UiFeedCursor, UiOperationIdentity, UiOperationReceipt, UiProfileIdentity,
+  UiRevisionIdentity,
+} from '@openpane/core';
+
+/** Type foundation only; O3 defines codecs, signature domains and verification. */
+export interface UiRevisionV1 extends UiProfileIdentity, UiRevisionIdentity {
+  readonly version: 1;
+  readonly shellArtifactHash: string;
+  readonly experienceHash: string | null;
+  readonly contractVersions: Readonly<Record<string, number>>;
+  readonly signature: string;
+}
+export interface ShellContext extends UiDeliveryIdentity {
+  readonly revision: UiRevisionV1;
+  readonly cursor: UiFeedCursor;
+}
+export type ShellFeedEvent =
+  | { readonly kind: 'snapshot' | 'reset'; readonly recoveryEpoch: number; readonly context: ShellContext }
+  | { readonly kind: 'change'; readonly recoveryEpoch: number; readonly cursor: UiFeedCursor; readonly revision: UiRevisionV1 };
+
+/** Injected into shell-server, backed by authority outside restored UI state.
+ * observeOwnership must verify the active phase/current instance and fail closed
+ * when authority is missing. It must never initialize an existing profile to zero.
+ */
+export interface AuthorityEpochPort {
+  observeOwnership(profile: UiProfileIdentity): Promise<{ readonly recoveryEpoch: number }>;
+}
+
+export interface CancellationSignal {
+  readonly aborted: boolean;
+  addEventListener(type: 'abort', listener: () => void, options?: { readonly once?: boolean }): void;
+  removeEventListener(type: 'abort', listener: () => void): void;
+}
+export type CapabilityResult<T> =
+  | { readonly kind: 'available'; readonly value: T }
+  | { readonly kind: 'unsupported' | 'denied' | 'unavailable'; readonly reason: string };
+export interface WindowRequest {
+  readonly profile: UiProfileIdentity;
+  readonly scope: ConversationScope;
+  readonly transitionId: string;
+  readonly geometry: { readonly width: number; readonly height: number };
+  readonly policy: { readonly titlebar: 'native'; readonly resizable: boolean };
+}
+export interface WindowPort {
+  openWindow(request: WindowRequest): Promise<CapabilityResult<{ readonly windowId: string; readonly transitionId: string }>>;
+}
+/** Native implementations allow only application-owned slots, excluding provider/owner credentials. */
+export interface NativeBridgeV1 extends WindowPort {
+  readonly version: 1;
+  readonly capabilities: readonly ('keychain' | 'notify' | 'openWindow' | 'share')[];
+  readonly keychain: {
+    read(slot: string): Promise<CapabilityResult<string | null>>;
+    write(slot: string, value: string | null): Promise<CapabilityResult<null>>;
+  };
+  notify(input: { readonly title: string; readonly body: string }): Promise<CapabilityResult<null>>;
+  share(input: { readonly text: string }): Promise<CapabilityResult<null>>;
+}
+/** Fixed application routes; implementations bind one configured authority.
+ * No caller-selected URLs, headers, redirects or credential material.
+ */
+export interface ShellRequestMap {
+  readonly context: { readonly input: UiProfileIdentity; readonly output: ShellContext };
+  readonly status: { readonly input: UiOperationIdentity; readonly output: UiOperationReceipt };
+  readonly acknowledge: { readonly input: UiAcknowledgement; readonly output: UiOperationReceipt };
+  readonly action: { readonly input: { readonly identity: UiActionIdentity; readonly body: Json }; readonly output: UiOperationReceipt };
+}
+export interface ShellTransport {
+  request<K extends keyof ShellRequestMap>(route: K, input: ShellRequestMap[K]['input'], signal?: CancellationSignal): Promise<ShellRequestMap[K]['output']>;
+  /** Cancellation stops observation only; it never cancels an admitted operation. */
+  observe(profile: UiProfileIdentity, cursor: UiFeedCursor | null, signal: CancellationSignal): AsyncIterable<ShellFeedEvent>;
+  cancel(identity: UiOperationIdentity): Promise<UiOperationReceipt>;
+}
+declare const verifiedExperience: unique symbol;
+/** Only the trusted loader may construct this after validating all resources. */
+export interface VerifiedExperience {
+  readonly [verifiedExperience]: true;
+  readonly bundle: ExperienceBundle;
+  readonly digest: string;
+  readonly revision: UiRevisionV1;
+}

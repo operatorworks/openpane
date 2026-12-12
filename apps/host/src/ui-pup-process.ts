@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { PUP_GUARDIAN, PUP_LAUNCHER } from './ui-pup-guardian.js';
 type DisplayQueryFailure = 'pup-unavailable' | 'pup-failed' | 'pup-timeout' | 'pup-output-limit' | 'invalid-response' | 'cancelled';
 import { UiRefusal } from './ui-protocol.js';
-import { record } from '@openpane/contracts/decode';
+import { record } from '@openpane/core/decode';
 
 const PUP_EXECUTION_ENVIRONMENT = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'TMP', 'TEMP', 'SystemRoot', 'WINDIR', 'COMSPEC', 'PATHEXT', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'APPDATA', 'LOCALAPPDATA', 'LANG', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy']);
 function pupEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {

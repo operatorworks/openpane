@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { canonicalJson, parseCommand } from '@openpane/contracts';
+import { canonicalJson, parseCommand } from '@openpane/core';
 import { createConversationStore } from '@openpane/client';
 import { storage } from '../client/support.mjs';
 import { fixture, scope, installed, projection, command, empty, completed, run, question, snapshot, until } from './fixture.mjs';

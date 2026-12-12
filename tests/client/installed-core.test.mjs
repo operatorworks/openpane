@@ -15,6 +15,7 @@ test('packed core installs and imports with no React present', t => {
   assert.equal(installedHash.name, 'fast-sha256');
   assert.equal(installedHash.version, '1.3.0');
   const archives = [
+    ['./packages/core', '@openpane/core', '0.0.0'],
     ['./packages/contracts', '@openpane/contracts', '0.0.0'],
     ['./packages/client', '@openpane/client', '0.0.0'],
     ['./node_modules/fast-sha256', installedHash.name, installedHash.version],
@@ -31,7 +32,7 @@ test('packed core installs and imports with no React present', t => {
     import assert from 'node:assert/strict';
     import { createConversationStore } from '@openpane/client';
     import { createBrowserConnection, ServiceProtocolError } from '@openpane/client/service';
-    import { parseOutputId } from '@openpane/contracts';
+    import { parseOutputId } from '@openpane/core';
     assert.equal(typeof createConversationStore, 'function');
     const scope = { hostId: 'host', conversationId: 'conversation' };
     const outputId = parseOutputId('output-' + 'a'.repeat(64));
@@ -46,7 +47,7 @@ test('packed core installs and imports with no React present', t => {
     await assert.rejects(client.readOutput(scope, outputId), ServiceProtocolError);
     for (const dependency of ['react', '@ag-ui/core', 'zod', '@openpane/host']) await assert.rejects(import(dependency), { code: 'ERR_MODULE_NOT_FOUND' });
   `], { cwd: directory, stdio: 'pipe' });
-  writeFileSync(join(directory, 'consumer.ts'), `import { createConversationStore } from '@openpane/client'; import type { FrontendDefinition } from '@openpane/contracts'; export const factory = createConversationStore; export const tool: FrontendDefinition = { name: 'demo__echo', description: 'Echo', parameters: { type: 'object' } };`);
+  writeFileSync(join(directory, 'consumer.ts'), `import { createConversationStore } from '@openpane/client'; import type { FrontendDefinition } from '@openpane/core'; export const factory = createConversationStore; export const tool: FrontendDefinition = { name: 'demo__echo', description: 'Echo', parameters: { type: 'object' } };`);
   writeFileSync(join(directory, 'tsconfig.json'), JSON.stringify({ compilerOptions: { target: 'ES2023', module: 'NodeNext', moduleResolution: 'NodeNext', strict: true, exactOptionalPropertyTypes: true, noEmit: true, skipLibCheck: false, types: [], lib: ['ES2023'] }, files: ['consumer.ts'] }));
   execFileSync(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '-p', join(directory, 'tsconfig.json')], { cwd: directory, stdio: 'pipe' });
 });

@@ -1,6 +1,6 @@
-import { parseScope, sameScope } from '@openpane/contracts';
-import type { ConversationScope, EditorBinding } from '@openpane/contracts';
-import { count, identifier, record } from '@openpane/contracts/decode';
+import { parseScope, sameScope } from '@openpane/core';
+import type { ConversationScope, EditorBinding } from '@openpane/core';
+import { count, identifier, record } from '@openpane/core/decode';
 
 export type EditingBinding = Extract<EditorBinding, { readonly kind: 'editing' }>;
 export interface NativeEditorOrigin {

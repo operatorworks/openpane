@@ -1,6 +1,6 @@
 import { codexSdkInstallation } from './native-installations.js';
-import type { ConversationScope } from '@openpane/contracts';
-import type { TranscriptEvent } from '@openpane/contracts/conversation';
+import type { ConversationScope } from '@openpane/core';
+import type { TranscriptEvent } from '@openpane/core/conversation';
 import { CODEX_SDK_MODEL } from '@openpane/contracts/compatibility';
 import { createCodexRuntime } from '@openpane/switchboard-codex/codex';
 import type { HostOutput } from './durable-model.js';

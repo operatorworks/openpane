@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { conversationLabel } from '@openpane/contracts/conversation';
-import type { ConversationScope, ConversationOpenResult } from '@openpane/contracts';
+import { conversationLabel } from '@openpane/core/conversation';
+import type { ConversationScope, ConversationOpenResult } from '@openpane/core';
 import { SERVICE_SEARCH_QUERY_LENGTH } from '@openpane/contracts/service';
 import type { ConversationSearchEntry } from '@openpane/contracts/service';
 import type { ApplicationController } from './application-controller.js';

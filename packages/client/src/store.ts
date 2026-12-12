@@ -1,10 +1,10 @@
-import { parseCommand, parseScope, sameScope } from '@openpane/contracts';
-import type { CommandBody, Feed, Receipt, SubmitResult } from '@openpane/contracts';
-import { utf8Bytes } from '@openpane/contracts/decode';
-import { IMAGE_MAX_BYTES, IMAGE_MAX_NAME_BYTES, parseImageAttachment, parseImageName, parseUploadId } from '@openpane/contracts/image';
-import type { ImageFailureKind } from '@openpane/contracts/image';
-import { applyDelivery, decodeReceipt, DeliveryError } from './delivery.js';
-import type { DeliveryState } from './delivery.js';
+import { parseCommand, parseScope, sameScope } from '@openpane/core';
+import type { CommandBody, Feed, Receipt, SubmitResult } from '@openpane/core';
+import { utf8Bytes } from '@openpane/core/decode';
+import { IMAGE_MAX_BYTES, IMAGE_MAX_NAME_BYTES, parseImageAttachment, parseImageName, parseUploadId } from '@openpane/core/image';
+import type { ImageFailureKind } from '@openpane/core/image';
+import { applyDelivery, decodeReceipt, DeliveryError } from '@openpane/core';
+import type { DeliveryState } from '@openpane/core';
 import { copyCanonicalJson, immutable, restore } from './local-state.js';
 import type { FrontendJournal, FrontendRecoveryReference, ComposerImage, ComposerImageRecord, DraftImageChange, ClientView, ConnectionState, ConversationStore, LocalRecords, OutboxEntry, StoreOptions } from './types.js';
 

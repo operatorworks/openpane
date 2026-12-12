@@ -1,4 +1,4 @@
-import type { ConversationScope, RunIdentity } from '@openpane/contracts';
+import type { ConversationScope, RunIdentity } from '@openpane/core';
 import type { AgentCapabilities, RunAgentInput } from '@openpane/protocol';
 import type { FrontendPlatform } from './extensions.js';
 

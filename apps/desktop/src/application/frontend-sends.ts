@@ -1,5 +1,5 @@
-import { canonicalJson, parseFrontendBinding, sameScope } from '@openpane/contracts';
-import type { ConversationScope, FrontendBinding, FrontendEligibility, OfferedCommand } from '@openpane/contracts';
+import { canonicalJson, parseFrontendBinding, sameScope } from '@openpane/core';
+import type { ConversationScope, FrontendBinding, FrontendEligibility, OfferedCommand } from '@openpane/core';
 import type { ServiceConnection, ServiceMetadata } from '@openpane/contracts/service';
 import type { FrontendAdmission, FrontendJournal, FrontendRecoveryReference } from '@openpane/client';
 import type { CaptureBorrow, CaptureStore } from './view-leases.js';

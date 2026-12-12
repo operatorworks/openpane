@@ -4,7 +4,7 @@ import { join, relative } from 'node:path';
 import type { HostCompatibility } from '@openpane/contracts/compatibility';
 import { parseArtifactManifest, artifactIdentityText, assertArtifactId } from '@openpane/contracts/artifact';
 import type { ArtifactManifest } from '@openpane/contracts/artifact';
-import { nonempty } from '@openpane/contracts/decode';
+import { nonempty } from '@openpane/core/decode';
 
 export type { ArtifactManifest } from '@openpane/contracts/artifact';
 function digest(value: string | Buffer): string {

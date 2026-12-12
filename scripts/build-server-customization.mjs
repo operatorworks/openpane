@@ -14,8 +14,8 @@ if (process.argv.includes('--refresh-ipc') && process.send) {
   let used = false;
   try {
     const { buildServerCustomization, qualifyServerCustomizationToolchain } = await import('./server-customization.mjs');
-    const { canonicalJson } = await import('@openpane/contracts');
-    const { record } = await import('@openpane/contracts/decode');
+    const { canonicalJson } = await import('@openpane/core');
+    const { record } = await import('@openpane/core/decode');
     const { parseGitExtensionReference } = await import('@openpane/host/customization');
     const qualified = await qualifyServerCustomizationToolchain();
     process.on('message', async value => {

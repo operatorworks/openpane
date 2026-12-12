@@ -1,4 +1,4 @@
-import { palettes, type Appearance, type ThemeColors } from '@openpane/theme';
+import { palettes, type Appearance, type ThemeColors } from '@openpane/core/tokens';
 import { ThemeScope } from '@openpane/ui-primitives/desktop';
 import { BuiltinColors } from './BuiltinColors.js';
 import { Suspense, type ReactNode } from 'react';

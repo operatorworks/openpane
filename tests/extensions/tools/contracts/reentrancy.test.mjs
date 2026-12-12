@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRunIdentity } from '@openpane/contracts';
+import { parseRunIdentity } from '@openpane/core';
 import { createFrontendToolGeneration, pinFrontendTools } from '@openpane/sdk/tools';
 
 const run = {

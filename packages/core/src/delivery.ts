@@ -1,5 +1,5 @@
-import { canonicalJson, foldDocument, parseFeedItem, FeedMismatchError, parseReceipt, parseScope, sameScope } from '@openpane/contracts';
-import type { ConversationDocument, ConversationScope, FeedItem, Projection, Receipt } from '@openpane/contracts';
+import { canonicalJson, foldDocument, parseFeedItem, FeedMismatchError, parseReceipt, parseScope, sameScope } from './index.js';
+import type { ConversationDocument, ConversationScope, FeedItem, Projection, Receipt } from './index.js';
 
 const RETAINED_SEQUENCE_IDENTITIES = 256;
 

@@ -2,8 +2,8 @@ import { EXTENSION_SDK_VERSION } from './compatibility.js';
 import type { NativeRuntimeIdentity } from './compatibility.js';
 import { assetInventory, runtimeIdentity, RUNTIME_IDENTITY_FIELDS } from './artifact-data.js';
 import type { ArtifactAsset } from './artifact-data.js';
-import { hex, nonempty, record } from './decode.js';
-import { canonicalJson } from './durable.js';
+import { hex, nonempty, record } from '@openpane/core/decode';
+import { canonicalJson } from '@openpane/core';
 
 export interface IosRuntimeIdentity extends NativeRuntimeIdentity {
   readonly reactNativeVersion: string;

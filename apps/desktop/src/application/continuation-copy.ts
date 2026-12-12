@@ -1,4 +1,4 @@
-import type { ContinuationRefusal, ConversationClosure } from '@openpane/contracts';
+import type { ContinuationRefusal, ConversationClosure } from '@openpane/core';
 import type { ContinuationBoundary, ConversationContinuation } from './application-controller.js';
 
 export const BEFORE_CONTINUE = 'Starts a new provider conversation with the same agent. The provider sends it the newest complete turns, up to 64 KiB. '

@@ -15,7 +15,7 @@ export async function fixture(t) {
     import { fixture as controllerFixture } from './tests/application/controller-fixture.mjs';
     import { BrowserViewStorage } from './apps/desktop/src/application/browser-storage.ts';
     import { createConversationStore } from './packages/client/src/index.ts';
-    import { transcriptProjection } from '@openpane/contracts/conversation';
+    import { transcriptProjection } from '@openpane/core/conversation';
     import { recordNativeEditorOrigin } from './apps/desktop/src/application/native-editor-origin.ts';
     import * as carries from './apps/desktop/src/application/draft-carry.ts';
     Object.assign(globalThis, { windowContext, continuationNotice, recordNativeEditorOrigin, ServiceError, ServiceConnectionLost, controllerFixture, WindowCoordinator, WindowRuntime, UiConnection, BrowserViewStorage, carries, createConversationStore, transcriptProjection });`, resolveDir: root }, bundle: true, write: false, format: 'iife', plugins: [desktopSourceModules] });

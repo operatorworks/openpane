@@ -2,9 +2,9 @@
 /// <reference lib="esnext" />
 import { randomUUID } from 'node:crypto';
 import { EventSchema, RunAgentInputSchema } from '@ag-ui/core/schemas';
-import { canonicalJson, copyJson, parseRunAuthority, parseScope } from '@openpane/contracts';
-import { identifier, record } from '@openpane/contracts/decode';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { canonicalJson, copyJson, parseRunAuthority, parseScope } from '@openpane/core';
+import { identifier, record } from '@openpane/core/decode';
+import { transcriptProjection } from '@openpane/core/conversation';
 import type { Event, RunAgentInput } from '@openpane/protocol';
 import type { AguiObservations, AguiOriginalRun, AguiRunBatch, AguiRunSnapshot, BackendProvider, ConnectedProvider,
   Json, ProviderConversation, ProviderInstance, ProviderModel, ProviderPresentation, ServerExtensionContext } from '@openpane/sdk';

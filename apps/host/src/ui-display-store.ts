@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { canonicalJson, copyJson } from '@openpane/contracts';
-import type { ConversationScope, DisplayActivity, DisplayReceipt, DisplaySubscription } from '@openpane/contracts';
-import { A2UI_CATALOG_ID, A2uiError, a2uiDocuments, a2uiLimits, a2uiMessageSurface, a2uiSnapshot, applyA2uiBatch, decodeA2uiSnapshot } from '@openpane/contracts/a2ui';
+import { canonicalJson, copyJson } from '@openpane/core';
+import type { ConversationScope, DisplayActivity, DisplayReceipt, DisplaySubscription } from '@openpane/core';
+import { A2UI_CATALOG_ID, A2uiError, a2uiDocuments, a2uiLimits, a2uiMessageSurface, a2uiSnapshot, applyA2uiBatch, decodeA2uiSnapshot } from '@openpane/core/a2ui';
 import { ActivitySnapshotEventSchema } from '@openpane/protocol';
 import { DISPLAY_ACTION_LIMITS } from './ui-display-actions.js';
 import { DisplayDatabase, displayDigest, publicationReceipt } from './ui-display-db.js';

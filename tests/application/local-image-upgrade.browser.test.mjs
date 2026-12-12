@@ -19,7 +19,7 @@ for (const expected of provenance.fixtureCases) test(`released ${expected.kind} 
   const bundle = await build({ stdin: { contents: `
     import { BrowserViewStorage } from './apps/desktop/src/application/browser-storage.ts';
     import { createConversationStore } from '@openpane/client';
-    import { transcriptProjection } from '@openpane/contracts/conversation';
+    import { transcriptProjection } from '@openpane/core/conversation';
     Object.assign(globalThis, { BrowserViewStorage, createConversationStore, transcriptProjection });
   `, resolveDir: root }, bundle: true, write: false, format: 'iife' });
   const browser = await chromium.launch(); t.after(() => browser.close());

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { palettes } from '@openpane/theme';
+import { palettes } from '@openpane/core/tokens';
 import { paletteForTest } from './palette-test-support.mjs';
 import { ledgerExtension, ledgerService } from '../extensions/providers/conformance/ledger.mjs';
 import { fixture, extensionFixture, connected, customRuntime, wait, chats, draft, tools } from './browser-support.mjs';

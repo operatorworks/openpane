@@ -1,4 +1,4 @@
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import type { ServiceConnection } from '@openpane/contracts/service';
 import { createServiceConnection } from './service-engine.js';
 import type { ServiceConnectionOptions } from './service-engine.js';
