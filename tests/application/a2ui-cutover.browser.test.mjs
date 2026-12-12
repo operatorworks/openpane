@@ -7,6 +7,7 @@ import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
 import { connected, draft, fixture, root, wait } from './browser-support.mjs';
 import { surfacePublisher } from './a2ui-test-support.mjs';
 import { create, update } from '../a2ui/transport-fixture.mjs';
+import { waitExperience } from './experience-test-support.mjs';
 
 test('AIM and Messenger restyle Home and CSS while a live A2UI card and action revision survive', { timeout: 90000 }, async t => {
   const host = await fixture(t), page = await host.page(), socket = join(host.directory, 'ui.sock');
@@ -24,11 +25,7 @@ test('AIM and Messenger restyle Home and CSS while a live A2UI card and action r
   await wait(async () => await actions() === 1, 'one surface action admitted before restyle');
   const context = await requestUi(socket, { op: 'context' }), id = () => `${context.requestEpoch}:${randomUUID()}`;
   const selected = async () => requestUi(socket, { op: 'context' });
-  const completed = async requestId => {
-    let status;
-    await wait(async () => { status = await requestUi(socket, { op: 'status', requestId }); return status.outcome !== 'pending'; }, 'experience paint');
-    assert.equal(status.outcome, 'all-rendered', JSON.stringify(status)); return status;
-  };
+  const completed = requestId => waitExperience(socket, requestId, 'all-rendered');
   const card = async () => {
     await region.getByText('Existing A2UI card', { exact: true }).waitFor();
     assert.equal(await region.getByRole('textbox', { name: 'Name', exact: true }).inputValue(), 'Keep this card input');
@@ -47,6 +44,7 @@ test('AIM and Messenger restyle Home and CSS while a live A2UI card and action r
     await wait(() => page.locator('.experience-content').getAttribute('data-openpane-experience').then(value => value === bundle.digest), example);
     assert.notEqual(await page.locator('.desktop-shell').evaluate(node => getComputedStyle(node).fontFamily), baseline);
     await card();
+    assert.equal(await page.locator('[data-openpane-part="page-rail"]').evaluate(node => getComputedStyle(node).borderRightWidth), '2px', 'authored stylesheet changes the builtin one-pixel rail');
     const nav = page.getByRole('navigation', { name: 'Workspace views' });
     await nav.getByRole('button', { name: 'Home', exact: true }).click();
     await page.locator('[data-home-destination="home"]').waitFor();

@@ -106,9 +106,15 @@ function essentialControls(root: HTMLElement): void {
   for (const control of controls) {
     if (control.closest('[hidden]')) continue;
     const scroll = [];
-    for (let ancestor = control.parentElement; ancestor; ancestor = ancestor.parentElement) scroll.push({ node: ancestor, top: ancestor.scrollTop, left: ancestor.scrollLeft });
+    for (let ancestor = control.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      const css = getComputedStyle(ancestor), viewport = ancestor === document.scrollingElement;
+      scroll.push({ node: ancestor, top: ancestor.scrollTop, left: ancestor.scrollLeft,
+        userX: ['auto', 'scroll'].includes(css.overflowX) || viewport && css.overflowX === 'visible',
+        userY: ['auto', 'scroll'].includes(css.overflowY) || viewport && css.overflowY === 'visible' });
+    }
     try {
       control.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+      for (const item of scroll) { if (!item.userX) item.node.scrollLeft = item.left; if (!item.userY) item.node.scrollTop = item.top; }
       const bounds = control.getBoundingClientRect(), style = getComputedStyle(control);
       if (!bounds.width || !bounds.height || style.visibility !== 'visible' || style.display === 'none' || Number(style.opacity) === 0) throw new Error('An essential OpenPane control is hidden');
       if (/^(?:rgba|hsla)\([^)]*[,/]\s*0(?:\.0+)?\s*\)$/u.test(style.color) || style.color === 'transparent') throw new Error('An essential OpenPane control has transparent text');
@@ -379,7 +385,7 @@ export function ExperienceScope({ children, connection: supplied }: { readonly c
           flushSync(() => { setInstalledAppearance(null); setVisual(null); setPhase('failed'); setNotice(message); });
           restoreFrame();
           void visibleFrame().then(() => {
-            if (validatedVisual.current === null && mountedVisual.current === null) return connection.rendered(null, true, installedAppearance.context);
+            if (content.current === root && root.isConnected && validatedVisual.current === null && mountedVisual.current === null) return connection.rendered(null, true, installedAppearance.context);
           }).catch(() => {});
         };
         if (composing.current) {

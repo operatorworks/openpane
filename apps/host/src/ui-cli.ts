@@ -2,14 +2,14 @@ import { parseArgs } from 'node:util';
 import { join, resolve } from 'node:path';
 import { count, record } from '@openpane/contracts/decode';
 import { requestUi, uiInput } from './ui-control.js';
-import { UI_FRAME_BYTES, UiRefusal, UiTimeout } from './ui-protocol.js';
+import { UI_FRAME_BYTES, UiRefusal, UiTimeout, requestEpochOf } from './ui-protocol.js';
 import { readExperienceDirectory } from './experience-bundle.js';
 import { a2uiLimits } from '@openpane/contracts/a2ui';
 import { runDisplayCli } from './ui-display-cli.js';
 
 async function uiInputAsync<T>(read: () => Promise<T>): Promise<T> {
   try { return await read(); }
-  catch (error) { throw new UiRefusal('invalid-input', error instanceof Error ? error.message.slice(0, 500) : 'Invalid experience directory'); }
+  catch (error) { return uiInput(() => { throw error; }); }
 }
 
 async function stdin(maxBytes = UI_FRAME_BYTES): Promise<unknown> {
@@ -60,7 +60,8 @@ export async function runUiCli(args: readonly string[]): Promise<void> {
     case 'experience schema': request = { op: 'schema' }; break;
     case 'experience apply': {
       if (!!values.stdin === !!values.directory) throw new UiRefusal('invalid-input', 'Use exactly one of --directory or --stdin');
-      const id = requestId(), revision = expectedRevision();
+      const id = requestId(); requestEpochOf(id);
+      const revision = expectedRevision();
       const directory = values.directory;
       const bundle = directory ? await uiInputAsync(() => readExperienceDirectory(resolve(directory))) : await stdin();
       request = { op: 'apply', requestId: id, expectedRevision: revision, bundle };

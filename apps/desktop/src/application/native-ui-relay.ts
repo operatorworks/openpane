@@ -1,5 +1,5 @@
 import { validatedDelivery, matchesValidatedDelivery, sameDelivery, sameFailureDelivery } from './ui-connection.js';
-import { parseDelivery, parseUiClientSnapshot, parseWindowContext, parseDisplaySubscription, parseDisplayReply, sameScope } from '@openpane/contracts';
+import { parseDelivery, parseUiClientSnapshot, parseUiSelection, parseWindowContext, parseDisplaySubscription, parseDisplayReply, sameScope } from '@openpane/contracts';
 import type { ConversationScope, DisplaySubscription, DeliveryEnvelope, UiClientSnapshot, WindowContext } from '@openpane/contracts';
 import { count, hex, identifier, record } from '@openpane/contracts/decode';
 import type { NativeUiRelayPort, UiConnectionSnapshot, UiTransport } from './ui-connection.js';
@@ -45,7 +45,8 @@ export class NativeMainUiRelay implements NativeUiRelayPort {
     const children = nativeChildren(drained.children, main);
     const live = new Set(children.map(child => child.context.documentIncarnation));
     const departed = [...this.previousChildren].filter(id => !live.has(id));
-    const reply = record(await post({ op: 'relay', main, children, departed }), ['children']);
+    const reply = record(await post({ op: 'relay', main, children, departed }), ['selection', 'children']);
+    const selection = parseUiSelection(reply.selection);
     if (!Array.isArray(reply.children) || reply.children.length !== children.length) throw new Error('Invalid scoped UI relay state');
     const scoped = reply.children.map(value => {
       const child = record(value, ['incarnation', 'envelope', 'display']), incarnation = identifier(child.incarnation, 200);
@@ -57,6 +58,7 @@ export class NativeMainUiRelay implements NativeUiRelayPort {
       return { incarnation, envelope: child.envelope === null ? null : parseDelivery(child.envelope), display };
     });
     this.previousChildren = live;
+    if (selection.deliveryGeneration !== snapshot.selection.deliveryGeneration || selection.revision !== snapshot.selection.revision || (selection.selected.kind === 'experience' ? selection.selected.digest : null) !== (snapshot.bundle?.digest ?? null)) return true;
     if (scoped.some(child => child.envelope && (child.envelope.deliveryGeneration !== snapshot.selection.deliveryGeneration || child.envelope.selectionRevision !== snapshot.selection.revision || child.envelope.digest !== (snapshot.bundle?.digest ?? null)))) return true;
     await this.port.request({ kind: 'publish-ui', snapshot: { ...snapshot, display: null }, children: scoped });
     if (!Array.isArray(drained.reports) || drained.reports.length > 64) throw new Error('Invalid child report queue');
@@ -216,7 +218,7 @@ export class ChildUiConnection implements UiTransport {
   private async reportFailure(): Promise<void> {
     const failure = this.failure;
     if (!failure || failure.context !== this.snapshot.deliveryContext || !this.snapshot.state || !sameFailureDelivery(failure.state, this.snapshot.state)) return;
-    await this.report(failure.state, failure.reason);
+    await this.report({ ...failure.state, envelope: this.snapshot.state.envelope }, failure.reason);
     if (this.failure === failure) this.failure = null;
   }
   private restoreDiagnostic(): string | null {

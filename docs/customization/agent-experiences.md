@@ -1,7 +1,9 @@
 # Author experiences and A2UI conversation surfaces
 
-OpenPane renders agent-authored conversation UI from A2UI 1.0 and the OpenPane
-catalog. Use the running host's per-turn CLI prefix. It identifies the installed
+OpenPane accepts bounded experiences to restyle the whole app and A2UI 1.0
+conversation surfaces rendered through the OpenPane catalog. Experiences control
+theme, scoped CSS, local assets and Home/transcript/window policy; surfaces
+cannot change those settings or publish shell code. Use the running host's per-turn CLI prefix. It identifies the installed
 Node executable, host bundle and profile data directory. Commands that publish,
 read or remove a surface take the exact ConversationScope supplied with the
 turn. Local socket access and workspace edits follow the agent's existing
@@ -23,8 +25,10 @@ UI=( '/absolute/path/to/node' '/absolute/path/to/main.js' ui
 "${UI[@]}" display schema
 ```
 
-The context response gives the current request epoch. The schema returns the
-catalog identity, offline schemas, packaged asset inventory and limits. The
+The context response gives the current request epoch and appearance revision.
+`experience schema` returns the v2 manifest schema, semantic parts/roles/states
+and experience limits. `display schema` returns the A2UI catalog identity, offline
+schemas, packaged asset inventory and surface limits. The
 scope is supplied separately in the turn. For an operator-directed publication,
 `ui targets` lists committed conversations with their complete scopes. Follow
 the cursor and choose the intended conversation explicitly.
@@ -180,6 +184,9 @@ Read current context and use a fresh `EPOCH:UUID`:
 Prune reclaims unselected, unreferenced bundles. Selected, healthy, previous
 healthy and pending delivery bytes remain protected. It leaves surfaces, action
 reservations and drafts intact. Exact replay returns the original result.
+Delivery references are conservative until a replacement paints or the window
+departs. If rejected candidates fill bundle capacity, restore builtin, wait for
+it to render, then prune before applying a corrected bundle.
 
 ## Three authoring domains
 

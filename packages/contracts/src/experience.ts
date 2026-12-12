@@ -1,6 +1,8 @@
 import { boundedText, count, hex, identifier, record, utf8Bytes } from './decode.js';
 
 export const EXPERIENCE_LIMITS = { manifestBytes: 65_536, stylesheetBytes: 131_072, assets: 16, assetBytes: 2_097_152, imageDimension: 2048 } as const;
+export const EXPERIENCE_DENSITIES = ['comfortable', 'compact'] as const;
+export const EXPERIENCE_TRANSCRIPTS = ['bubbles', 'lines'] as const;
 export const EXPERIENCE_COLOR_ROLES = ['canvas', 'surface', 'raised', 'text', 'muted', 'border', 'controlBorder', 'accent', 'onAccent', 'danger', 'onDanger', 'focus'] as const;
 export const EXPERIENCE_SPACE_ROLES = ['xs', 'sm', 'md', 'lg', 'xl', 'xxl'] as const;
 export const EXPERIENCE_RADIUS_ROLES = ['control', 'panel'] as const;
@@ -160,9 +162,9 @@ export function parseExperience(value: unknown): ExperienceV2 {
   if (stylesheets.length !== (stylesheet === null ? 0 : 1) || (stylesheet !== null && stylesheets[0]?.name !== stylesheet)) throw new Error('Stylesheet must match its sole declared CSS asset');
   const experience: ExperienceV2 = {
     schemaVersion: 2, id, label: boundedText(input.label, 200),
-    theme: { mode: choice(theme.mode, ['system', 'light', 'dark']), density: choice(theme.density, ['comfortable', 'compact']), light: parseExperienceTokens(theme.light), dark: parseExperienceTokens(theme.dark) },
+    theme: { mode: choice(theme.mode, ['system', 'light', 'dark']), density: choice(theme.density, EXPERIENCE_DENSITIES), light: parseExperienceTokens(theme.light), dark: parseExperienceTokens(theme.dark) },
     presentation: {
-      home: parseHomeComposition(presentation.home), transcript: choice(presentation.transcript, ['bubbles', 'lines']),
+      home: parseHomeComposition(presentation.home), transcript: choice(presentation.transcript, EXPERIENCE_TRANSCRIPTS),
       navigation: choice(presentation.navigation, ['rail', 'pages']), chats: choice(presentation.chats, ['inline', 'separate']),
       chatWindow: { width: bounded(window.width, 360, 1600, true), height: bounded(window.height, 480, 1200, true),
         titlebar: choice(window.titlebar, ['native', 'integrated']), title: choice(window.title, ['agent', 'conversation', 'agent-and-conversation']) },

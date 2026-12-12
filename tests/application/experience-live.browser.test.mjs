@@ -6,16 +6,10 @@ import { rename } from 'node:fs/promises';
 import { fixture, connected, draft, root, wait } from './browser-support.mjs';
 import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
 import { createExperienceBundle, readExperienceDirectory, sha256 } from '../../apps/host/build/tsc/experience-bundle.js';
+import { experienceBundle, waitExperience as completed } from './experience-test-support.mjs';
 function experience(color, textCss = '') {
-  const css = `[data-openpane-part="composer"] { border: 2px solid ${color}; }${textCss}`;
-  return createExperienceBundle({ schemaVersion: 2, id: 'live-test', label: 'Live test', theme: { density: 'comfortable', mode: 'light', light: { typography: { body: { size: 13 } }, fonts: { body: 'Tahoma, Verdana, sans-serif' }, spacing: { sm: 6 } }, dark: {} },
-    presentation: { home: { kind: 'stack', panes: ['conversations', 'conversation'] }, transcript: 'bubbles', navigation: 'rail', chats: 'inline', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } },
-    stylesheet: 'style.css', assets: [{ name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(css), sha256: sha256(css) }] }, css, []);
-}
-async function completed(socket, id) {
-  let latest;
-  await wait(async () => { latest = await requestUi(socket, { op: 'status', requestId: id }); return latest.outcome !== 'pending'; }, 'per-window rendering receipt');
-  return latest;
+  return experienceBundle({ id: 'live-test', label: 'Live test', css: `[data-openpane-part="composer"] { border: 2px solid ${color}; }${textCss}`,
+    theme: { mode: 'light', light: { typography: { body: { size: 13 } }, fonts: { body: 'Tahoma, Verdana, sans-serif' }, spacing: { sm: 6 } } } });
 }
 test('real UI socket delivers an immutable visual edit into the running app and records painted windows', { timeout: 45000 }, async t => {
   const host = await fixture(t), page = await host.page(), socket = join(host.directory, 'ui.sock');

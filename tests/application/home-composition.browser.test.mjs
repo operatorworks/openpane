@@ -5,25 +5,16 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fixture, connected, draft, wait } from './browser-support.mjs';
 import { createExperienceBundle, sha256 } from '../../apps/host/build/tsc/experience-bundle.js';
+import { experienceBundle, applyExperience, waitExperience } from './experience-test-support.mjs';
 import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
 
 const stack = panes => ({ kind: 'stack', panes });
 function bundle(home, color = '#123456') {
-  const css = `[data-openpane-part="header"] { background-color: ${color}; }`;
-  return createExperienceBundle({ schemaVersion: 2, id: 'home-test', label: 'Home test',
-    theme: { mode: 'light', density: 'compact', light: {}, dark: {} },
-    presentation: { home, transcript: 'lines', navigation: 'pages', chats: 'inline', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } },
-    stylesheet: 'style.css', assets: [{ name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(css), sha256: sha256(css) }] }, css, []);
+  return experienceBundle({ id: 'home-test', label: 'Home test', home, css: `[data-openpane-part="header"] { background-color: ${color}; }`,
+    theme: { mode: 'light', density: 'compact' }, presentation: { transcript: 'lines', navigation: 'pages' } });
 }
-async function apply(host, value) {
-  const socket = join(host.directory, 'ui.sock'), context = await requestUi(socket, { op: 'context' });
-  return requestUi(socket, { op: 'apply', requestId: `${context.requestEpoch}:${randomUUID()}`, expectedRevision: context.revision, bundle: value });
-}
-async function rendered(host, result) {
-  const socket = join(host.directory, 'ui.sock'); let outcome;
-  await wait(async () => { outcome = await requestUi(socket, { op: 'status', requestId: result.receipt.requestId }); return outcome.outcome !== 'pending'; }, 'Home render outcome');
-  assert.equal(outcome.outcome, 'all-rendered', JSON.stringify(outcome));
-}
+const apply = (host, value) => applyExperience(join(host.directory, 'ui.sock'), value);
+const rendered = (host, result) => waitExperience(join(host.directory, 'ui.sock'), result.receipt.requestId, 'all-rendered');
 const route = (page, name) => page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name, exact: true });
 const panes = page => page.locator('[data-home-pane]:visible').evaluateAll(nodes => nodes.map(node => node.dataset.homePane));
 
@@ -59,7 +50,7 @@ test('unreadable text and off-route Settings actions fail before appearance comm
     '[data-openpane-part="button"][data-openpane-role="approval"] { color: #111111; background-color: #111111; }',
     '[data-openpane-part="page"] [data-openpane-part="button"] { color: transparent; }',
   ]) {
-    const bad = createExperienceBundle({ ...good.manifest, assets: [{ name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(css), sha256: sha256(css) }] }, css, []);
+    const bad = experienceBundle({ ...good.manifest, css: css });
     const result = await apply(host, bad); let status;
     await wait(async () => { status = await requestUi(socket, { op: 'status', requestId: result.receipt.requestId }); return status.outcome !== 'pending'; }, 'unreadable appearance outcome');
     assert.equal(status.outcome, 'failed', css);
@@ -71,7 +62,7 @@ test('unreadable text and off-route Settings actions fail before appearance comm
     '[data-openpane-part="button"][data-openpane-role="navigation"] { color: #000000; background-color: #ffffff; background-image: linear-gradient(to right, #ffffff44, #eeeeee88); }',
     '[data-openpane-part="button"][data-openpane-role="navigation"] { color: #000000; background-image: linear-gradient(to right, #ff0000, #0000ff); }',
   ]) {
-    const readable = createExperienceBundle({ ...good.manifest, assets: [{ name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(css), sha256: sha256(css) }] }, css, []);
+    const readable = experienceBundle({ ...good.manifest, css: css });
     await rendered(host, await apply(host, readable));
     assert.equal(await page.locator('textarea#message').inputValue(), 'Readable protected draft');
   }
@@ -126,7 +117,7 @@ test('a candidate stylesheet is validated without rules from the previous appear
   await page.getByRole('button', { name: 'New recorded conversation', exact: true }).click(); await connected(page);
   await draft(page, 'Retain this draft after failed replacement');
   const base = bundle(stack(['conversation']));
-  const styled = css => createExperienceBundle({ ...base.manifest, assets: [{ name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(css), sha256: sha256(css) }] }, css, []);
+  const styled = css => experienceBundle({ ...base.manifest, css: css });
   const good = styled('[data-openpane-part="composer"] [data-openpane-part="button"][data-openpane-role="send"] { color: #123456; }');
   await rendered(host, await apply(host, good));
   const bad = styled('[data-openpane-part="button"][data-openpane-role="send"] { color: transparent; }');
@@ -277,7 +268,7 @@ test('off-route unusable Home and transparent Send fail without painting the can
   const good = bundle(stack(['agents', 'conversations'])); await rendered(host, await apply(host, good));
   for (const [destination, css] of [['Settings', '[data-openpane-part="pane-heading"] { color: transparent; }'], ['Settings', '[data-openpane-part="button"][data-openpane-role="send"] { color: transparent; }']]) {
     await route(page, destination).click();
-    const bad = createExperienceBundle({ ...good.manifest, assets: [{ name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(css), sha256: sha256(css) }] }, css, []);
+    const bad = experienceBundle({ ...good.manifest, css: css });
     await page.evaluate(() => { globalThis.paintedDigests = []; globalThis.sampleAppearance = true; const frame = () => { globalThis.paintedDigests.push(document.querySelector('.experience-content').dataset.openpaneExperience); if (globalThis.sampleAppearance) requestAnimationFrame(frame); }; requestAnimationFrame(frame); });
     const result = await apply(host, bad);
     await wait(async () => (await requestUi(socket, { op: 'status', requestId: result.receipt.requestId })).outcome === 'failed', 'invalid candidate fails');
@@ -296,7 +287,7 @@ test('failed pane replacement restores the same focused editor and caret', { tim
   const editor = page.locator('textarea#message'), original = await editor.elementHandle();
   await editor.focus(); await editor.evaluate(node => node.setSelectionRange(4, 13, 'backward'));
   const css = '[data-openpane-part="pane-heading"] { color: transparent; }', base = bundle(stack(['agents', 'conversations']));
-  const bad = createExperienceBundle({ ...base.manifest, assets: [{ name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(css), sha256: sha256(css) }] }, css, []);
+  const bad = experienceBundle({ ...base.manifest, css: css });
   const result = await apply(host, bad);
   await wait(async () => (await requestUi(socket, { op: 'status', requestId: result.receipt.requestId })).outcome === 'failed', 'bad replacement fails');
   assert.deepEqual(await editor.evaluate((node, old) => ({ same: node === old, focused: node === document.activeElement, start: node.selectionStart, end: node.selectionEnd, direction: node.selectionDirection }), original), { same: true, focused: true, start: 4, end: 13, direction: 'backward' });
@@ -352,7 +343,7 @@ test('live text metrics refit a saved multiline composer and Settings restores a
   await draft(page, text);
   const editor = await page.locator('#message').elementHandle();
   const css = '[data-openpane-part="textarea"] { font-size: 24px; line-height: 2; }';
-  const value = createExperienceBundle({ ...base.manifest, assets: [{ name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(css), sha256: sha256(css) }] }, css, []);
+  const value = experienceBundle({ ...base.manifest, css: css });
   await rendered(host, await apply(host, value));
   assert.equal(await page.locator('#message').evaluate((node, before) => node === before, editor), true);
   assert.equal(await page.locator('#message').inputValue(), text);

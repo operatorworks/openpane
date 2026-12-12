@@ -177,7 +177,7 @@ test('installed CLI reconciles a committed apply after the socket loses its resp
 
 
 test('apply rejects invalid request identity or revision before reading an open stdin', { timeout: 10000 }, async () => {
-  for (const args of [['--expected-revision', '0'], ['--request-id', '1:11111111-1111-4111-8111-111111111111', '--expected-revision', 'bad']]) {
+  for (const args of [['--expected-revision', '0'], ['--request-id', 'malformed', '--expected-revision', '0'], ['--request-id', '1:11111111-1111-4111-8111-111111111111', '--expected-revision', 'bad']]) {
     const result = await command(cli, ['ui', '--data-dir', '/unreachable-fixture', 'experience', 'apply', '--stdin', ...args]);
     assert.equal(result.code, 1); assert.equal(JSON.parse(result.stderr).code, 'invalid-input');
   }

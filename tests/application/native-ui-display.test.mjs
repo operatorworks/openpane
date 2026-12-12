@@ -65,7 +65,7 @@ test('a hidden child retires reports from superseded appearances', async () => {
     return { ok: true };
   } });
   const selected = state(null); selected.selection.deliveryGeneration = 1;
-  await relay.publish(selected, main, async () => ({ children: [{ incarnation: 'child', envelope: null, display: null }] }));
+  await relay.publish(selected, main, async () => ({ selection: selected.selection, children: [{ incarnation: 'child', envelope: null, display: null }] }));
   assert.deepEqual(commands.filter(command => command.kind === 'confirm-ui').flatMap(command => command.ids), ['stale']);
 });
 
@@ -154,10 +154,10 @@ test('the native main relay forwards exact child subscriptions and refuses a cro
   const response = page(subscription, 8);
   assert.equal(await relay.publish(state(null), main, async request => {
     assert.deepEqual(request.children[0].display, subscription);
-    return { children: [{ incarnation: 'child', envelope: null, display: response }] };
+    return { selection: state(null).selection, children: [{ incarnation: 'child', envelope: null, display: response }] };
   }), false);
   assert.deepEqual(commands.find(command => command.kind === 'publish-ui').children[0].display, response);
-  await assert.rejects(relay.publish(state(null), main, async () => ({ children: [{ incarnation: 'child', envelope: null, display: { ...response, page: { ...response.page, scope: { ...scope, conversationId: 'other' } } } }] })), /Foreign native display/);
+  await assert.rejects(relay.publish(state(null), main, async () => ({ selection: state(null).selection, children: [{ incarnation: 'child', envelope: null, display: { ...response, page: { ...response.page, scope: { ...scope, conversationId: 'other' } } } }] })), /Foreign native display/);
 });
 
 
@@ -214,7 +214,7 @@ test('a malformed child report is retired without blocking a healthy sibling rec
     if (command.kind === 'confirm-ui') reports = reports.filter(report => !command.ids.includes(report.id));
     return { ok: true };
   } };
-  const relay = new NativeMainUiRelay(port), post = async request => { posted.push(request); return request.op === 'relay' ? { children: [{ incarnation: 'child', envelope: null, display: null }] } : {}; };
+  const relay = new NativeMainUiRelay(port), post = async request => { posted.push(request); return request.op === 'relay' ? { selection: state(null).selection, children: [{ incarnation: 'child', envelope: null, display: null }] } : {}; };
   await relay.publish(state(null), main, post); await relay.publish(state(null), main, post);
   assert.deepEqual(reports, []); assert.equal(posted.filter(request => request.op === 'paint').length, 1);
   assert.deepEqual(commands.filter(command => command.kind === 'confirm-ui').flatMap(command => command.ids), ['bad', 'good']);
@@ -228,7 +228,7 @@ test('a visible child omitted by a relay byte budget requests another page even 
   });
   const relay = new NativeMainUiRelay({ async request(command) { return command.kind === 'drain-ui' ? { children, reports: [], localBuiltin: false } : { ok: true }; } });
   let pass = 0;
-  const post = async () => ({ children: children.map((child, index) => ({ incarnation: child.context.documentIncarnation, envelope: null,
+  const post = async () => ({ selection: state(null).selection, children: children.map((child, index) => ({ incarnation: child.context.documentIncarnation, envelope: null,
     display: pass === 0 && index === 8 ? null : { kind: 'page', page: { kind: 'changes', scope: child.display.scope, subscriptionId: child.display.subscriptionId, from: child.display.cursor, highWater: 0, changes: [], next: child.display.cursor } } })) });
   assert.equal(await relay.publish(state(null), main, post), true); pass++;
   assert.equal(await relay.publish(state(null), main, post), false);
@@ -344,9 +344,9 @@ test('main does not publish mismatched child envelopes and omits its already-con
     return { ok: true };
   } });
   const envelope = { requestId: '1:changed', deliveryGeneration: 1, selectionRevision: 1, digest: 'a'.repeat(64) };
-  assert.equal(await relay.publish(state(page(subscription, 1)), main, async () => ({ children: [{ incarnation: 'child', envelope, display: page(subscription, 1) }] })), true);
+  assert.equal(await relay.publish(state(page(subscription, 1)), main, async () => ({ selection: state(null).selection, children: [{ incarnation: 'child', envelope, display: page(subscription, 1) }] })), true);
   assert.equal(commands.some(command => command.kind === 'publish-ui'), false);
-  await relay.publish(state(page(subscription, 1)), main, async () => ({ children: [{ incarnation: 'child', envelope: null, display: page(subscription, 1) }] }));
+  await relay.publish(state(page(subscription, 1)), main, async () => ({ selection: state(null).selection, children: [{ incarnation: 'child', envelope: null, display: page(subscription, 1) }] }));
   const published = commands.find(command => command.kind === 'publish-ui');
   assert.equal(published.snapshot.display, null); assert.deepEqual(published.children[0].display, page(subscription, 1));
 });
@@ -396,4 +396,27 @@ test('a delayed child report cannot replace confirmation of a newer delivery', a
   child.refresh(); await wait(() => child.getSnapshot().state?.selection.deliveryGeneration === 1);
   await child.rendered(child.getSnapshot().state); assert.equal(child.getSnapshot().confirmedGeneration, 1);
   release(); await old; assert.equal(child.getSnapshot().confirmedGeneration, 1);
+});
+
+
+test('a relay response binds even a late child without an envelope to the host-staged appearance', async t => {
+  const { UiStore } = await import('../../apps/host/build/tsc/ui-store.js');
+  const { experienceBundle } = await import('./experience-test-support.mjs');
+  const { mkdtemp, rm } = await import('node:fs/promises'), { join } = await import('node:path'), { randomUUID } = await import('node:crypto');
+  const directory = await mkdtemp('/tmp/native-appearance-race-'), store = new UiStore(join(directory, 'ui.sqlite'), 'host');
+  t.after(async () => { store.close(); await rm(directory, { recursive: true, force: true }); });
+  const meta = store.context(), main = { ...context, role: 'main', label: 'main', documentIncarnation: 'main', profileId: meta.profileId }; delete main.scope;
+  const child = { ...context, profileId: meta.profileId }, commands = []; let sequence = 0;
+  const read = presenceSequence => store.execute({ op: 'state', context: main, visible: true, presenceSequence, after: null, waitMs: 0 });
+  const apply = (bundle, expectedRevision) => store.execute({ op: 'apply', requestId: `${meta.requestEpoch}:${randomUUID()}`, expectedRevision, bundle });
+  await read(1); await apply(experienceBundle({ id: 'old-relay' }), 0); const old = await read(2);
+  const latest = experienceBundle({ id: 'new-relay' }); await apply(latest, 1);
+  const relay = new NativeMainUiRelay({ async request(command) {
+    commands.push(command); return command.kind === 'drain-ui' ? { children: [{ context: child, display: null, visible: true, presenceSequence: ++sequence, placement: null }], reports: [], localBuiltin: false } : {};
+  } });
+  assert.equal(await relay.publish(old, main, request => store.execute(request)), true);
+  assert.equal(commands.filter(command => command.kind === 'publish-ui').length, 0, 'B must not be delivered when host pinned C');
+  const current = await read(3); await relay.publish(current, main, request => store.execute(request));
+  const published = commands.find(command => command.kind === 'publish-ui');
+  assert.equal(published.snapshot.bundle.digest, latest.digest); assert.equal(published.children[0].envelope, null);
 });

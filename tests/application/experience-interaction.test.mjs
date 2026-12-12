@@ -118,11 +118,11 @@ test('local builtin recovery fences an earlier custom paint before its acknowled
   releaseRecovery(); await restoring;
 });
 
-test('retrying offline restore retains the already validated local builtin appearance', async t => {
+for (const localBuiltin of [false, true]) test(`offline restore retains the validated builtin frame (override ${localBuiltin})`, async t => {
   const previous = globalThis.document; globalThis.document = new EventTarget();
   const ui = new UiConnection(); ui.recovery = null;
   ui.window = { ...context, role: 'main', label: 'main' };
-  ui.snapshot = { ...ui.getSnapshot(), state, localBuiltin: true, validatedVisual: { kind: 'local-builtin' }, deliveryContext: 'document' };
+  ui.snapshot = { ...ui.getSnapshot(), state, localBuiltin, validatedVisual: { kind: 'local-builtin' }, deliveryContext: 'document' };
   ui.post = async () => { throw new Error('Host unavailable'); };
   t.after(() => { ui.close(); globalThis.document = previous; });
   await ui.restore();
@@ -261,4 +261,47 @@ for (const seat of ['main', 'child']) test(`${seat} invalidates an installed app
   assert.ok(reports.every(request => request.op !== 'ack' && !request.report?.envelope), 'a completed receipt must not receive a contradictory ACK');
   await ui.rendered(null, true, 'document');
   assert.equal(ui.getSnapshot().validatedVisual.kind, 'local-builtin');
+});
+
+
+for (const seat of ['main', 'child']) test(`${seat} retries a readability failure with the current receipt envelope after compaction`, async t => {
+  const previous = globalThis.document; globalThis.document = new EventTarget(); const reports = [];
+  const report = async request => { reports.push(request); if (reports.length === 1) throw new Error('Interrupted failure report'); return {}; };
+  const ui = seat === 'main' ? new UiConnection() : new ChildUiConnection({ context, request: report });
+  if (seat === 'main') { ui.window = { ...context, role: 'main', label: 'main' }; ui.post = report; }
+  t.after(() => { ui.close(); globalThis.document = previous; });
+  const installed = { ...state, envelope: { requestId: '1:11111111-1111-4111-8111-111111111111', deliveryGeneration: 0, selectionRevision: 0, digest: null } };
+  ui.snapshot = { ...ui.getSnapshot(), state: installed, localBuiltin: false, deliveryContext: 'document' };
+  await assert.rejects(ui.failed(installed, 'Unreadable'), /Interrupted/);
+  ui.snapshot = { ...ui.getSnapshot(), state: { ...installed, envelope: null } };
+  await ui.reportFailure();
+  assert.equal(reports.length, seat === 'main' ? 1 : 2);
+  assert.ok(reports.slice(1).every(request => !request.report.envelope));
+  assert.equal(ui.failure, null); assert.equal(ui.getSnapshot().validatedVisual.kind, 'none'); assert.equal(ui.getSnapshot().confirmedGeneration, null);
+});
+
+test('late readability rejection concludes unreserved placement without changing an already rendered document', async t => {
+  const { createExperienceBundle } = await import('../../apps/host/build/tsc/experience-bundle.js');
+  const { randomUUID } = await import('node:crypto');
+  const previous = globalThis.document; globalThis.document = new EventTarget();
+  const directory = await mkdtemp(join(tmpdir(), 'late-placement-failure-')), store = new UiStore(join(directory, 'ui.sqlite'), 'host');
+  const main = { ...context, role: 'main', label: 'main', documentIncarnation: 'main', profileId: store.context().profileId }; delete main.scope;
+  const ui = new UiConnection(), requests = []; ui.window = main; ui.post = async request => { requests.push(request); return store.execute(parseUiRequest(request)); };
+  t.after(async () => { ui.close(); store.close(); globalThis.document = previous; await rm(directory, { recursive: true, force: true }); });
+  const read = sequence => store.execute({ op: 'state', context: main, visible: true, nativePlacement: true, presenceSequence: sequence, after: null, waitMs: 0 });
+  await read(1);
+  const bundle = createExperienceBundle({ schemaVersion: 2, id: 'late-placement', label: 'Late placement', theme: { density: 'comfortable', mode: 'system', light: {}, dark: {} },
+    presentation: { home: { kind: 'stack', panes: ['conversation'] }, transcript: 'bubbles', navigation: 'rail', chats: 'separate', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } }, stylesheet: null, assets: [] }, null, []);
+  const applied = await store.execute({ op: 'apply', requestId: `${store.context().requestEpoch}:${randomUUID()}`, expectedRevision: 0, bundle }), installed = await read(2);
+  assert.equal(installed.transitions.length, 1);
+  ui.snapshot = { ...ui.getSnapshot(), state: installed, localBuiltin: false, deliveryContext: 'document' };
+  await ui.rendered(installed);
+  await assert.rejects(ui.failed(installed, 'Unreadable installed frame'), error => error.code === 'conflict');
+  const status = await store.execute({ op: 'status', requestId: applied.receipt.requestId });
+  assert.equal(status.outcome, 'partial', 'the document rendered but its placement failed');
+  assert.equal(status.receipt.participants.find(item => item.slot.kind === 'document').visual.kind, 'rendered');
+  assert.equal(status.receipt.participants.find(item => item.slot.kind === 'transition').placement.kind, 'failed');
+  const current = await read(3); assert.equal(current.envelope, null);
+  ui.snapshot = { ...ui.getSnapshot(), state: current }; const count = requests.length;
+  await ui.reportFailure(); assert.equal(requests.length, count);
 });

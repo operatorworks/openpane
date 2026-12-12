@@ -597,3 +597,35 @@ test('an expired document releases its unconfirmed appearance assets', async t =
   now += 16000;
   assert.ok((await f.store.execute({ op: 'prune', requestId: f.id(), keep: 0 })).removed.includes(old.digest));
 });
+
+
+test('paint pins assets even when no intervening state read staged the selected digest', async t => {
+  const f = await fixture(t), window = f.window(); await f.state(window);
+  const a = bundle('paint-without-stage'), first = await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 0, bundle: a });
+  await paint(f.store, window, first.receipt);
+  const second = await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 1, bundle: bundle('replace-direct-paint') });
+  const prune = () => f.store.execute({ op: 'prune', requestId: f.id(), keep: 0 });
+  assert.ok(!(await prune()).removed.includes(a.digest));
+  await paint(f.store, window, second.receipt);
+  assert.ok((await prune()).removed.includes(a.digest));
+});
+
+test('reserved builtin recovery frees conservative failed-delivery references at full bundle capacity', async t => {
+  const f = await fixture(t), window = f.window(); await f.state(window);
+  const good = await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 0, bundle: bundle('working-frame') });
+  await f.state(window, true, 2); await paint(f.store, window, good.receipt);
+  await f.store.execute({ op: 'ack', session: window.documentIncarnation, envelope: envelope(good.receipt), result: { kind: 'rendered' } });
+  for (let i = 0; i < 15; i++) {
+    const failed = await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: i + 1, bundle: bundle(`rejected-${i}`) });
+    await f.state(window, true, i + 3);
+    await f.store.execute({ op: 'ack', session: window.documentIncarnation, envelope: envelope(failed.receipt), result: { kind: 'failed', reason: 'Stylesheet unavailable' } });
+  }
+  assert.deepEqual((await f.store.execute({ op: 'prune', requestId: f.id(), keep: 0 })).removed, []);
+  const corrected = bundle('corrected-frame');
+  await assert.rejects(f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 16, bundle: corrected }), error => error.code === 'capacity');
+  const context = f.store.context(), restore = await f.store.execute({ op: 'restore', requestId: `recovery:${context.recoveryGeneration}:${randomUUID()}`, expectedRevision: 16, expectedRecoveryGeneration: context.recoveryGeneration });
+  await paint(f.store, window, restore.receipt);
+  await f.store.execute({ op: 'ack', session: window.documentIncarnation, envelope: envelope(restore.receipt), result: { kind: 'rendered' } });
+  assert.equal((await f.store.execute({ op: 'prune', requestId: f.id(), keep: 0 })).removed.length, 15);
+  assert.equal((await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 17, bundle: corrected })).receipt.digest, corrected.digest);
+});

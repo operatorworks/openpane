@@ -6,7 +6,7 @@ import { chmodSync, lstatSync, openSync, closeSync, constants, statSync } from '
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ApplyReceipt, NativePlacementTarget, UiClientSnapshot, ExperienceBundle, UiAppearance, UiSelection, WindowContext } from '@openpane/contracts';
-import { canonicalJson, experienceSchema, EXPERIENCE_STYLE_DISCOVERY, HOME_PANE_KINDS, parseUiAppearance, parseUiSelection, parseApplyReceipt, DISPLAY_PAGE_LIMITS, sameScope, isUiRecoveryRequest, receiptCohortLimit } from '@openpane/contracts';
+import { canonicalJson, experienceSchema, EXPERIENCE_STYLE_DISCOVERY, HOME_PANE_KINDS, EXPERIENCE_DENSITIES, EXPERIENCE_TRANSCRIPTS, parseUiAppearance, parseUiSelection, parseApplyReceipt, DISPLAY_PAGE_LIMITS, sameScope, isUiRecoveryRequest, receiptCohortLimit } from '@openpane/contracts';
 import { count, identifier, record } from '@openpane/contracts/decode';
 import { parseExperienceBundle, sha256 } from './experience-bundle.js';
 import { checkRequestEpoch, UiRefusal } from './ui-protocol.js';
@@ -25,7 +25,7 @@ interface StoreState {
   readonly selection: UiSelection; readonly healthy: UiAppearance;
   readonly recovery: { readonly requestId: string; readonly requestDigest: string; readonly result: ApplyReceipt } | null;
 }
-interface Session { readonly display: DisplaySubscription | null; readonly context: WindowContext; readonly visible: boolean; readonly sequence: number; readonly seen: number; readonly digest: string | null; readonly stagedDigest: string | null; readonly initialized: boolean; readonly nativePlacement: boolean; readonly paintedGeneration: number | null }
+interface Session { readonly display: DisplaySubscription | null; readonly context: WindowContext; readonly visible: boolean; readonly sequence: number; readonly seen: number; readonly nativePlacement: boolean; readonly paintedGeneration: number | null }
 function text(value: unknown): string { if (typeof value !== 'string') throw new Error('Corrupt UI store text'); return value; }
 function departedParticipant(participant: ApplyReceipt['participants'][number]): ApplyReceipt['participants'][number] {
   return { ...participant, visual: { kind: 'departed' }, placement: participant.placement.kind === 'pending'
@@ -122,7 +122,7 @@ export class UiStore {
     const normalize = (appearance: UiAppearance): UiAppearance => {
       if (appearance.kind === 'builtin') return appearance;
       try { this.bundle(appearance.digest); return appearance; }
-      catch { this.manifests.delete(appearance.digest); return { kind: 'builtin' }; }
+      catch { return { kind: 'builtin' }; }
     };
     const selected = normalize(this.state.selection.selected), previousHealthy = normalize(this.state.selection.previousHealthy), healthy = normalize(this.state.healthy);
     const changed = selected !== this.state.selection.selected;
@@ -194,7 +194,9 @@ export class UiStore {
       if (!heartbeats.has(session)) this.db.prepare('DELETE FROM ui_asset_pins WHERE session=?').run(session);
     }
   }
-  private renewAssetPins(session: string, seen: number): void {
+  private touch(session: string, value: Omit<Session, 'seen'>): void {
+    const seen = Date.now();
+    this.sessions.set(session, { ...value, seen });
     this.db.prepare('UPDATE ui_asset_pins SET seen=? WHERE session=?').run(seen, session);
   }
   private depart(session: string): void {
@@ -288,12 +290,10 @@ export class UiStore {
     for (const [id, session] of this.sessions) if (id !== context.documentIncarnation && session.context.brokerInstance === context.brokerInstance && session.context.label === context.label) { this.depart(id); this.sessions.delete(id); }
     if (!previous && this.sessions.size >= 64) throw new UiRefusal('capacity', 'Too many UI sessions; close windows');
     this.highestPresence.set(logicalWindow, request.presenceSequence);
-    const seen = Date.now();
-    this.sessions.set(context.documentIncarnation, { context, display: request.visible ? request.display ?? null : null, visible: request.visible, seen, sequence: request.presenceSequence, digest: previous?.digest ?? null, stagedDigest: previous?.stagedDigest ?? null, initialized: previous?.initialized ?? false, nativePlacement: request.nativePlacement === true, paintedGeneration: previous?.paintedGeneration ?? null });
-    this.renewAssetPins(context.documentIncarnation, seen);
+    this.touch(context.documentIncarnation, { context, display: request.visible ? request.display ?? null : null, visible: request.visible, sequence: request.presenceSequence, nativePlacement: request.nativePlacement === true, paintedGeneration: previous?.paintedGeneration ?? null });
   }
-  private stageSelection(session: string): void {
-    const current = this.sessions.get(session), digest = digestOf(this.state.selection.selected);
+  private pinAssets(session: string, digest = digestOf(this.state.selection.selected)): void {
+    const current = this.sessions.get(session);
     if (!current) return;
     if (digest !== null) {
       const existing = this.db.prepare('SELECT 1 FROM ui_asset_pins WHERE session=? AND digest=?').get(session, digest);
@@ -301,7 +301,6 @@ export class UiStore {
       this.db.prepare(`INSERT INTO ui_asset_pins VALUES (?,?,?,?) ON CONFLICT(session,digest)
         DO UPDATE SET generation=excluded.generation,seen=excluded.seen`).run(session, digest, this.state.selection.deliveryGeneration, current.seen);
     }
-    this.sessions.set(session, { ...current, initialized: true, digest: current.initialized ? current.digest : digest, stagedDigest: digest });
   }
   private pendingEnvelope(session: string, receipts = this.receipts()): DeliveryEnvelope | null {
     const pending = receipts.find(receipt => receipt.deliveryGeneration === this.state.selection.deliveryGeneration
@@ -396,9 +395,7 @@ export class UiStore {
       const main = this.sessions.get(request.main.documentIncarnation);
       if (!main || canonicalJson(main.context) !== canonicalJson(request.main) || main.context.role !== 'main') throw new UiRefusal('conflict', 'Unregistered native main relay');
       this.expire(new Set([request.main.documentIncarnation, ...request.children.map(child => child.context.documentIncarnation)]));
-      const seen = Date.now();
-      this.sessions.set(request.main.documentIncarnation, { ...main, seen });
-      this.renewAssetPins(request.main.documentIncarnation, seen);
+      this.touch(request.main.documentIncarnation, main);
       for (const id of request.departed) {
         const child = this.sessions.get(id);
         if (!child) continue;
@@ -413,7 +410,7 @@ export class UiStore {
           admitted = false;
         }
         if (admitted && child.placement) this.childReady(child.context, child.placement);
-        if (admitted) this.stageSelection(child.context.documentIncarnation);
+        if (admitted) this.pinAssets(child.context.documentIncarnation);
         const reply: { incarnation: string; envelope: DeliveryEnvelope | null; display: DisplayDelivery | null } = {
           incarnation: child.context.documentIncarnation,
           envelope: admitted ? this.pendingEnvelope(child.context.documentIncarnation) : null,
@@ -425,7 +422,7 @@ export class UiStore {
     });
     for (const id of this.relayPositions.keys()) if (!this.sessions.has(id)) this.relayPositions.delete(id);
     const position = pairs.length ? (this.relayPositions.get(request.main.documentIncarnation) ?? 0) % pairs.length : 0;
-    const response = { children: pairs.map(pair => pair.reply) }; let remaining = DISPLAY_PAGE_LIMITS.items;
+    const response = { selection: this.state.selection, children: pairs.map(pair => pair.reply) }; let remaining = DISPLAY_PAGE_LIMITS.items;
     for (const pair of [...pairs.slice(position), ...pairs.slice(0, position)]) {
       if (!pair.admitted || !pair.child.visible || !pair.child.display) continue;
       const available = DISPLAY_PAGE_LIMITS.bytes - Buffer.byteLength(canonicalJson({ ok: true, value: response })) - 64;
@@ -446,7 +443,7 @@ export class UiStore {
         const result = this.transaction(() => this.placement(request)); this.notify(); return result;
       }
       case 'targets': return this.targets(request.after);
-      case 'schema': return { manifest: experienceSchema, ...EXPERIENCE_STYLE_DISCOVERY, panes: HOME_PANE_KINDS, density: ['comfortable', 'compact'], transcript: ['bubbles', 'lines'] };
+      case 'schema': return { manifest: experienceSchema, ...EXPERIENCE_STYLE_DISCOVERY, panes: HOME_PANE_KINDS, density: EXPERIENCE_DENSITIES, transcript: EXPERIENCE_TRANSCRIPTS };
       case 'apply': case 'refresh': case 'restore': {
         const receipt = this.transaction(() => this.select(request)); this.notify(); return { receipt, outcome: receiptStatus(receipt) };
       }
@@ -490,7 +487,7 @@ export class UiStore {
         if (this.readReceipt(request.requestId)) throw new UiRefusal('conflict', 'Request ID belongs to another UI operation');
         this.capacity(); this.expire();
         const selected = digestOf(this.state.selection.selected), previous = digestOf(this.state.selection.previousHealthy);
-        const pins = new Set([selected, previous, digestOf(this.state.healthy), ...[...this.sessions.values()].flatMap(session => [session.digest, session.stagedDigest]),
+        const pins = new Set([selected, previous, digestOf(this.state.healthy),
           ...this.db.prepare('SELECT DISTINCT digest FROM ui_asset_pins').all().map(row => text(row.digest))]);
         const rows = this.db.prepare('SELECT digest FROM ui_bundles ORDER BY created DESC, digest').all();
         const removed = [];
@@ -511,22 +508,21 @@ export class UiStore {
             live.add(id); return [[id, child] as const];
           });
           this.expire(live); this.present(request);
-          for (const [id, child] of children) {
-            const seen = Date.now(); this.sessions.set(id, { ...child, seen }); this.renewAssetPins(id, seen);
-          }
+          for (const [id, child] of children) this.touch(id, child);
         });
         if (request.after === this.change && request.waitMs) await new Promise<void>(resolve => {
           const finish = () => { clearTimeout(timer); this.listeners.delete(finish); resolve(); };
           const timer = setTimeout(finish, request.waitMs); this.listeners.add(finish);
         });
         const snapshot = this.snapshot(request.context.documentIncarnation);
-        this.transaction(() => this.stageSelection(request.context.documentIncarnation));
+        this.transaction(() => this.pinAssets(request.context.documentIncarnation));
         return { ...snapshot, display: this.displayDelivery(request.display) };
       }
       case 'paint': return this.transaction(() => {
         const session = this.sessions.get(request.session), selection = this.state.selection;
         if (!session || !session.visible || Date.now() - session.seen > PRESENCE_MS || request.deliveryGeneration !== selection.deliveryGeneration || request.selectionRevision !== selection.revision || request.digest !== digestOf(selection.selected)) throw new UiRefusal('conflict', 'Paint does not match the current visible selection');
-        this.sessions.set(request.session, { ...session, initialized: true, digest: request.digest, stagedDigest: null, paintedGeneration: request.deliveryGeneration });
+        this.pinAssets(request.session, request.digest);
+        this.sessions.set(request.session, { ...session, paintedGeneration: request.deliveryGeneration });
         if (request.digest === null) this.db.prepare('DELETE FROM ui_asset_pins WHERE session=? AND generation<=?').run(request.session, request.deliveryGeneration);
         else this.db.prepare('DELETE FROM ui_asset_pins WHERE session=? AND generation<=? AND digest<>?').run(request.session, request.deliveryGeneration, request.digest);
         return { observed: true };
@@ -553,7 +549,6 @@ export class UiStore {
           if (!found || !session.visible) throw new UiRefusal('conflict', 'Window is not a visible participant');
           if (request.result.kind === 'rendered' && session.paintedGeneration !== receipt.deliveryGeneration) throw new UiRefusal('conflict', 'Rendered acknowledgement requires this document’s matching paint');
           const updated = { ...receipt, participants }; this.writeReceipt(updated);
-          this.sessions.set(request.session, { ...session, digest: request.result.kind === 'rendered' ? receipt.digest : session.digest, stagedDigest: null });
           return this.status(receipt.requestId);
         });
         this.notify(); return result;

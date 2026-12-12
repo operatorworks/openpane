@@ -68,7 +68,7 @@ test('Restore failures stay visible through rendering and only the latest attemp
   assert.equal(await page.getByRole('status').count(),0); assert.deepEqual(errors,[]);
 });
 
-for (const covered of [false, true]) test(`partly scrollable essential controls are hit-tested and scroll is restored (covered ${covered})`, async t => {
+for (const [covered, overflow] of [[false, 'auto'], [true, 'auto'], [false, 'hidden']]) test(`essential controls require user-reachable scrolling (covered ${covered}, overflow ${overflow})`, async t => {
   const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
     import React from 'react'; import { createRoot } from 'react-dom/client';
     import { parseExperience } from '@openpane/contracts';
@@ -80,8 +80,8 @@ for (const covered of [false, true]) test(`partly scrollable essential controls 
     globalThis.paints = 0; globalThis.failures = []; globalThis.builtin = false;
     const connection = {getSnapshot:()=>snapshot,subscribe:()=>()=>{},start(){},close(){},async restore(){},async rendered(_state,builtin){if(builtin)globalThis.builtin=true;else globalThis.paints++;},async failed(_state,reason){globalThis.failures.push(reason);}};
     createRoot(document.getElementById('root')).render(<ExperienceScope connection={connection}>
-      <div id="scroll" style={{height:50,width:200,overflow:'auto',position:'relative'}}><div style={{height:200,position:'relative'}}>
-        <button data-openpane-essential="new-chat" style={{position:'absolute',top:40,left:0,height:44}}>Control</button>
+      <div id="scroll" style={{height:50,width:200,overflow:'${overflow}',position:'relative'}}><div style={{height:200,position:'relative'}}>
+        <button data-openpane-essential="new-chat" style={{position:'absolute',top:${overflow === 'hidden' ? 80 : 40},left:0,height:44}}>Control</button>
         {${covered} && <div style={{position:'absolute',top:40,left:0,height:44,width:200,zIndex:2}}/>}
       </div></div>
     </ExperienceScope>);
@@ -91,9 +91,9 @@ for (const covered of [false, true]) test(`partly scrollable essential controls 
   await page.route('http://localhost/**', route => { const path = new URL(route.request().url()).pathname; return route.fulfill({ contentType: path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html', body: path === '/guard.js' ? js : path === '/guard.css' ? css : '<!doctype html><link rel="stylesheet" href="/guard.css"><div id="root"></div><script src="/guard.js"></script>' }); });
   await page.goto('http://localhost/'); await page.waitForFunction(() => globalThis.paints > 0 || globalThis.failures.length > 0);
   assert.equal(await page.locator('#scroll').evaluate(node => node.scrollTop), 0);
-  if (covered) {
+  if (covered || overflow === 'hidden') {
     assert.equal(await page.evaluate(() => globalThis.paints), 0);
-    assert.match((await page.evaluate(() => globalThis.failures)).join(), /covered/);
+    assert.match((await page.evaluate(() => globalThis.failures)).join(), covered ? /covered/ : /clipped/);
   } else {
     assert.deepEqual(await page.evaluate(() => globalThis.failures), []);
     await page.getByRole('button', { name: 'Control', exact: true }).evaluate(node => {

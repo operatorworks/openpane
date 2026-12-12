@@ -304,7 +304,16 @@ export class UiConnection {
   private async reportFailure(): Promise<void> {
     const failure = this.failure;
     if (!failure) return;
-    if (failure.state.envelope) await this.ack(failure.state.envelope, { kind: 'failed', reason: failure.reason });
+    const state = this.snapshot.state, context = this.snapshot.deliveryContext;
+    const current = () => this.failure === failure && this.snapshot.deliveryContext === context && this.snapshot.state !== null && sameFailureDelivery(failure.state, this.snapshot.state);
+    if (!state || !current()) return;
+    for (const transition of state.transitions) {
+      if (!current()) return;
+      if (transition.slot.source.documentIncarnation === this.window?.documentIncarnation && transition.slot.target === null && transition.slot.resolved === null) await this.failPlacement(transition, failure.reason);
+    }
+    if (!current()) return;
+    const envelope = this.snapshot.state?.envelope;
+    if (envelope) await this.ack(envelope, { kind: 'failed', reason: failure.reason });
     if (this.failure === failure) this.failure = null;
   }
   private async ack(envelope: DeliveryEnvelope, result: { readonly kind: 'rendered' } | { readonly kind: 'failed'; readonly reason: string }): Promise<void> {
@@ -430,7 +439,7 @@ export class UiConnection {
     if (originator.kind === 'native') this.nativeFallback = action;
     const showBuiltin = () => {
       this.paintAttempt++; this.painted = null; this.confirmed = null;
-      const validatedVisual: ValidatedAppearance = this.snapshot.localBuiltin && this.snapshot.validatedVisual.kind === 'local-builtin' ? this.snapshot.validatedVisual : { kind: 'none' };
+      const validatedVisual: ValidatedAppearance = this.snapshot.validatedVisual.kind === 'local-builtin' ? this.snapshot.validatedVisual : { kind: 'none' };
       this.update({ localBuiltin: true, validatedVisual, confirmedGeneration: null, diagnostic: 'Saving builtin appearance selection…' });
     };
     const unbound = action.host !== null && !this.context && !this.window;

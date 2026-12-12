@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { createExperienceBundle } from '../../apps/host/build/tsc/experience-bundle.js';
+import { experienceBundle, waitExperience } from './experience-test-support.mjs';
 import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
 import { fixture, connected, draft, wait } from './browser-support.mjs';
 
@@ -23,10 +23,9 @@ test('Home recovers a pending creation and preserves its original draft across r
   await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('button', { name: 'Reconnect', exact: true }).click();
   await wait(() => page.getByRole('button', { name: 'Reconnect', exact: true }).isEnabled(), 'saved views refreshed');
   const socket = join(host.directory, 'ui.sock'), context = await requestUi(socket, { op: 'context' });
-  const bundle = createExperienceBundle({ schemaVersion: 2, id: 'pending-home', label: 'Pending Home', theme: { density: 'comfortable', mode: 'system', light: {}, dark: {} },
-    presentation: { home: { kind: 'stack', panes: ['conversations'] }, transcript: 'bubbles', navigation: 'pages', chats: 'inline', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } }, stylesheet: null, assets: [] }, null, []);
+  const bundle = experienceBundle({ id: 'pending-home', label: 'Pending Home', home: { kind: 'stack', panes: ['conversations'] }, presentation: { navigation: 'pages' } });
   const applied = await requestUi(socket, { op: 'apply', expectedRevision: context.revision, requestId: `${context.requestEpoch}:${randomUUID()}`, bundle });
-  await wait(async () => (await requestUi(socket, { op: 'status', requestId: applied.receipt.requestId })).outcome === 'all-rendered', 'pending Home painted');
+  await waitExperience(socket, applied.receipt.requestId, 'all-rendered');
   const nav = name => page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name, exact: true });
   await nav('Home').click(); await page.getByRole('button', { name: 'Reopen saved view pending-creation-view', exact: true }).click();
   await page.getByRole('button', { name: 'Recover creation', exact: true }).waitFor(); assert.equal(await nav('Home').getAttribute('aria-pressed'), 'true');
@@ -99,10 +98,9 @@ test('reopening a second independent legacy draft exposes read-only recovery wit
   await wait(() => page.getByRole('button', { name: 'Reconnect', exact: true }).isEnabled(), 'refreshed saved views');
   await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Chats', exact: true }).click();
   const socket = join(host.directory, 'ui.sock'), context = await requestUi(socket, { op: 'context' });
-  const appearance = createExperienceBundle({ schemaVersion: 2, id: 'recovery-home', label: 'Recovery Home', theme: { density: 'comfortable', mode: 'system', light: {}, dark: {} },
-    presentation: { home: { kind: 'stack', panes: ['conversations'] }, transcript: 'bubbles', navigation: 'pages', chats: 'inline', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } }, stylesheet: null, assets: [] }, null, []);
+  const appearance = experienceBundle({ id: 'recovery-home', label: 'Recovery Home', home: { kind: 'stack', panes: ['conversations'] }, presentation: { navigation: 'pages' } });
   const applied = await requestUi(socket, { op: 'apply', requestId: `${context.requestEpoch}:${randomUUID()}`, expectedRevision: context.revision, bundle: appearance });
-  await wait(async () => (await requestUi(socket, { op: 'status', requestId: applied.receipt.requestId })).outcome === 'all-rendered', 'recovery Home painted');
+  await waitExperience(socket, applied.receipt.requestId, 'all-rendered');
   await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Home', exact: true }).click();
   await page.getByRole('button', { name: 'Reopen saved view legacy-first', exact: true }).click(); await connected(page);
   const editor = page.getByRole('textbox', { name: 'Message', exact: true });
