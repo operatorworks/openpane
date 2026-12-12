@@ -14,6 +14,10 @@ ajv.addSchema(read('schemas/agent_to_renderer.json'));
 
 const out = new URL('../dist/', import.meta.url);
 mkdirSync(out, { recursive: true });
+copyFileSync(new URL('../src/a2ui-limits.d.ts', import.meta.url), new URL('a2ui-limits.d.ts', out));
+const limits = { bytes: 64 * 1024, messages: 32, components: catalog.$defs.childList.maxItems, depth: 16, text: 2048,
+  actionBytes: 4096, liveSurfaces: 16, lifetimeSurfaces: 128 };
+writeFileSync(new URL('a2ui-limits.js', out), `export const a2uiLimits = Object.freeze(${JSON.stringify(limits)});\nexport const A2UI_JSON_NODE_LIMIT = 65536;\n`);
 writeFileSync(new URL('a2ui-schema.js', out), standaloneCode(ajv, { validateMessage: upstream + 'agent_to_renderer.json' }));
 copyFileSync(new URL('../src/a2ui-documents.d.ts', import.meta.url), new URL('a2ui-documents.d.ts', out));
 writeFileSync(new URL('a2ui-documents.js', out), `export const a2uiCatalogDocument = ${JSON.stringify(catalog)};

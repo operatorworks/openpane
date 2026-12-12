@@ -2,16 +2,17 @@ import { count } from './decode.js';
 import type { ConversationScope } from './index.js';
 
 /** Selection identity. Request epochs, delivery generations and surface revisions are independent. */
-export interface UiRevisionIdentity {
+export interface RecoveryEpochIdentity {
   readonly recoveryEpoch: number;
+}
+export interface UiRevisionIdentity extends RecoveryEpochIdentity {
   readonly sequence: number;
 }
 export interface UiProfileIdentity {
   readonly installationId: string;
   readonly profileId: string;
 }
-export interface UiOperationIdentity extends UiProfileIdentity {
-  readonly recoveryEpoch: number;
+export interface UiOperationIdentity extends UiProfileIdentity, RecoveryEpochIdentity {
   readonly operationId: string;
 }
 export interface UiRevisionReference extends UiProfileIdentity, UiRevisionIdentity {}
@@ -21,10 +22,12 @@ export interface UiFeedPosition {
   readonly deliveryGeneration: number;
 }
 export interface UiFeedCursor extends UiRevisionReference, UiFeedPosition {}
-export interface UiDeliveryIdentity extends UiRevisionReference {
-  readonly deliveryGeneration: number;
+export interface UiContentIdentity {
   readonly shellArtifactHash: string;
   readonly experienceHash: string | null;
+}
+export interface UiDeliveryIdentity extends UiRevisionReference, UiContentIdentity {
+  readonly deliveryGeneration: number;
 }
 export interface UiAcknowledgement extends UiDeliveryIdentity {
   readonly documentId: string;
@@ -44,7 +47,7 @@ export type UiOperationOutcome =
   | { readonly kind: 'refused'; readonly reason: 'denied' | 'conflict' | 'busy' | 'stale' | 'limit' | 'not_found' };
 export interface UiOperationReceipt {
   readonly identity: UiOperationIdentity;
-  readonly revision: UiRevisionIdentity;
+  readonly sequence: number;
   readonly outcome: UiOperationOutcome;
 }
 /** Compare only within the same installation/profile. Invalid counters always refuse. */

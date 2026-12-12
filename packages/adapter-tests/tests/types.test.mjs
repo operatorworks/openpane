@@ -8,7 +8,7 @@ const targets = [
   { workspace: 'packages/sdk', type: 'ExtensionManifest', module: '@openpane/sdk', forbidden: ['document', 'process'] },
   { workspace: 'packages/sdk', type: 'ConversationModule', module: '@openpane/sdk/react', forbidden: ['document', 'process'], config: 'tsconfig.react.json' },
   { workspace: 'packages/core', type: 'Theme', module: '@openpane/core/tokens', forbidden: ['document', 'process'] },
-  { workspace: 'packages/theme', type: 'ThemeProviderProps', module: '@openpane/theme/react', forbidden: ['document', 'process'], config: 'tsconfig.react.json' },
+  { workspace: 'packages/theme', type: 'ThemeProviderProps', module: '@openpane/theme/react', forbidden: ['document', 'process'] },
   { workspace: 'packages/ui-primitives', type: 'ButtonProps', module: '@openpane/ui-primitives/desktop', forbidden: ['process'] },
   { workspace: 'packages/ui-primitives', type: 'ButtonProps', module: '@openpane/ui-primitives/native', forbidden: ['document', 'process'], config: 'tsconfig.native.json' },
   { workspace: 'packages/host', type: 'EventObserver', probe: 'EventObserver<string>', module: '@openpane/host', forbidden: ['document'] },

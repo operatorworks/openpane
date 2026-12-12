@@ -1,10 +1,8 @@
-import { parseCommand, parseScope, sameScope } from '@openpane/core';
-import type { CommandBody, Feed, Receipt, SubmitResult } from '@openpane/core';
+import { parseCommand, parseScope, sameScope, applyDelivery, createDeliveryState, decodeReceipt, DeliveryError } from '@openpane/core';
+import type { CommandBody, DeliveryState, Feed, Receipt, SubmitResult } from '@openpane/core';
 import { utf8Bytes } from '@openpane/core/decode';
 import { IMAGE_MAX_BYTES, IMAGE_MAX_NAME_BYTES, parseImageAttachment, parseImageName, parseUploadId } from '@openpane/core/image';
 import type { ImageFailureKind } from '@openpane/core/image';
-import { applyDelivery, decodeReceipt, DeliveryError } from '@openpane/core';
-import type { DeliveryState } from '@openpane/core';
 import { copyCanonicalJson, immutable, restore } from './local-state.js';
 import type { FrontendJournal, FrontendRecoveryReference, ComposerImage, ComposerImageRecord, DraftImageChange, ClientView, ConnectionState, ConversationStore, LocalRecords, OutboxEntry, StoreOptions } from './types.js';
 
@@ -13,7 +11,7 @@ type ReplayState<P> = { readonly delivery: DeliveryState<P> } &
   ({ readonly kind: 'valid' } | { readonly kind: 'untrusted'; readonly cause: ReplayCause });
 function baseline<P>(replay: ReplayState<P>): DeliveryState<P> {
   if (replay.kind === 'valid') return replay.delivery;
-  return { document: replay.delivery.document, cursor: null, identities: new Map<number, string>() };
+  return createDeliveryState(replay.delivery.document);
 }
 
 function acknowledgementBoundary(): Promise<void> { return Promise.resolve(); }
@@ -67,7 +65,7 @@ export function createConversationStore<E, P>(options: StoreOptions<E, P>): Conv
   if (!sameScope(scope, port.scope)) throw new Error('Port scope mismatch');
   let local = restore(null, scope);
   let replay: ReplayState<P> = { kind: 'untrusted', cause: { kind: 'cold' },
-    delivery: { document: immutable({ domain: projection.initial(), receipts: {}, decisions: {} }), cursor: null, identities: new Map() } };
+    delivery: createDeliveryState(immutable({ domain: projection.initial(), receipts: {}, decisions: {} })) };
   let connection: ConnectionState = { kind: 'disconnected' };
   const inFlight = new Set<string>();
   let uploading: { readonly selectionId: string; promise?: Promise<void> } | null = null;

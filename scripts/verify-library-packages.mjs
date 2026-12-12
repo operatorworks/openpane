@@ -11,6 +11,7 @@ const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const consumer = realpathSync(mkdtempSync(join(tmpdir(), 'openpane-library-consumer-')));
 const packages = ['core', 'shell'];
 const names = packages.map(name => `@openpane/${name}`);
+const coreManifest = JSON.parse(readFileSync(join(root, 'packages/core/package.json'), 'utf8'));
 function run(command, args, cwd = consumer) {
   console.log(`$ ${command === process.execPath ? 'node' : command} ${args.map(arg => arg.replaceAll(root, '<repo>')).join(' ')}`);
   const output = execFileSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -21,12 +22,12 @@ function inspectManifest(pkg) {
   assert(names.includes(pkg.name));
   assert(!pkg.private);
   assert.equal(pkg.license, 'MIT');
-  assert.deepEqual(pkg.devDependencies ?? {}, pkg.name === '@openpane/core' ? { ajv: '8.20.0' } : {});
+  assert.deepEqual(Object.keys(pkg.devDependencies ?? {}), pkg.name === '@openpane/core' ? ['ajv'] : []);
   assert.equal(pkg.peerDependencies, undefined);
   assert.equal(pkg.optionalDependencies, undefined);
   assert.equal(pkg.bundledDependencies, undefined);
-  assert.deepEqual(pkg.dependencies ?? {}, pkg.name === '@openpane/shell' ? { '@openpane/core': '0.0.0' } : {});
-  for (const version of Object.values(pkg.dependencies ?? {})) assert.match(version, /^\d+\.\d+\.\d+$/u);
+  assert.deepEqual(pkg.dependencies ?? {}, pkg.name === '@openpane/shell' ? { '@openpane/core': coreManifest.version } : {});
+  for (const version of Object.values({ ...pkg.dependencies, ...pkg.devDependencies })) assert.match(version, /^\d+\.\d+\.\d+$/u);
   for (const entry of Object.values(pkg.exports)) {
     if (typeof entry === 'string') {
       assert.equal(pkg.name, '@openpane/core');
@@ -58,7 +59,7 @@ try {
     }
     const required = ['package.json', 'README.md', 'LICENSE', ...Object.values(pkg.exports).flatMap(entry =>
       typeof entry === 'string' ? [entry.slice(2)] : [entry.types.slice(2), entry.import.slice(2)])];
-    if (name === 'core') required.push('dist/a2ui-documents.js', 'dist/a2ui-documents.d.ts', 'dist/a2ui-schema.js',
+    if (name === 'core') required.push('dist/a2ui-documents.js', 'dist/a2ui-documents.d.ts', 'dist/a2ui-schema.js', 'dist/a2ui-limits.js', 'dist/a2ui-limits.d.ts',
       'a2ui/LICENSE', 'a2ui/catalog.json', 'a2ui/assets/manifest.json', 'tokens/default.tokens.json', 'tokens/README.md',
       ...['catalog', 'incremental', 'rejections'].map(file => `a2ui/fixtures/renderer/${file}.json`),
       'a2ui/fixtures/host-ingress/publication.json',

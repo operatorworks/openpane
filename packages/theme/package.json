@@ -15,8 +15,8 @@
     "dist/react.d.ts"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.react.json",
-    "check": "tsc -p tsconfig.react.json --noEmit"
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
     "react": "^19.3.0"

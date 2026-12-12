@@ -14,7 +14,10 @@ capabilities, exact conversation/window identity and fixed transport authority.
 fails closed when authority is missing. Revision, context, feed, operation,
 action and acknowledgement identities carry `recoveryEpoch`. Context/feed
 events take identity exclusively from their signed revision; their cursor
-metadata contains only position and delivery generation. A higher epoch
+metadata contains only position and delivery generation. Observation starts
+with a profile or resumes from one signed context, never two profile copies.
+`ShellTransport.request` groups route-specific functions so inputs and results
+are checked for both callers and transport implementations. A higher epoch
 requires authoritative reset and retires earlier cursors and delivery cohorts.
 
 Build order is core → shell types → UI consumers. The package has no React,

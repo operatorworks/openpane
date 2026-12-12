@@ -19,6 +19,9 @@ export interface DeliveryState<P> {
   readonly cursor: number | null;
   readonly identities: ReadonlyMap<number, string>;
 }
+export function createDeliveryState<P>(document: ConversationDocument<P>): DeliveryState<P> {
+  return { document, cursor: null, identities: new Map() };
+}
 export function applyDelivery<E, P>(state: DeliveryState<P>, item: FeedItem<E, P>, scope: ConversationScope, projection: Projection<E, P>): DeliveryState<P> {
   let input: FeedItem<E, P>;
   try { input = parseFeedItem(item, projection, scope); }

@@ -27,7 +27,7 @@ test('catalog and packaged assets have a fixed local identity', () => {
   assert.deepEqual(Object.keys(assets), ['openpane-mark']);
   const asset = assets['openpane-mark'];
   assert.equal(catalog.components.Image.properties.assetId.const, 'openpane-mark');
-  const image = readFileSync(new URL('assets/' + asset.file, base));
+  const image = readFileSync(new URL(import.meta.resolve('@openpane/core/a2ui/assets/' + asset.file)));
   assert.equal(image.readUInt32BE(16), asset.width);
   assert.equal(image.readUInt32BE(20), asset.height);
 });

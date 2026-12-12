@@ -44,7 +44,7 @@
     "a2ui:screenshots:update": "node tests/a2ui/screenshots.mjs --update",
     "preview:theme": "node tests/theme/preview.mjs",
     "setup:browser": "playwright install --with-deps chromium",
-    "desktop:prepare": "npm run build --workspace=@openpane/core --workspace=@openpane/shell --workspace=@openpane/contracts --workspace=@openpane/protocol --workspace=@openpane/sdk --workspace=@openpane/theme --workspace=@openpane/ui-primitives --workspace=@openpane/client",
+    "desktop:prepare": "npm run build --workspace=@openpane/core --workspace=@openpane/contracts --workspace=@openpane/protocol --workspace=@openpane/sdk --workspace=@openpane/theme --workspace=@openpane/ui-primitives --workspace=@openpane/client",
     "desktop:build": "npm run desktop:prepare && npm run build --workspace=@openpane/desktop",
     "desktop:dev": "npm run tauri:dev --workspace=@openpane/desktop",
     "desktop:bundle": "npm run tauri:bundle --workspace=@openpane/desktop",

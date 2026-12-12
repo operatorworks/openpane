@@ -3,7 +3,6 @@ const {getDefaultConfig, mergeConfig} = require('@react-native/metro-config');
 const repository = path.resolve(__dirname, '../../..');
 const workspaceModules = {
   '@openpane/core': path.join(repository, 'packages/core'),
-  '@openpane/shell': path.join(repository, 'packages/shell'),
   '@openpane/theme': path.join(repository, 'packages/theme'),
   '@openpane/ui-primitives': path.join(repository, 'packages/ui-primitives'),
 };

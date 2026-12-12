@@ -41,7 +41,7 @@ async function files() {
   return new Map([
     ...result.outputFiles.map(file => ['/' + basename(file.path), file.contents]),
     ['/inter.woff2', await readFile(fontPath)],
-    ['/@openpane/core/a2ui/assets/openpane-mark.png', await readFile(join(root, 'packages/core/a2ui/assets/openpane-mark.png'))],
+    ['/@openpane/core/a2ui/assets/openpane-mark.png', await readFile(fileURLToPath(import.meta.resolve('@openpane/core/a2ui/assets/openpane-mark.png')))],
   ]);
 }
 

@@ -1,14 +1,12 @@
 import type {
   ConversationScope, ExperienceBundle, Json, UiAcknowledgement, UiActionIdentity,
-  UiFeedPosition, UiFeedCursor, UiOperationIdentity, UiOperationReceipt, UiProfileIdentity,
+  UiContentIdentity, UiFeedPosition, UiRevisionReference, UiOperationIdentity, UiOperationReceipt, UiProfileIdentity,
   UiRevisionIdentity,
 } from '@openpane/core';
 
 /** Type foundation only; O3 defines codecs, signature domains and verification. */
-export interface UiRevisionV1 extends UiProfileIdentity, UiRevisionIdentity {
+export interface UiRevisionV1 extends UiProfileIdentity, UiRevisionIdentity, UiContentIdentity {
   readonly version: 1;
-  readonly shellArtifactHash: string;
-  readonly experienceHash: string | null;
   readonly contractVersions: Readonly<Record<string, number>>;
   readonly signature: string;
 }
@@ -17,7 +15,7 @@ export interface UiRevisionV1 extends UiProfileIdentity, UiRevisionIdentity {
  */
 export interface ShellContext {
   readonly revision: UiRevisionV1;
-  readonly cursor: UiFeedPosition;
+  readonly cursor: UiFeedPosition & { readonly [K in keyof UiRevisionReference]?: never };
 }
 export interface ShellFeedEvent {
   readonly kind: 'snapshot' | 'reset' | 'change';
@@ -70,21 +68,26 @@ export interface ShellRequestMap {
   readonly acknowledge: { readonly input: UiAcknowledgement; readonly output: UiOperationReceipt };
   readonly action: { readonly input: { readonly identity: UiActionIdentity; readonly body: Json }; readonly output: UiOperationReceipt };
 }
-export type ShellRequestArguments = {
-  [K in keyof ShellRequestMap]: [route: K, input: ShellRequestMap[K]['input'], signal?: CancellationSignal]
-}[keyof ShellRequestMap];
+/** Route handlers preserve input/output correlation for callers and implementers. */
+export type ShellRequests = {
+  readonly [K in keyof ShellRequestMap]: (input: ShellRequestMap[K]['input'], signal?: CancellationSignal) => Promise<ShellRequestMap[K]['output']>
+};
+export type ShellObservation =
+  | { readonly kind: 'current'; readonly profile: UiProfileIdentity }
+  | { readonly kind: 'resume'; readonly context: ShellContext };
 export interface ShellTransport {
-  request<A extends ShellRequestArguments>(...args: A): Promise<ShellRequestMap[A[0]]['output']>;
-  /** Cancellation stops observation only; it never cancels an admitted operation. */
-  observe(profile: UiProfileIdentity, cursor: UiFeedCursor | null, signal: CancellationSignal): AsyncIterable<ShellFeedEvent>;
-  cancel(identity: UiOperationIdentity): Promise<UiOperationReceipt>;
+  readonly request: ShellRequests;
+  /** Cancellation stops observation only; it never cancels an admitted operation.
+   * Resume takes its profile and ordered identity exclusively from the signed context.
+   */
+  readonly observe: (request: ShellObservation, signal: CancellationSignal) => AsyncIterable<ShellFeedEvent>;
+  readonly cancel: (identity: UiOperationIdentity) => Promise<UiOperationReceipt>;
 }
 /** Only the trusted loader may construct this after validating all resources. */
 declare class VerifiedExperience {
   private readonly verifiedExperience: true;
   private constructor();
   readonly bundle: ExperienceBundle;
-  readonly digest: string;
   readonly revision: UiRevisionV1;
 }
 

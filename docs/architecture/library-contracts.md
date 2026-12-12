@@ -35,7 +35,10 @@ was found in the O2a prerequisite. O1 runtime formats and behavior remain
 unchanged during extraction. New core shell vocabulary requires recoveryEpoch
 on revision, operation, receipt identity, cursor, action and ACK. The signed
 UiRevisionV1 is the sole identity in each shell context/feed event; feed
-position and delivery generation are independent metadata. Shell types expose
+position and delivery generation are independent metadata with identity keys
+excluded even on pretyped cursors. Observation resumes from the signed context;
+a fresh subscription carries only its target profile. Operation receipts take
+epoch from their operation identity and carry only the resulting sequence. Shell types expose
 AuthorityEpochPort.observeOwnership for active-owner admission. The future
 implementation must sign that epoch with profile/sequence/content identities,
 reject missing authority, and never derive it from restored UI state.
