@@ -15,3 +15,11 @@ Credentials that OpenPane uses to call other services, such as the Crew owner to
 ## Live experience authoring
 
 Use the per-turn `openpane-ui` CLI prefix and exact ConversationScope for live UI edits or card publication. Read `ui context`, `experience schema` and `display schema` before authoring. Follow [the agent experience guide](docs/customization/agent-experiences.md); keep provider credentials out of bundles and receipts.
+
+## Run before pushing (local-first CI)
+
+CI minutes are a budget. Run the gate locally and push only when it passes. Do heavy runs on the Spark (`ssh spark`), not the shared box.
+
+- Full gate, same command CI runs: `npm ci && npm run verify` (build, workspace checks, lint, tests). Run `npm run setup:browser` once if the theme tests need Chromium.
+- Faster loop while editing: `npm run lint`, then `node --test <the test files you touched>`.
+- CI runs on pull requests and on pushes to `main`; a new push to a PR cancels its in-flight run. Open a draft PR when you want CI on a branch.
