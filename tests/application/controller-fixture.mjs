@@ -80,7 +80,7 @@ export function fixture(options = {}) {
   };
   let connectionOptions;
   const storage = { open: async failure => { await behavior.acquire(); return lease('original-view', failure); }, reopen: async (id, failure) => { await behavior.reopen(id); return lease(id, failure); } };
-  const app = createApplicationController({ ...options, compatibility: SOLO_CLIENT_COMPATIBILITY, presentation: localAgentPresentation, createSource: options => { connectionOptions = options; return localConversationSource(connection); },
+  const app = createApplicationController({ ...options, compatibility: SOLO_CLIENT_COMPATIBILITY, presentation: localAgentPresentation, createSource: configuration => { connectionOptions = configuration; return options.createSource ? options.createSource(connection, configuration) : localConversationSource(connection); },
     ownedViewStorage: storage, createId: () => behavior.uuids ? `00000000-0000-4000-8000-${String(++nextId).padStart(12, '0')}` : `id-${++nextId}` });
   return { app, storage, views, drafts, loads, selected, captured, descriptor, leases, created, submitted, cursors, feeds, behavior,
     host: value => { hostId = value; }, connectionLost: error => connectionOptions.onConnectionLost(error), feedCloses: () => feedCloses, metadataCalls: () => metadataCalls, filters, calls };

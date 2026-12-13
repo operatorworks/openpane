@@ -1,31 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { build } from './browser-build.mjs';
-import { chromium } from 'playwright';
-
-const root = fileURLToPath(new URL('../../', import.meta.url));
-async function fixture(t) {
-  const bundle = await build({ stdin: { contents: `import { windowContext } from './tests/application/window-context-fixture.mjs';
-    import { PlacementSuperseded } from './packages/react/src/application/placement-port.ts';
-    import { WindowCoordinator } from './packages/react/src/application/window-coordinator.ts';
-    import { WindowRuntime } from './tests/application/reference-ports.mjs';
-    import { UiConnection } from './tests/application/reference-ports.mjs';
-    import { ServiceError } from '@openpane/core';
-import { ServiceConnectionLost } from '@openpane/core';
-    import { fixture as controllerFixture } from './tests/application/controller-fixture.mjs';
-    import { BrowserViewStorage } from './packages/react/src/application/browser-storage.ts';
-    import { createConversationStore } from './packages/react/src/store/index.ts';
-    import { transcriptProjection } from '@openpane/core/conversation';
-    import { recordNativeEditorOrigin } from './packages/react/src/application/native-editor-origin.ts';
-    import * as carries from './packages/react/src/application/draft-carry.ts';
-    Object.assign(globalThis, { captureSupersession: error => { if (!(error instanceof PlacementSuperseded)) throw error; return { superseded: true }; }, windowContext, recordNativeEditorOrigin, ServiceError, ServiceConnectionLost, controllerFixture, WindowCoordinator, WindowRuntime, UiConnection, BrowserViewStorage, carries, createConversationStore, transcriptProjection });`, resolveDir: root }, bundle: true, write: false, format: 'iife' });
-  const browser = await chromium.launch(); t.after(() => browser.close());
-  const page = await browser.newPage();
-  await page.route('http://localhost/**', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Native placement policy</title>' }));
-  await page.goto('http://localhost/policy'); await page.addScriptTag({ content: bundle.outputFiles[0].text });
-  return page;
-}
+import { fixture } from './native-runtime-policy-fixture.mjs';
 
 test('a new unconfirmed delivery cannot place an ordinary creation with the previous separate policy', async t => {
   const page = await fixture(t), result = await page.evaluate(async () => {
@@ -2340,7 +2315,7 @@ for (const mode of ['empty', 'malformed-pages', 'read-aborted', 'closed-after-fi
     const context = { role: 'main', version: 1, label: 'main', brokerInstance: 'broker', documentIncarnation: 'main', viewId: 'catalog', reservation: null, liveRelay: true }; let busy = false, reads = 0, drives = 0;
     const runtime = Object.assign(new globalThis.WindowRuntime(context), { controller: { getSnapshot: () => ({ busy, host: { kind: 'ready', metadata: { hostId: 'host' } }, active: null, saved: { pendingCreation: null } }) }, recoveryDirty: false, confirmedPolicyDelivery: () => null });
     runtime.port.request = async command => { if (command.kind !== 'pending-intents') throw new Error(command.kind); if (mode === 'closed-after-first-page') runtime.closed = true; if (mode === 'busy-after-first-page') busy = true; return []; };
-    if (mode === 'read-aborted') { runtime.carryHostId = 'host'; runtime.carrySettlementAfter = ['draft-carry', 'host', 'a-start', '1:start']; }
+    if (mode === 'read-aborted') { runtime.carryHostId = 'host'; runtime.carrySettlementAfter = JSON.stringify(['draft-carry', 'host', 'a-start', '1:start']); }
     const originalCursor = IDBObjectStore.prototype.openCursor;
     IDBObjectStore.prototype.openCursor = function(range, direction) { const request = originalCursor.call(this, range, direction); if (Array.isArray(range?.lower) && range.lower[0] === 'draft-carry') { reads++; if (mode === 'read-aborted') this.transaction.abort(); } return request; };
     const drive = runtime.drive.bind(runtime); runtime.drive = async () => { drives++; if (drives > 4) throw new Error('Unchanged transfer history caused a hot loop'); await drive(); };
@@ -2348,7 +2323,7 @@ for (const mode of ['empty', 'malformed-pages', 'read-aborted', 'closed-after-fi
     finally { runtime.closed = true; IDBObjectStore.prototype.openCursor = originalCursor; }
   }, mode);
   assert.equal(result.reads, mode === 'malformed-pages' ? 2 : 1); assert.equal(result.drives, ['malformed-pages', 'busy-after-first-page'].includes(mode) ? 2 : 1);
-  if (mode === 'read-aborted') { assert.match(result.notice, /transfer history could not be read/); assert.deepEqual(result.cursor, ['draft-carry', 'host', 'a-start', '1:start']); }
+  if (mode === 'read-aborted') { assert.match(result.notice, /transfer history could not be read/); assert.equal(result.cursor, JSON.stringify(['draft-carry', 'host', 'a-start', '1:start'])); }
   if (mode === 'empty' || mode === 'malformed-pages') assert.equal(result.cursor, null);
 });
 
@@ -2460,7 +2435,7 @@ for (const channel of ['settlement', 'recovery']) test(`an old-host ${channel} p
     try { old = read(); let timer; try { await Promise.race([entered, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Old-host page was not held')), 3000); })]); } finally { clearTimeout(timer); } IDBFactory.prototype.open = originalOpen; f.host('aa-new'); await f.app.reconnect(); if (channel === 'recovery') { release(); await old; if (runtime.getSnapshot().recovery.kind !== 'none') throw new Error('Old host recovery published after reconnect'); } await read(); const current = channel === 'settlement' ? runtime.carrySettlementAfter : runtime.getSnapshot().recovery; if (channel === 'settlement') { release(); await old; } return { current, after: channel === 'settlement' ? runtime.carrySettlementAfter : runtime.getSnapshot().recovery, owner: runtime.carryHostId, host: f.app.getSnapshot().host.metadata.hostId }; }
     finally { IDBFactory.prototype.open = originalOpen; release?.(); await old; await f.app.dispose(); }
   }, channel);
-  assert.equal(result.host, 'aa-new'); assert.equal(result.owner, 'aa-new'); assert.deepEqual(result.after, result.current); if (channel === 'settlement') assert.equal(result.after[1], 'aa-new'); else { assert.equal(result.after.carriesFirstPage, true); assert.ok(result.after.carries.every(carry => carry.source.hostId === 'aa-new')); }
+  assert.equal(result.host, 'aa-new'); assert.equal(result.owner, 'aa-new'); assert.deepEqual(result.after, result.current); if (channel === 'settlement') assert.equal(JSON.parse(result.after)[1], 'aa-new'); else { assert.equal(result.after.carriesFirstPage, true); assert.ok(result.after.carries.every(carry => carry.source.hostId === 'aa-new')); }
 });
 
 

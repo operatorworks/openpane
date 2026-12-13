@@ -13,7 +13,7 @@ test('live token and scoped CSS edits preserve the editor, composition, pending 
     import {BrowserApplication} from './tests/application/reference-application.jsx';
     import {PersonalizationProvider} from './packages/react/src/application/use-personalization.tsx';
     import {DesktopCustomizationProvider} from './packages/react/src/application/DesktopCustomizations.tsx';
-    import './packages/react/src/shell/styles.css';
+    import '@openpane/react/styles.css';
     function Probe() {
       const [tokens, setTokens] = React.useState({});
       React.useEffect(() => { window.applyVisualProbe = setTokens; }, []);
@@ -75,7 +75,7 @@ test('fixed native chats apply the complete selected theme and explicit mode whi
     import {VisualContext} from './packages/react/src/application/experience-state.ts';
     import {PersonalizationProvider} from './packages/react/src/application/use-personalization.tsx';
     import {DesktopCustomizationProvider} from './packages/react/src/application/DesktopCustomizations.tsx';
-    import './packages/react/src/shell/styles.css';
+    import '@openpane/react/styles.css';
     function Probe() {
       const [experience,setExperience]=React.useState(null); window.selectNativeTheme=setExperience;
       return <VisualContext value={experience}><PersonalizationProvider><DesktopCustomizationProvider><BrowserApplication fixedChat={experience!==null}/></DesktopCustomizationProvider></PersonalizationProvider></VisualContext>;

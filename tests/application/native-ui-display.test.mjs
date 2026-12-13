@@ -13,15 +13,12 @@ const page = (subscription, sequence) => ({ kind: 'page', page: { kind: 'snapsho
 async function wait(predicate) { for (let n = 0; n < 100; n++) { if (predicate()) return; await new Promise(resolve => setTimeout(resolve, 5)); } throw new Error('Native cache did not settle'); }
 
 async function nativePlacement(t, overrides = {}) {
-  const { BrowserViewStorage } = await import('@openpane/react/application/browser-storage');
-  const locate = BrowserViewStorage.locateEditor;
-  BrowserViewStorage.locateEditor = async () => ({ binding: null, legacyViewIds: [] });
-  t.after(() => { BrowserViewStorage.locateEditor = locate; });
+  const { browserWindowStorage } = await import('@openpane/react/application/window-storage');
   const coordinator = new WindowCoordinator({ context: { role: 'main', label: 'main', liveRelay: true }, async request(command) {
     if (command.kind === 'lookup') return { kind: 'opening', reservation: { scope: command.scope, viewId: 'view', label: 'chat', transitionId: 'transition', creationAgentId: null, phase: 'source-released', bindingRevision: null, writerGeneration: null, ...overrides } };
     if (command.kind === 'launch') return { kind: 'pending', scope: command.scope, reason: `Waiting for ${command.scope.conversationId}` };
     throw new Error(command.kind);
-  } });
+  } }, undefined, { ...browserWindowStorage, locateEditor: async () => ({ binding: null, legacyViewIds: [] }) });
   return { coordinator, pending: () => coordinator.acquire({ scope, creation: false, agentId: 'agent', agentLabel: 'Agent', carryFrom: null, initialDraft: null },
     { storage: { viewId: 'source' }, holds: () => false, async quiesce() {}, async release() {} }) };
 }

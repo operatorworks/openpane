@@ -143,7 +143,7 @@ test('an inline-only desktop receives appearance state without declaring native 
   assert.equal(inventories, 0);
 });
 for (const [aligned, backoff] of [[false, false], [true, false], [true, true]]) test(`inline resume keeps builtin recovery with its conversation host (UI aligned ${aligned}, backoff ${backoff})`, async t => {
-  const f = await fixture(t); await f.apply(); const { fixture: controllerFixture } = await import('./controller-fixture.mjs'); const { WindowRuntime } = await import('./reference-ports.mjs'); const { WindowCoordinator } = await import('@openpane/react/application/window-coordinator');
+  const f = await fixture(t); await f.apply(); const { fixture: controllerFixture } = await import('./controller-fixture.mjs');  const { WindowCoordinator } = await import('@openpane/react/application/window-coordinator');
   const previousDocument = globalThis.document; globalThis.document = { visibilityState: 'visible' }; let releasePoll; const heldPoll = new Promise(resolve => { releasePoll = resolve; }); let stateReads = 0;
   f.transport((request, run) => request.op === 'state' && ++stateReads > 1 ? heldPoll.then(() => { if (backoff) throw new Error('Recorded same-host UI backoff'); return Response.json({ ok: true, value: null }); }) : run());
   const hostId = aligned ? 'host' : 'host-A', scope = { hostId, conversationId: 'inline-source' }, controller = controllerFixture(); controller.host(hostId); controller.views.set(`original-view/${hostId}`, { version: 2, route: scope, pendingCreation: null }); await controller.app.start(); const context = { role: 'main', version: 1, label: 'main', brokerInstance: 'broker', documentIncarnation: 'main-document', viewId: 'catalog', reservation: null, liveRelay: false }; let boundHost, sequence = 0; const commands = [];
@@ -216,7 +216,7 @@ for (const stage of ['wake', 'context', 'post', 'response', 'context-microtask']
   else if (duringResponse) { holdResponse = true; restoring = ui.restore(ui.recoveryHost('host')).then(() => null, error => error.message); await responseEntered.promise; }
   else if (duringPost) { holdPost = true; restoring = ui.restore(ui.recoveryHost('host')).then(() => null, error => error.message); await postEntered.promise; }
   else {
-    const { WindowRuntime } = await import('./reference-ports.mjs');
+    
     const runtime = Object.assign(new WindowRuntime({ role: 'main', version: 1, label: 'main', brokerInstance: 'broker', documentIncarnation: 'document', viewId: 'catalog', reservation: null, liveRelay: false }), { port, ui });
     restoring = runtime.recoveryWake(); await wakeEntered.promise;
   }

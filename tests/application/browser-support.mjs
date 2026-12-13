@@ -111,8 +111,8 @@ export async function customRuntime(page, host, selection, breakDefault = false,
   const bundled = await build({ stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client';
     import {WindowApplication} from './tests/application/reference-application.jsx';
     import {WindowRuntime} from './tests/application/reference-ports.mjs';
-    import './packages/react/src/shell/styles.css';
-    import customizations from './apps/desktop/src/application/customization-selection.ts';
+    import './apps/desktop/src/shell/styles.css';
+    import customizations from 'fixture:customizations';
     function ReplayProbe() { React.useEffect(() => {
       window.strictReplay ??= { setups: 0, cleanups: 0 }; window.strictReplay.setups++;
       return () => { window.strictReplay.cleanups++; };
@@ -125,9 +125,10 @@ export async function customRuntime(page, host, selection, breakDefault = false,
         contents: `import { createElement } from 'react';\n` +
           (await readFile(join(root, 'packages/react/src/application/ConversationView.tsx'), 'utf8')).replace('export function ConversationView(', 'function HealthyConversationView(') +
           `\nexport function ConversationView(props) { if (window.failDefault) throw new Error('Default view failed'); return createElement(HealthyConversationView, props); }`, loader: 'tsx' }));
-      plugin.onLoad({ filter: /customization-selection\.ts$/ }, () => ({ contents: `import * as React from 'react';
+      plugin.onResolve({ filter: /^fixture:customizations$/ }, () => ({ path: 'customizations', namespace: 'fixture-customizations' }));
+      plugin.onLoad({ filter: /.*/, namespace: 'fixture-customizations' }, () => ({ contents: `import * as React from 'react';
         const manifest = { namespace: 'fixture', trust: 'full', sdkVersion: '0.14.0', entries: [{ kind: 'desktop', module: './desktop.js' }] };
-        export default [{ manifest, ${selection} }${extra}];`, loader: 'tsx' }));
+        export default [{ manifest, ${selection} }${extra}];`, resolveDir: root, loader: 'tsx' }));
     } }] });
   const css = bundled.outputFiles.find(file => file.path.endsWith('.css'));
   if (css) await page.route('**/custom.css', route => route.fulfill({ contentType: 'text/css', body: css.text }));
