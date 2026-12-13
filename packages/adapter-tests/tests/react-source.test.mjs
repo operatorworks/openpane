@@ -139,13 +139,12 @@ test('store admission reports typed unavailability before journaling and keeps r
   await store.dispose();
 });
 
-test('window composition rejects mismatched context and port before opening storage', async () => {
+test('window composition derives its identity from the injected port', async () => {
   const { WindowRuntime } = await import('@openpane/react/application/window-runtime');
-  const source = () => { throw new Error('Source must not open'); };
-  const requestUi = async () => { throw new Error('Transport must not run'); };
-  assert.throws(() => new WindowRuntime({ role: 'chat' }, { createSource: source, requestUi, port: null }), /context and port mismatch/);
-  assert.throws(() => new WindowRuntime({ role: 'browser', capability: 'inline' }, { createSource: source, requestUi, port: { context: { role: 'main' } } }), /context and port mismatch/);
-  assert.throws(() => new WindowRuntime({ role: 'main', viewId: 'a' }, { createSource: source, requestUi, port: { context: { role: 'main', viewId: 'b' } } }), /context and port mismatch/);
+  const context = { role: 'main', viewId: 'a' };
+  const runtime = new WindowRuntime({ port: { context }, reload() {}, storage: { session: { getItem: () => null } },
+    recoveryStorage: { getItem: () => null }, createSource() { assert.fail('Source must not open'); }, requestUi() { assert.fail('Transport must not run'); } });
+  assert.equal(runtime.context, context);
 });
 
 test('window placement uses injected editor storage and retains its draft without IndexedDB', async () => {
@@ -170,7 +169,7 @@ test('window placement uses injected editor storage and retains its draft withou
 test('window runtime uses the injected appearance recovery storage without localStorage', async () => {
   const { WindowRuntime } = await import('@openpane/react/application/window-runtime');
   let reads = 0;
-  const runtime = new WindowRuntime({ role: 'browser', capability: 'inline' }, {
+  const runtime = new WindowRuntime({ reload() {},
     port: null, storage: { session: { getItem: () => null } },
     recoveryStorage: { getItem() { reads++; return null; }, setItem() { assert.fail('No write before start'); }, removeItem() { assert.fail('No removal before start'); } },
     createSource() { assert.fail('No source before start'); }, requestUi() { assert.fail('No request before start'); },
@@ -214,4 +213,22 @@ test('catalog rejects a foreign host even on empty pages and exposes its cursor'
   await assert.rejects(f.source.list({ hostId: 'foreign', authority }, null, new AbortController().signal), /host mismatch/);
   const page = await f.source.list({ hostId: scope.hostId, authority }, null, new AbortController().signal);
   assert.deepEqual(page.value, { entries: [{ scope, provider: null, preview: null }], after: null });
+});
+
+
+test('carry settlement advances opaque cursors without IndexedDB ordering', async () => {
+  const { WindowRuntime } = await import('@openpane/react/application/window-runtime');
+  assert.equal(typeof globalThis.indexedDB, 'undefined');
+  const runtime = new WindowRuntime({ port: { context: { role: 'main', viewId: 'main' } }, reload() {},
+    storage: { session: { getItem: () => null } }, recoveryStorage: { getItem: () => null }, createSource() { assert.fail('No start'); }, requestUi() { assert.fail('No request'); } });
+  let drives = 0;
+  runtime.recoveryDirty = false;
+  runtime.drive = async () => { drives++; };
+  runtime.carrySettlementAfter = 'a';
+  runtime.finishProcessing('z');
+  await Promise.resolve();
+  assert.equal(drives, 1, 'lexically smaller opaque tokens still advance');
+  runtime.finishProcessing('a');
+  await Promise.resolve();
+  assert.equal(drives, 1, 'unchanged tokens do not spin');
 });

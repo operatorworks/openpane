@@ -4,24 +4,60 @@ import * as carries from './draft-carry.js';
 import * as origins from './native-editor-origin.js';
 import { BrowserViewStorage } from './browser-storage.js';
 
-/** Structural editor owner: adapters need no BrowserViewStorage subclass. */
+import type { SavedDraftRecovery, ViewReopenOptions } from './view-state.js';
+import type { ConversationScope } from '@openpane/core';
+import type { EditorClaim, EditorRecoveryGrant, HandoffPlan } from './editor-bindings.js';
+import type { DraftCarry } from './draft-carry-records.js';
+import type { EditingBinding, NativeEditorOrigin } from './native-editor-origin-records.js';
+
+/** Opaque adapter token. A non-null next token differs from the input token. */
+export type CarryCursor = string;
+/** Structural editor owner: adapters need no BrowserViewStorage subclass.
+ * drafts().commit must atomically apply a DraftTransfer and mark its matching
+ * carry applied; a successful draft write alone is not a successful transfer. */
 export interface WindowViewStorage extends OwnedViewStorage {
   editorBinding(): EditorBinding | null;
-  reserveHandoff: BrowserViewStorage['reserveHandoff'];
+  reserveHandoff(plan: HandoffPlan): Promise<EditorBinding>;
 }
-type BrowserFactory = typeof BrowserViewStorage;
-export interface WindowStoragePort extends Pick<BrowserFactory, 'readLegacyDraft' | 'bindingForView' | 'locateEditor' | 'prepareCreationDraft' | 'transferClosed' | 'recoverBrowserHandoff' | 'recoverClosed'> {
-  open(...args: Parameters<BrowserFactory['open']>): Promise<WindowViewStorage>;
-  reopen(...args: Parameters<BrowserFactory['reopen']>): Promise<WindowViewStorage>;
-  claimEditor(...args: Parameters<BrowserFactory['claimEditor']>): Promise<WindowViewStorage>;
-  reopenForRecovery(...args: Parameters<BrowserFactory['reopenForRecovery']>): Promise<WindowViewStorage | null>;
-  readonly session: Pick<Storage, 'getItem'>;
-  readonly carries: typeof carries;
-  readonly origins: typeof origins;
+export interface WindowStoragePort {
+  readLegacyDraft(viewId: string, hostId: string, selectedScope?: ConversationScope): Promise<SavedDraftRecovery | null>;
+  bindingForView(viewId: string): Promise<EditorBinding | null>;
+  locateEditor(scope: ConversationScope, preferredViewId?: string): Promise<{ readonly binding: EditorBinding | null; readonly legacyViewIds: readonly string[] }>;
+  prepareCreationDraft(target: { readonly scope: ConversationScope; readonly viewId: string; readonly label: string; readonly transitionId: string; readonly agentId: string }, text: string, assertCurrent?: () => void): Promise<void>;
+  transferClosed(plan: HandoffPlan): Promise<EditorBinding>;
+  recoverBrowserHandoff(binding: Extract<EditorBinding, { readonly kind: 'handoff-reserved' }>, label: string): Promise<EditorBinding>;
+  recoverClosed(grant: EditorRecoveryGrant): Promise<EditorBinding>;
+  open(onFailure: (error: unknown) => void, sessionKey?: string): Promise<WindowViewStorage>;
+  reopen(viewId: string, onFailure: (error: unknown) => void, options?: ViewReopenOptions): Promise<WindowViewStorage>;
+  claimEditor(claim: EditorClaim, onFailure: (error: unknown) => void): Promise<WindowViewStorage>;
+  reopenForRecovery(viewId: string, onFailure: (error: unknown) => void): Promise<WindowViewStorage | null>;
+  readonly session: { getItem(key: string): string | null };
+  readonly carries: {
+    keptDraft(source: ConversationScope, target: ConversationScope): Promise<boolean>;
+    sourceCarries(scope: ConversationScope): Promise<readonly DraftCarry[]>;
+    targetCarries(scope: ConversationScope): Promise<readonly DraftCarry[]>;
+    hostCarries(hostId: string, after?: CarryCursor | null): Promise<{ readonly carries: readonly DraftCarry[]; readonly after: CarryCursor | null; readonly unreadable: number }>;
+    bindDraftCarry(source: ConversationScope, requestId: string, target: ConversationScope): Promise<void>;
+    offerDraftCarry(input: { readonly source: ConversationScope; readonly sourceViewId: string; readonly requestId: string; readonly writerGeneration: number; readonly emptyOnly?: true; readonly expected: { readonly text: string; readonly revision: number } }): Promise<void>;
+    refuseDraftCarry(carry: DraftCarry, options?: { readonly unboundOnly?: boolean }): Promise<void>;
+    retryDraftCarry(source: ConversationScope, requestId: string, sourceViewId: string, writerGeneration: number): Promise<void>;
+    cancelDraftCarry(carry: Pick<DraftCarry, 'source' | 'requestId'>): Promise<boolean>;
+    removeRetainedCarry(carry: DraftCarry): Promise<void>;
+    pruneDraftCarryHistory(epoch: number, pendingRequestIds?: readonly string[]): Promise<number>;
+  };
+  readonly origins: {
+    nativeEditorOrigin(binding: EditorBinding): Promise<NativeEditorOrigin | null>;
+    recordNativeEditorOrigin(binding: EditingBinding, label: string): Promise<void>;
+  };
 }
 /** IndexedDB reference implementation, supplied by browser/native app entries. */
 export const browserWindowStorage: WindowStoragePort = {
-  carries, origins,
+  carries: { ...carries, async hostCarries(hostId, after = null) {
+    const key: unknown = after === null ? null : JSON.parse(after);
+    if (key !== null && (!Array.isArray(key) || !key.every(part => typeof part === 'string'))) throw new Error('Invalid carry cursor');
+    const page = await carries.hostCarries(hostId, key as string[] | null);
+    return { ...page, after: page.after === null ? null : JSON.stringify(page.after) };
+  } }, origins,
   open: (...args) => BrowserViewStorage.open(...args),
   reopen: (...args) => BrowserViewStorage.reopen(...args),
   claimEditor: (...args) => BrowserViewStorage.claimEditor(...args),

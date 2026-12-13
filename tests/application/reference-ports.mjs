@@ -10,7 +10,7 @@ import { localConversationSource } from '../../apps/desktop/dist/application/con
 export { stageLocalExperience } from '../../apps/desktop/dist/application/experience-resources.js';
 export class WindowRuntime extends Runtime {
   constructor(context, dependencies = {}) {
-    super(context, { reload: () => window.location.reload(), port: context.role === 'browser' ? null : new DesktopWindowPort(context), requestUi: requestLocalUi,
+    super({ reload: () => window.location.reload(), port: context.role === 'browser' ? null : new DesktopWindowPort(context), requestUi: requestLocalUi,
       compatibility: SOLO_CLIENT_COMPATIBILITY, presentation: localAgentPresentation, createSource: options => localConversationSource(createBrowserConnection(options)), ...dependencies });
   }
 }

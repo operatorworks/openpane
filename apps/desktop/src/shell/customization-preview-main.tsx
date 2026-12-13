@@ -12,7 +12,7 @@ import { createBrowserConnection } from '@openpane/client/service';
 import { requestLocalUi } from '../application/ui-request.js';
 import { stageLocalExperience } from '../application/experience-resources.js';
 import customizations from '../application/customization-selection.js';
-const runtime = new WindowRuntime({ role: 'browser', capability: 'inline' }, { reload: () => window.location.reload(), storage: browserWindowStorage, port: null, requestUi: requestLocalUi, compatibility: SOLO_CLIENT_COMPATIBILITY, presentation: localAgentPresentation, createSource: options => localConversationSource(createBrowserConnection(options)) });
+const runtime = new WindowRuntime({ reload: () => window.location.reload(), storage: browserWindowStorage, port: null, requestUi: requestLocalUi, compatibility: SOLO_CLIENT_COMPATIBILITY, presentation: localAgentPresentation, createSource: options => localConversationSource(createBrowserConnection(options)) });
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Local preview root container is missing');

@@ -7,7 +7,7 @@ import { canonicalJson, parseWindowContext, sameScope } from '@openpane/core';
 import type { ConversationOpenResult, ConversationScope, PlacementTransition, UiContextV1 } from '@openpane/core';
 import type { AgentDescriptor } from '@openpane/contracts/service';
 import { count, identifier, record } from '@openpane/core/decode';
-import { browserWindowStorage, type WindowStoragePort, type WindowViewStorage } from './window-storage.js';
+import { browserWindowStorage, type CarryCursor, type WindowStoragePort, type WindowViewStorage } from './window-storage.js';
 import { createApplicationController } from './application-controller.js';
 import type { ApplicationController } from './application-controller.js';
 import { IndependentDraftsError } from './view-state.js';
@@ -24,7 +24,7 @@ import { PlacementSuperseded, placementReason } from './placement-port.js';
 
 export type WindowRecovery =
   | { readonly kind: 'none' }
-  | { readonly kind: 'main'; readonly windows: readonly NativeReservation[]; readonly carries: readonly DraftCarry[]; readonly carriesAfter: IDBValidKey | null; readonly carriesFirstPage: boolean; readonly carryNotice: string | null }
+  | { readonly kind: 'main'; readonly windows: readonly NativeReservation[]; readonly carries: readonly DraftCarry[]; readonly carriesAfter: CarryCursor | null; readonly carriesFirstPage: boolean; readonly carryNotice: string | null }
   | { readonly kind: 'chat'; readonly pending: readonly NativePlacementIntent[]; readonly history: readonly NativePlacementIntent[]; readonly after: string | null;
       readonly carries: readonly DraftCarry[] };
 export interface WindowRuntimeSnapshot { readonly closing: boolean; readonly canRetryCreation: boolean; readonly recovery: WindowRecovery; readonly catalogOnly: boolean; readonly capabilityNotice: string | null; readonly placementNotice: string | null }
@@ -171,7 +171,7 @@ export class MainUiConnection extends UiConnection {
 /** One document owns one controller, and only main owns the host UI reader. */
 export class WindowRuntime {
   readonly controller: ApplicationController;
-  readonly reload: (() => void) | undefined;
+  readonly reload: () => void;
   readonly ui: UiTransport;
   readonly coordinator: WindowCoordinator;
   readonly port: DesktopWindowPort | null;
@@ -204,16 +204,18 @@ export class WindowRuntime {
   private policyAppliedScope: ConversationScope | null = null;
   private pendingPolicyFailure: { readonly delivery: string; readonly scope: ConversationScope; readonly result: Extract<ConversationOpenResult, { readonly kind: 'refused' }>; readonly transitions: readonly PlacementTransition[] } | null = null;
   private carryHostId: string | null = null;
-  private carryRecoveryAfter: IDBValidKey | null = null;
-  private carrySettlementAfter: IDBValidKey | null = null;
+  private carryRecoveryAfter: CarryCursor | null = null;
+  private carrySettlementAfter: CarryCursor | null = null;
   private carrySettlementDirty = false;
   private policyScope: ConversationScope | null = null;
   private placingPolicy: { readonly scope: ConversationScope; readonly delivery: string; readonly transitions: readonly PlacementTransition[] } | null = null;
   private readonly pendingIntents = new Map<string, Extract<ConversationOpenResult, { readonly kind: 'pending' }>>();
   private pendingIntent: { readonly requestId: string; readonly result: Extract<ConversationOpenResult, { readonly kind: 'pending' }> } | null = null;
   private lastPlacement: ConversationOpenResult | null = null;
-  constructor(readonly context: DesktopWindowContext, deps: { readonly recoveryStorage?: UiRecoveryStorage; readonly reload?: () => void; readonly storage?: WindowStoragePort; readonly presentation?: AgentPresentationPort; readonly compatibility?: import('../store/index.js').ClientCompatibility; readonly createSource: (options: ServiceConnectionOptions) => ConversationSource; readonly port: DesktopWindowPort | null; readonly requestUi: (request: unknown, signal: AbortSignal) => Promise<unknown> }) {
-    if ((context.role === 'browser') !== (deps.port === null) || deps.port && canonicalJson(deps.port.context) !== canonicalJson(context)) throw new Error('Window context and port mismatch');
+  readonly context: DesktopWindowContext;
+  constructor(deps: { readonly recoveryStorage?: UiRecoveryStorage; readonly reload: () => void; readonly storage?: WindowStoragePort; readonly presentation?: AgentPresentationPort; readonly compatibility?: import('../store/index.js').ClientCompatibility; readonly createSource: (options: ServiceConnectionOptions) => ConversationSource; readonly port: DesktopWindowPort | null; readonly requestUi: (request: unknown, signal: AbortSignal) => Promise<unknown> }) {
+    const context: DesktopWindowContext = deps.port?.context ?? { role: 'browser', capability: 'inline' };
+    this.context = context;
     this.port = deps.port;
     this.reload = deps.reload;
     this.storage = deps.storage ?? browserWindowStorage;
@@ -492,7 +494,7 @@ export class WindowRuntime {
       await this.cancelClose(attemptId);
       if (saved) {
         this.update({ placementNotice: `The saved editor is reopening after its window cleanup failed: ${String(error)}` });
-        this.reload?.();
+        this.reload();
       } else this.update({ placementNotice: `Saving this window failed: ${String(error)}. Copy any unsaved text before using Close Chat Without Saving or Quit Without Saving in the Recovery menu.` });
     } finally {
       this.update({ closing: false });
@@ -584,10 +586,10 @@ export class WindowRuntime {
     } catch (error) { if (!(error instanceof PlacementSuperseded)) this.reportFailure(error, error instanceof Error ? error.message : String(error), hostId); }
     finally { this.finishProcessing(settlementBefore); }
   }
-  private finishProcessing(settlementBefore: IDBValidKey | null, catalogPending = false): void {
+  private finishProcessing(settlementBefore: CarryCursor | null, catalogPending = false): void {
     this.processing = false;
     const settlementAfter = this.carrySettlementAfter ?? null;
-    const moreCarries = this.context.role === 'main' && settlementAfter !== null && (settlementBefore === null || indexedDB.cmp(settlementAfter, settlementBefore) > 0);
+    const moreCarries = this.context.role === 'main' && settlementAfter !== null && (settlementBefore === null || settlementAfter !== settlementBefore);
     const rescanCarries = this.context.role === 'main' && settlementAfter === null && this.carrySettlementDirty;
     if ((catalogPending || this.recoveryDirty || moreCarries || rescanCarries) && !this.closed) queueMicrotask(() => { void this.drive(); });
   }
@@ -716,7 +718,7 @@ export class WindowRuntime {
       const value = await this.hostStep(hostId, this.port.request({ kind: 'reservations' }));
       this.requireHost(hostId);
       if (!Array.isArray(value) || value.length > 512) throw new Error('Invalid native recovery inventory');
-      let carries: readonly DraftCarry[] = [], carriesAfter: IDBValidKey | null = null, carryNotice: string | null = null;
+      let carries: readonly DraftCarry[] = [], carriesAfter: CarryCursor | null = null, carryNotice: string | null = null;
       try { if (hostId) { const page = await this.hostStep(hostId, this.storage.carries.hostCarries(hostId, this.carryRecoveryAfter)); this.requireHost(hostId); carries = page.carries; carriesAfter = page.after; if (page.unreadable) carryNotice = 'Some saved transfer records cannot be read. Other chats remain available; original records are preserved.'; } }
       catch (error) { if (error instanceof HostSuperseded) return; carryNotice = 'Saved draft transfer history could not be read. Original drafts are preserved.'; }
       this.updateForHost(hostId, { recovery: { kind: 'main', windows: value.map(parseNativeReservation).filter(window => window.scope.hostId === hostId), carries, carriesAfter, carriesFirstPage: this.carryRecoveryAfter === null, carryNotice } });
