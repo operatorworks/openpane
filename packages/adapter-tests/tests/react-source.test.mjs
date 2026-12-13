@@ -329,3 +329,20 @@ test('saved transfer paging accepts an empty opaque cursor', async () => {
   runtime.refreshRecovery = async () => { reads++; };
   await runtime.moreSavedTransfers(); assert.equal(reads, 1);
 });
+
+test('session creation respects unavailable opening', async () => {
+  const f = fixture({ open: { kind: 'denied', reason: 'No opening' } }); let creates = 0;
+  f.connection.create = async () => { creates++; };
+  await assert.rejects(f.source.session(authority).create(scope, 'agent'), /No opening/);
+  assert.equal(creates, 0);
+});
+
+test('cancellation during port acquisition prevents dispatch', async () => {
+  for (const kind of ['send', 'approve', 'cancel']) {
+    const f = fixture(), abort = new AbortController(), original = f.connection.conversation;
+    f.connection.conversation = requested => { abort.abort(); return original(requested); };
+    const operation = kind === 'approve' ? 'decide' : kind;
+    await assert.rejects(f.source[operation](target, { scope, body: { kind } }, abort.signal), { name: 'AbortError' });
+    assert.deepEqual(f.commands, []);
+  }
+});

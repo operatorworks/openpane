@@ -2895,3 +2895,28 @@ test('abandon applies its returned receipt when ordinary status reads are denied
   assert.deepEqual(f.drafts.get('original-view/host/conversation').outbox, []);
   assert.equal(f.app.getSnapshot().error, '');
 });
+
+for (const detached of [false, true]) for (const recover of [false, true]) test(`target admission precedes creation side effects (detached ${detached}, recovery ${recover})`, async t => {
+  let placements = 0;
+  const denied = { ...scope, conversationId: 'denied-create' };
+  const f = fixture({ createSource(connection) { const source = policySource(connection); return { ...source, open(target, signal) {
+    return target.scope.conversationId === denied.conversationId ? { kind: 'denied', reason: 'Target refused' } : source.open(target, signal);
+  } }; }, placement: { async acquire() { placements++; return detached ? { kind: 'detached' } : { kind: 'inline', view: { kind: 'owned', viewId: 'original-view' } }; } } });
+  t.after(() => f.app.dispose());
+  if (recover) f.views.set('original-view/host', { ...empty(), pendingCreation: { scope: denied, agentId: 'default' } });
+  await f.app.start(); placements = 0;
+  const before = f.app.getSnapshot().saved;
+  const result = recover ? await f.app.recoverCreation() : await f.app.createReserved(denied, 'default');
+  assert.equal(result.kind, 'refused'); assert.match(result.reason, /Target refused/);
+  assert.equal(placements, 0); assert.deepEqual(f.created, []); assert.deepEqual(f.app.getSnapshot().saved, before);
+});
+
+for (const create of [false, true]) test(`unavailable observation preserves a consistent saved editor (create ${create})`, async t => {
+  const f = fixture({ createSource: connection => policySource(connection, { observe: { kind: 'unsupported', reason: 'No live feed' } }) });
+  t.after(() => f.app.dispose()); await f.app.start();
+  const result = create ? await f.app.create('default') : await f.app.open(scope);
+  assert.equal(result.kind, 'inline');
+  const state = f.app.getSnapshot();
+  assert.deepEqual(state.saved.route, state.active.scope); assert.equal(state.saved.pendingCreation, null);
+  assert.equal(state.active.store.getSnapshot().connection.kind, 'failed');
+});

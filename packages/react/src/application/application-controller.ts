@@ -735,6 +735,8 @@ export function createApplicationController(deps: {
     if (delegated) return delegated;
     const scope = reserved ?? { hostId: host.hostId, conversationId: deps.createId() };
     if (scope.hostId !== host.hostId) throw new Error('Reserved conversation belongs to another host.');
+    const admission = owner.source.open({ scope, authority: owner.source.authority }, owner.requests.signal);
+    if (admission.kind !== 'available') throw new ConversationUnavailable('open', admission.reason);
     const placement = await place(owner, scope, agent, true, carried ?? null, initialDraft, intentRef);
     if (placement.kind !== 'inline') return placement;
     if (initialDraft !== null) {
@@ -799,7 +801,9 @@ export function createApplicationController(deps: {
         observeActive(owner, active);
         continuations.watch(owner, active, arrived, followContinuation);
         subscribeActive(owner, active);
-        await current(owner, store.connect());
+        await current(owner, store.connect().catch(error => {
+          if (store.getSnapshot().connection.kind !== 'failed') throw error;
+        }));
         refreshPermissions(owner, active); return { kind: 'inline', scope };
       }
       disconnectActive();
@@ -811,7 +815,9 @@ export function createApplicationController(deps: {
       observeActive(owner, active);
       continuations.watch(owner, active, arrived, followContinuation);
       subscribeActive(owner, active);
-      await current(owner, store.connect());
+      await current(owner, store.connect().catch(error => {
+          if (store.getSnapshot().connection.kind !== 'failed') throw error;
+        }));
       refreshPermissions(owner, active);
     } finally { if (owner.activeOwner?.borrow !== borrow) borrow.release(); }
     return { kind: 'inline', scope };
@@ -1339,6 +1345,8 @@ export function createApplicationController(deps: {
       const view = requireSaved(owner), { saved } = view;
       const pending = saved.pendingCreation;
       if (!pending) throw new PlacementSuperseded();
+      const targetAdmission = owner.source.open({ scope: pending.scope, authority: owner.source.authority }, owner.requests.signal);
+      if (targetAdmission.kind !== 'available') throw new ConversationUnavailable('open', targetAdmission.reason);
       const existing = await current(owner, owner.connection.conversationAgent(pending.scope));
       if (requireSaved(owner) !== view) throw new Error('The creation view changed.');
       if (pending.agentId !== null && existing && existing.id !== pending.agentId) {

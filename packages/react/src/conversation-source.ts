@@ -97,7 +97,7 @@ export function createConversationSource(input: {
     async metadata() { const metadata = await connection.metadata(); return { ...metadata, agents: metadata.agents.map(qualify) }; },
     async catalog(after = null, limit = SERVICE_CATALOG_PAGE, filter) { return requireAvailable('list', await catalog(null, after, limit, filter)); },
     async search(query, after) { return requireAvailable('list', await enabledAsync('list', () => connection.search(query, after))); },
-    create: (scope, agent) => connection.create(scope, agent),
+    async create(scope, agent) { return requireAvailable('open', await enabledAsync('open', () => connection.create(scope, agent))); },
     conversationPermissions: scope => connection.conversationPermissions(scope),
     providerObservation: input => connection.providerObservation(input),
     continuation: input => connection.continuation(input),
@@ -191,6 +191,7 @@ export function createConversationSource(input: {
     if (capability.kind !== 'available') return capability;
     const opened = open(target, signal);
     if (opened.kind !== 'available') return opened;
+    checkSignal(signal);
     // Once dispatched, cancellation cannot hide the admitted command outcome.
     return available(await opened.value.submit(command));
   }
