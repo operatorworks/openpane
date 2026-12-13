@@ -5,8 +5,25 @@ import { chromium } from 'playwright';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { A2UI_CATALOG_ID, decodeA2uiBatch } from '@openpane/core/a2ui';
-import { a2uiCatalog } from '@openpane/react/application/a2ui/catalog';
-import { SurfaceContent } from '@openpane/react/application/a2ui/SurfaceContent';
+import { build } from 'esbuild';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+// SSR consumers bundle renderer assets just as browser consumers do. Keep React
+// external so the renderer and renderToStaticMarkup share the same instance.
+const project = fileURLToPath(new URL('../../', import.meta.url));
+await mkdir(join(project, 'test-results'), { recursive: true });
+const ssrDirectory = await mkdtemp(join(project, 'test-results/a2ui-ssr-'));
+let a2uiCatalog, SurfaceContent;
+try {
+  const outfile = join(ssrDirectory, 'renderer.mjs');
+  await build({ stdin: { resolveDir: project, contents: `
+    export { a2uiCatalog } from '@openpane/react/application/a2ui/catalog';
+    export { SurfaceContent } from '@openpane/react/application/a2ui/SurfaceContent';
+  ` }, outfile, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom', 'lit'], loader: { '.png': 'dataurl' }, logLevel: 'silent' });
+  ({ a2uiCatalog, SurfaceContent } = await import(pathToFileURL(outfile).href));
+} finally { await rm(ssrDirectory, { recursive: true, force: true }); }
 import { fixture, connected, wait } from './browser-support.mjs';
 import { surfacePublisher } from './a2ui-test-support.mjs';
 import { fixtureCheckpoints, fixturePage, fixtures } from '../a2ui/browser-harness.mjs';
