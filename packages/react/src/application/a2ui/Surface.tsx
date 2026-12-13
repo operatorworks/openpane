@@ -79,7 +79,7 @@ function outcome(action: Action, result: A2uiActionResult): FinishedInteraction 
   }
 }
 
-export function ConversationSurface({ publication, dispatch }: { readonly publication: DisplayPublication; readonly dispatch?: DispatchSurfaceAction | undefined }) {
+function SurfaceLifetime({ publication, dispatch }: { readonly publication: DisplayPublication; readonly dispatch?: DispatchSurfaceAction | undefined }) {
   const section = useRef<HTMLElement>(null), heading = useRef<HTMLHeadingElement>(null);
   const current = useRef<Rendered | null>(null);
   const lastRevision = useRef(0);
@@ -228,4 +228,9 @@ export function ConversationSurface({ publication, dispatch }: { readonly public
       {interaction.kind === 'retryable' && dispatch && <button type="button" onClick={() => void interact(interaction.action)}>Retry interaction</button>}
     </div>)}
   </section>;
+}
+
+export function ConversationSurface(props: { readonly publication: DisplayPublication; readonly dispatch?: DispatchSurfaceAction | undefined }) {
+  const { scope, surfaceId } = props.publication;
+  return <SurfaceLifetime key={JSON.stringify([scope.hostId, scope.conversationId, surfaceId])} {...props} />;
 }

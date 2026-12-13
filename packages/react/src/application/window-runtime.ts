@@ -2,25 +2,23 @@ import type { AgentPresentationPort } from './agent-presentation.js';
 import { matchesValidatedDelivery } from './ui-connection.js';
 import { carriedDraftText, carryRequestEpoch } from './draft-carry-records.js';
 import type { ConversationSource } from '../conversation-source.js';
-import type { ServiceConnectionOptions } from './source-connection.js';
+import type { ServiceConnectionOptions } from '@openpane/core';
 import { canonicalJson, parseWindowContext, sameScope } from '@openpane/core';
 import type { ConversationOpenResult, ConversationScope, PlacementTransition, UiContextV1 } from '@openpane/core';
 import type { AgentDescriptor } from '@openpane/contracts/service';
 import { count, identifier, record } from '@openpane/core/decode';
-import { BrowserViewStorage } from './browser-storage.js';
-import { recordNativeEditorOrigin } from './native-editor-origin.js';
+import { browserWindowStorage, type WindowStoragePort, type WindowViewStorage } from './window-storage.js';
 import { createApplicationController } from './application-controller.js';
 import type { ApplicationController } from './application-controller.js';
 import { IndependentDraftsError } from './view-state.js';
 import type { ViewStorageFactory } from './view-state.js';
 import { ChildUiConnection, NativeMainUiRelay } from './native-ui-relay.js';
 import { UiConnection } from './ui-connection.js';
-import type { UiTransport, RecoveryResult } from './ui-connection.js';
+import type { UiTransport, RecoveryResult, UiRecoveryStorage } from './ui-connection.js';
 import type { RecoveryOriginator, UiRecoveryHost } from './ui-recovery.js';
 import { sameNativeAttempt, childPlacementResult, type DesktopWindowPort, parseNativePlacementIntent, parseNativeReservation, parseEditorRecoveryGrant, parseNativeWindowLookup } from './window-context.js';
 import type { DesktopWindowContext, NativePlacementIntent, NativeReservation } from './window-context.js';
 import type { DraftCarry } from './draft-carry.js';
-import { bindDraftCarry, offerDraftCarry, sourceCarries, targetCarries, cancelDraftCarry, refuseDraftCarry, retryDraftCarry, hostCarries, removeRetainedCarry } from './draft-carry.js';
 import { WindowCoordinator } from './window-coordinator.js';
 import { PlacementSuperseded, placementReason } from './placement-port.js';
 
@@ -45,8 +43,8 @@ export class MainUiConnection extends UiConnection {
   private recoveryAttempt: { readonly sequence: number; readonly host: UiRecoveryHost; readonly basis: Extract<RecoveryResult, { readonly recorded: true }>['basis'] } | null = null;
   private readonly receiptJoins = new Set<RecoveryObserver>();
   private readonly initiatingRestores = new Map<string, Extract<RecoveryObserver, { readonly kind: 'initiating' }>>();
-  constructor(private readonly port: DesktopWindowPort, requestUi: (request: unknown, signal: AbortSignal) => Promise<unknown>) {
-    super(requestUi, new NativeMainUiRelay(port), async context => parseWindowContext(await port.request({ kind: 'bind-ui', hostId: context.hostId, profileId: context.profileId })), port.context.liveRelay);
+  constructor(private readonly port: DesktopWindowPort, requestUi: (request: unknown, signal: AbortSignal) => Promise<unknown>, recoveryStorage?: UiRecoveryStorage) {
+    super(requestUi, new NativeMainUiRelay(port), async context => parseWindowContext(await port.request({ kind: 'bind-ui', hostId: context.hostId, profileId: context.profileId })), port.context.liveRelay, recoveryStorage);
   }
   protected override async nextPresenceSequence(): Promise<number> {
     const reply = record(await this.port.request({ kind: 'presence', visible: document.visibilityState === 'visible', display: null }), ['presenceSequence']);
@@ -173,10 +171,12 @@ export class MainUiConnection extends UiConnection {
 /** One document owns one controller, and only main owns the host UI reader. */
 export class WindowRuntime {
   readonly controller: ApplicationController;
+  readonly reload: (() => void) | undefined;
   readonly ui: UiTransport;
   readonly coordinator: WindowCoordinator;
   readonly port: DesktopWindowPort | null;
-  private childOwner: BrowserViewStorage | null = null;
+  readonly storage: WindowStoragePort;
+  private childOwner: WindowViewStorage | null = null;
   private diagnosticNotice: { readonly reason: string } | null = null;
   private snapshot: WindowRuntimeSnapshot = { closing: false, canRetryCreation: false, recovery: { kind: 'none' }, catalogOnly: false, capabilityNotice: null, placementNotice: null };
   private readonly listeners = new Set<() => void>();
@@ -212,34 +212,37 @@ export class WindowRuntime {
   private readonly pendingIntents = new Map<string, Extract<ConversationOpenResult, { readonly kind: 'pending' }>>();
   private pendingIntent: { readonly requestId: string; readonly result: Extract<ConversationOpenResult, { readonly kind: 'pending' }> } | null = null;
   private lastPlacement: ConversationOpenResult | null = null;
-  constructor(readonly context: DesktopWindowContext, deps: { readonly presentation?: AgentPresentationPort; readonly compatibility?: import('../store/index.js').ClientCompatibility; readonly createSource: (options: ServiceConnectionOptions) => ConversationSource; readonly port: DesktopWindowPort | null; readonly requestUi: (request: unknown, signal: AbortSignal) => Promise<unknown> }) {
+  constructor(readonly context: DesktopWindowContext, deps: { readonly recoveryStorage?: UiRecoveryStorage; readonly reload?: () => void; readonly storage?: WindowStoragePort; readonly presentation?: AgentPresentationPort; readonly compatibility?: import('../store/index.js').ClientCompatibility; readonly createSource: (options: ServiceConnectionOptions) => ConversationSource; readonly port: DesktopWindowPort | null; readonly requestUi: (request: unknown, signal: AbortSignal) => Promise<unknown> }) {
+    if ((context.role === 'browser') !== (deps.port === null) || deps.port && canonicalJson(deps.port.context) !== canonicalJson(context)) throw new Error('Window context and port mismatch');
     this.port = deps.port;
-    let catalogViewId = context.role === 'browser' ? sessionStorage.getItem('openpane.catalogViewId') ?? undefined : context.viewId;
+    this.reload = deps.reload;
+    this.storage = deps.storage ?? browserWindowStorage;
+    let catalogViewId = context.role === 'browser' ? this.storage.session.getItem('openpane.catalogViewId') ?? undefined : context.viewId;
     let assigned: (viewId: string) => void = () => {};
     const assignedView = new Promise<string>(resolve => { assigned = resolve; });
     const factory: ViewStorageFactory = {
-      ...(context.role !== 'chat' ? { readLegacyDraft: BrowserViewStorage.readLegacyDraft, recoverClosedView: async (viewId: string, onFailure: (error: unknown) => void) => {
-        const binding = await BrowserViewStorage.bindingForView(viewId);
+      ...(context.role !== 'chat' ? { readLegacyDraft: this.storage.readLegacyDraft, recoverClosedView: async (viewId: string, onFailure: (error: unknown) => void) => {
+        const binding = await this.storage.bindingForView(viewId);
         if (binding && this.port) {
           const native = parseNativeWindowLookup(await this.port.request({ kind: 'lookup', scope: binding.scope }), binding.scope);
           if (native.kind === 'opening' || native.kind === 'ready') return null;
         }
-        return BrowserViewStorage.reopenForRecovery(viewId, onFailure);
+        return this.storage.reopenForRecovery(viewId, onFailure);
       } } : {}),
       locate: async scope => {
-        const located = await BrowserViewStorage.locateEditor(scope);
+        const located = await this.storage.locateEditor(scope);
         if (located.binding) return located.binding.viewId;
         if (located.legacyViewIds.length > 1) throw new IndependentDraftsError(located.legacyViewIds);
         return located.legacyViewIds[0] ?? null;
       },
       get catalogViewId() { return context.role === 'chat' ? undefined : catalogViewId; },
       open: async onFailure => {
-        let owner: BrowserViewStorage;
-        if (context.role === 'browser') owner = await BrowserViewStorage.open(onFailure, 'openpane.catalogViewId');
-        else if (context.role === 'main') owner = await BrowserViewStorage.reopen(context.viewId, onFailure, { waitForPreviousDocument: true, catalog: true });
+        let owner: WindowViewStorage;
+        if (context.role === 'browser') owner = await this.storage.open(onFailure, 'openpane.catalogViewId');
+        else if (context.role === 'main') owner = await this.storage.reopen(context.viewId, onFailure, { waitForPreviousDocument: true, catalog: true });
         else {
           const reserved = context.reservation;
-          owner = await BrowserViewStorage.claimEditor({ scope: reserved.scope, viewId: reserved.viewId, label: reserved.label,
+          owner = await this.storage.claimEditor({ scope: reserved.scope, viewId: reserved.viewId, label: reserved.label,
             transitionId: reserved.transitionId, creation: reserved.creationAgentId === null ? null : { agentId: reserved.creationAgentId } }, onFailure);
           this.childOwner = owner;
         }
@@ -247,8 +250,8 @@ export class WindowRuntime {
       },
       reopen: async (viewId, onFailure, options) => {
         if (context.role === 'chat') throw new Error('This window is fixed to its assigned conversation.');
-        const binding = await BrowserViewStorage.bindingForView(viewId);
-        if (!binding) return BrowserViewStorage.reopen(viewId, onFailure);
+        const binding = await this.storage.bindingForView(viewId);
+        if (!binding) return this.storage.reopen(viewId, onFailure);
         if (this.port) {
           const native = parseNativeWindowLookup(await this.port.request({ kind: 'lookup', scope: binding.scope }), binding.scope);
           if (native.kind === 'opening' || native.kind === 'ready') {
@@ -258,22 +261,22 @@ export class WindowRuntime {
         }
         const label = context.role === 'main' ? context.label : browserLabel();
         if (binding.kind === 'handoff-reserved' && binding.targetLabel !== label) throw new Error('This saved view is reserved for its recorded chat window. Open that chat from the catalog.');
-        return BrowserViewStorage.claimEditor({ scope: binding.scope, viewId, label,
+        return this.storage.claimEditor({ scope: binding.scope, viewId, label,
           transitionId: binding.kind === 'handoff-reserved' ? binding.transitionId : null, creation: null, ...(options?.purpose ? { purpose: options.purpose } : {}) }, onFailure);
       },
     };
     const browserLabel = () => `browser:${catalogViewId ?? 'unassigned'}`;
-    this.coordinator = new WindowCoordinator(this.port, browserLabel);
+    this.coordinator = new WindowCoordinator(this.port, browserLabel, this.storage);
     this.controller = createApplicationController({ createSource: deps.createSource, ...(deps.compatibility ? { compatibility: deps.compatibility } : {}), ...(deps.presentation ? { presentation: deps.presentation } : {}), ownedViewStorage: factory,
       createId: () => crypto.randomUUID(), placement: this.coordinator, ...(context.role === 'chat' ? { fixedScope: context.reservation.scope } : {}) });
     if (this.port && context.role === 'chat') this.ui = new ChildUiConnection(this.port);
-    else if (this.port) this.ui = new MainUiConnection(this.port, deps.requestUi);
+    else if (this.port) this.ui = new MainUiConnection(this.port, deps.requestUi, deps.recoveryStorage);
     else {
       const incarnation = crypto.randomUUID();
       this.ui = new UiConnection(deps.requestUi, undefined, async (ui: UiContextV1) => {
         const viewId = await assignedView;
         return { role: 'main', profileId: ui.profileId, hostId: ui.hostId, viewId, brokerInstance: `browser:${viewId}`, label: browserLabel(), documentIncarnation: incarnation };
-      });
+      }, false, deps.recoveryStorage);
     }
   }
   private configurePlacementTracking(): void {
@@ -281,24 +284,24 @@ export class WindowRuntime {
     this.coordinator.observeIntent((result, requestId) => { if (result.kind === 'pending') this.pendingIntents.set(requestId, result); this.pendingIntent = result.kind === 'pending' ? { requestId, result } : null; this.recoveryDirty = true; this.update({ placementNotice: result.kind === 'pending' || result.kind === 'refused' ? result.reason : null }); });
     this.coordinator.captureCarry(async (requestId, sourceScope, emptyOnly) => {
       if (this.context.role === 'main' && sourceScope) {
-        const existing = (await sourceCarries(sourceScope)).find(carry => carry.requestId === requestId);
+        const existing = (await this.storage.carries.sourceCarries(sourceScope)).find(carry => carry.requestId === requestId);
         if (existing?.kind === 'cancelled' || existing?.kind === 'settled') return null;
         const captured = await this.controller.capturePlacementDraft(sourceScope);
         if (!captured?.text) return null;
-        const binding = await BrowserViewStorage.bindingForView(captured.viewId);
+        const binding = await this.storage.bindingForView(captured.viewId);
         if (!binding) { captured.recover(); return null; }
         if (binding.kind !== 'editing' || !sameScope(binding.scope, sourceScope)) throw new Error('The original draft editor changed. Reopen it before carrying its text.');
-        if (existing?.kind === 'refused') await retryDraftCarry(sourceScope, requestId, binding.viewId, binding.writerGeneration);
-        else await offerDraftCarry({ source: sourceScope, sourceViewId: binding.viewId, requestId, writerGeneration: binding.writerGeneration,
+        if (existing?.kind === 'refused') await this.storage.carries.retryDraftCarry(sourceScope, requestId, binding.viewId, binding.writerGeneration);
+        else await this.storage.carries.offerDraftCarry({ source: sourceScope, sourceViewId: binding.viewId, requestId, writerGeneration: binding.writerGeneration,
           ...((emptyOnly ?? true) ? { emptyOnly: true } : {}), expected: { text: captured.text, revision: captured.revision } });
-        return { cancel: () => refuseDraftCarry((existing ?? { version: 1, kind: 'offered', source: sourceScope, sourceViewId: binding.viewId, requestId,
+        return { cancel: () => this.storage.carries.refuseDraftCarry((existing ?? { version: 1, kind: 'offered', source: sourceScope, sourceViewId: binding.viewId, requestId,
           expected: { text: captured.text, revision: captured.revision }, target: null })) };
       }
       const active = this.controller.getSnapshot().active, binding = this.childOwner?.editorBinding();
       if (this.context.role !== 'chat' || !active || !binding || active.viewId !== this.childOwner?.viewId || !sameScope(active.scope, this.context.reservation.scope)) throw new Error('The source editor is not ready to carry its draft.');
       const expected = await active.store.captureDraft();
       if (!expected.text) return null;
-      await offerDraftCarry({ source: active.scope, sourceViewId: active.viewId, requestId, writerGeneration: binding.writerGeneration, ...(emptyOnly ? { emptyOnly } : {}), expected });
+      await this.storage.carries.offerDraftCarry({ source: active.scope, sourceViewId: active.viewId, requestId, writerGeneration: binding.writerGeneration, ...(emptyOnly ? { emptyOnly } : {}), expected });
       return { cancel: () => this.refuseOfferedCarry(requestId, { unboundOnly: true }) };
     });
     this.coordinator.observeReady(reservation => this.settleReadyPlacements(reservation));
@@ -489,7 +492,7 @@ export class WindowRuntime {
       await this.cancelClose(attemptId);
       if (saved) {
         this.update({ placementNotice: `The saved editor is reopening after its window cleanup failed: ${String(error)}` });
-        window.location.reload();
+        this.reload?.();
       } else this.update({ placementNotice: `Saving this window failed: ${String(error)}. Copy any unsaved text before using Close Chat Without Saving or Quit Without Saving in the Recovery menu.` });
     } finally {
       this.update({ closing: false });
@@ -537,7 +540,7 @@ export class WindowRuntime {
           await this.hostStep(hostId, this.port?.request({ kind: 'creation-refused' }) ?? Promise.resolve()); this.childRefusalReported = true; this.update({ canRetryCreation: true });
         }
         if (!this.childReady && current.host.kind === 'ready' && !current.storageFailure && !current.saved.pendingCreation && current.active && binding?.kind === 'editing' && sameScope(current.active.scope, this.context.reservation.scope)) {
-          await this.hostStep(hostId, recordNativeEditorOrigin(binding, this.context.label));
+          await this.hostStep(hostId, this.storage.origins.recordNativeEditorOrigin(binding, this.context.label));
           await this.hostStep(hostId, this.port?.request({ kind: 'ready', binding, visible: document.visibilityState === 'visible' }) ?? Promise.resolve());
           this.childReady = true; if (this.ui instanceof ChildUiConnection) this.ui.refresh();
         }
@@ -598,7 +601,7 @@ export class WindowRuntime {
   private async completeReadyIntent(intent: NativePlacementIntent, ready: NativeReservation): Promise<void> {
     if (!this.port || !this.hostIsCurrent(intent.sourceScope.hostId)) return;
     const hostId = intent.sourceScope.hostId;
-    if (intent.action.carry) await this.hostStep(hostId, bindDraftCarry(intent.sourceScope, intent.requestId, ready.scope));
+    if (intent.action.carry) await this.hostStep(hostId, this.storage.carries.bindDraftCarry(intent.sourceScope, intent.requestId, ready.scope));
     await this.hostStep(hostId, this.port.request({ kind: 'launch', scope: ready.scope, existingOnly: true, geometry: { width: 640, height: 720, titlebar: 'native', title: 'Chat' } }).catch(() => {}));
     await this.hostStep(hostId, this.port.request({ kind: 'complete-intent', sourceScope: intent.sourceScope, requestId: intent.requestId, result: { kind: 'detached', scope: ready.scope, label: ready.label } }));
     this.updateForHost(hostId, { placementNotice: null });
@@ -633,7 +636,7 @@ export class WindowRuntime {
       let target = intent.target;
       if (!target) {
         const scope = intent.action.kind === 'open' ? intent.action.scope : { hostId: intent.sourceScope.hostId, conversationId: crypto.randomUUID() };
-        const located = await this.hostStep(hostId, BrowserViewStorage.locateEditor(scope)), viewId = located.binding?.viewId ?? null;
+        const located = await this.hostStep(hostId, this.storage.locateEditor(scope)), viewId = located.binding?.viewId ?? null;
         let assigned: NativePlacementIntent;
         try {
           assigned = parseNativePlacementIntent(await this.hostStep(hostId, this.port.request({ kind: 'assign-intent', sourceScope: intent.sourceScope, requestId: intent.requestId,
@@ -661,7 +664,7 @@ export class WindowRuntime {
         : 'The assigned chat could not be opened. Retry its saved window; its unsent draft is preserved.');
       if (ready) { await this.completeReadyIntent(intent, ready).catch(error => this.reportFailure(error, placementReason(error), hostId)); return; }
       if (intent.action.carry) {
-        try { await this.hostStep(hostId, bindDraftCarry(intent.sourceScope, intent.requestId, target.scope)); }
+        try { await this.hostStep(hostId, this.storage.carries.bindDraftCarry(intent.sourceScope, intent.requestId, target.scope)); }
         catch (error) { this.reportFailure(error, placementReason(error), hostId); return; }
       }
       if (pending && sameScope(pending.scope, target.scope)) {
@@ -714,7 +717,7 @@ export class WindowRuntime {
       this.requireHost(hostId);
       if (!Array.isArray(value) || value.length > 512) throw new Error('Invalid native recovery inventory');
       let carries: readonly DraftCarry[] = [], carriesAfter: IDBValidKey | null = null, carryNotice: string | null = null;
-      try { if (hostId) { const page = await this.hostStep(hostId, hostCarries(hostId, this.carryRecoveryAfter)); this.requireHost(hostId); carries = page.carries; carriesAfter = page.after; if (page.unreadable) carryNotice = 'Some saved transfer records cannot be read. Other chats remain available; original records are preserved.'; } }
+      try { if (hostId) { const page = await this.hostStep(hostId, this.storage.carries.hostCarries(hostId, this.carryRecoveryAfter)); this.requireHost(hostId); carries = page.carries; carriesAfter = page.after; if (page.unreadable) carryNotice = 'Some saved transfer records cannot be read. Other chats remain available; original records are preserved.'; } }
       catch (error) { if (error instanceof HostSuperseded) return; carryNotice = 'Saved draft transfer history could not be read. Original drafts are preserved.'; }
       this.updateForHost(hostId, { recovery: { kind: 'main', windows: value.map(parseNativeReservation).filter(window => window.scope.hostId === hostId), carries, carriesAfter, carriesFirstPage: this.carryRecoveryAfter === null, carryNotice } });
       for (const pending of this.controller.pendingPlacements()) {
@@ -759,7 +762,7 @@ export class WindowRuntime {
     let carryNotice: string | null = null;
     const carryFailure = () => { carryNotice = 'Saved draft transfer history could not be read. Native request results are available; original drafts and transfer records are preserved.'; };
     const sourceScope = this.context.reservation.scope;
-    const readCarries = () => sourceCarries(sourceScope).catch(() => { carryFailure(); return []; });
+    const readCarries = () => this.storage.carries.sourceCarries(sourceScope).catch(() => { carryFailure(); return []; });
     const retireOffer = (requestId: string) => this.refuseOfferedCarry(requestId, { unboundOnly: true }).catch(carryFailure);
     const carriesBefore = await readCarries();
     const previous = this.snapshot.recovery.kind === 'chat' ? this.snapshot.recovery.pending : [];
@@ -822,11 +825,11 @@ export class WindowRuntime {
     try {
       await this.serializeRecovery(async () => {
         if (intent.action.carry) {
-          const carry = (await sourceCarries(intent.sourceScope)).find(carry => carry.requestId === intent.requestId);
+          const carry = (await this.storage.carries.sourceCarries(intent.sourceScope)).find(carry => carry.requestId === intent.requestId);
           if (carry?.kind === 'refused') {
             const binding = this.childOwner?.editorBinding();
             if (!binding || this.context.role !== 'chat' || !sameScope(intent.sourceScope, binding.scope)) throw new Error('The original source editor must retry this carry.');
-            await retryDraftCarry(intent.sourceScope, intent.requestId, binding.viewId, binding.writerGeneration);
+            await this.storage.carries.retryDraftCarry(intent.sourceScope, intent.requestId, binding.viewId, binding.writerGeneration);
           }
         }
         if (!this.port) throw new Error('Native placement is unavailable.');
@@ -854,14 +857,14 @@ export class WindowRuntime {
   }
   private async refuseOfferedCarry(requestId: string, { unboundOnly = false }: { readonly unboundOnly?: boolean } = {}): Promise<void> {
     if (this.context.role !== 'chat') return;
-    const carry = (await sourceCarries(this.context.reservation.scope)).find(carry => carry.requestId === requestId);
-    if (carry?.kind === 'offered') await refuseDraftCarry(carry, { unboundOnly });
+    const carry = (await this.storage.carries.sourceCarries(this.context.reservation.scope)).find(carry => carry.requestId === requestId);
+    if (carry?.kind === 'offered') await this.storage.carries.refuseDraftCarry(carry, { unboundOnly });
   }
   async keepDraft(requestId: string, source?: ConversationScope): Promise<void> {
     const scope = this.context.role === 'chat' ? this.context.reservation.scope : source; if (!scope || !this.hostIsCurrent(scope.hostId)) return;
     const hostId = scope.hostId;
     try {
-      const kept = await this.hostStep(hostId, cancelDraftCarry({ source: scope, requestId }));
+      const kept = await this.hostStep(hostId, this.storage.carries.cancelDraftCarry({ source: scope, requestId }));
       await this.hostStep(hostId, this.refreshRecovery()); this.updateForHost(hostId, { placementNotice: kept ? 'The draft stays in this chat. No queued send or image was moved.' : 'This transfer changed. Refresh saved transfers to review its current status.' });
     } catch (error) { this.reportFailure(error, undefined, hostId); }
   }
@@ -883,7 +886,7 @@ export class WindowRuntime {
   async removeSavedCarry(carry: DraftCarry): Promise<void> {
     const hostId = carry.source.hostId;
     if (!this.hostIsCurrent(hostId)) return;
-    try { await this.hostStep(hostId, removeRetainedCarry(carry)); await this.hostStep(hostId, this.refreshRecovery()); }
+    try { await this.hostStep(hostId, this.storage.carries.removeRetainedCarry(carry)); await this.hostStep(hostId, this.refreshRecovery()); }
     catch (error) { this.reportFailure(error, undefined, hostId); }
   }
   async resumeWindow(reservation: NativeReservation, inline = false): Promise<void> {
@@ -902,7 +905,7 @@ export class WindowRuntime {
         await this.hostStep(hostId, this.ui.restore(appearance));
         inlineTransition = grant.transitionId;
         if (!this.controller.getSnapshot().active || !sameScope(this.controller.getSnapshot().active?.scope ?? reservation.scope, reservation.scope)) {
-          await this.hostStep(hostId, BrowserViewStorage.recoverClosed(grant));
+          await this.hostStep(hostId, this.storage.recoverClosed(grant));
         }
       }
       const diagnosticBeforePlacement = this.diagnosticNotice;
@@ -926,7 +929,7 @@ export class WindowRuntime {
           const completion = target.phase === 'target-ready' ? { kind: 'detached', scope: target.scope, label: target.label } as const : sameNativeAttempt(target, reservation) ? result : null;
           if (!completion) continue;
           if (intent.action.carry) {
-            await this.hostStep(hostId, bindDraftCarry(intent.sourceScope, intent.requestId, reservation.scope));
+            await this.hostStep(hostId, this.storage.carries.bindDraftCarry(intent.sourceScope, intent.requestId, reservation.scope));
             if (result.kind === 'detached') await this.hostStep(hostId, this.port.request({ kind: 'launch', scope: reservation.scope, existingOnly: true,
               geometry: { width: 640, height: 720, titlebar: 'native', title: 'Chat' } }).catch(() => {}));
           }
@@ -946,7 +949,7 @@ export class WindowRuntime {
       const hostId = state.host.metadata.hostId;
       this.retargetHost(hostId);
       try {
-        const page = await this.hostStep(hostId, hostCarries(hostId, this.carrySettlementAfter));
+        const page = await this.hostStep(hostId, this.storage.carries.hostCarries(hostId, this.carrySettlementAfter));
         this.requireHost(hostId);
         this.carrySettlementAfter = page.after;
         for (const carry of page.carries) if (carry.kind === 'applied') {
@@ -958,14 +961,14 @@ export class WindowRuntime {
       }
     }
     if (!active) return;
-    for (const carry of await targetCarries(active.scope)) {
+    for (const carry of await this.storage.carries.targetCarries(active.scope)) {
       if (!carry.target) continue;
       if (carry.kind === 'applied') { await this.port?.request({ kind: 'carry-applied', sourceScope: carry.source, requestId: carry.requestId }).catch(() => {}); continue; }
       if (carry.kind !== 'offered') continue;
       let outcome: 'committed' | 'changed' | 'cancelled' = 'changed';
       for (let attempt = 0; attempt < 3 && outcome === 'changed'; attempt++) {
         const current = await active.store.captureDraft(), text = carry.expected.text;
-        if (carry.emptyOnly && current.text) { await refuseDraftCarry(carry); outcome = 'cancelled'; break; }
+        if (carry.emptyOnly && current.text) { await this.storage.carries.refuseDraftCarry(carry); outcome = 'cancelled'; break; }
         const merged = carriedDraftText(text, current.text);
         outcome = await active.store.transferDraft(current, merged, { kind: 'receive', source: carry.source, requestId: carry.requestId });
       }
@@ -977,7 +980,7 @@ export class WindowRuntime {
       }
       await this.port?.request({ kind: 'carry-applied', sourceScope: carry.source, requestId: carry.requestId }).catch(() => {});
     }
-    for (const carry of await sourceCarries(active.scope)) {
+    for (const carry of await this.storage.carries.sourceCarries(active.scope)) {
       if (carry.kind !== 'applied') continue;
       await active.store.transferDraft(carry.expected, '', { kind: 'release', source: carry.source, requestId: carry.requestId });
     }

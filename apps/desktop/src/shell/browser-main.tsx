@@ -1,3 +1,4 @@
+import { browserWindowStorage } from '@openpane/react';
 import { SOLO_CLIENT_COMPATIBILITY } from '@openpane/contracts/compatibility';
 import { localAgentPresentation } from '../application/agent-presentation.js';
 import { providerSettings } from '../application/ProviderSettings.js';
@@ -18,7 +19,7 @@ const container = document.getElementById('root');
 if (!container) throw new Error('Browser development root container is missing');
 const root = createRoot(container);
 void loadWindowContext().then(context => {
-  const runtime = new WindowRuntime(context, { requestUi: requestLocalUi, compatibility: SOLO_CLIENT_COMPATIBILITY, presentation: localAgentPresentation, createSource: options => localConversationSource(createBrowserConnection(options)), port: context.role === 'browser' ? null : new DesktopWindowPort(context) });
+  const runtime = new WindowRuntime(context, { reload: () => window.location.reload(), storage: browserWindowStorage, requestUi: requestLocalUi, compatibility: SOLO_CLIENT_COMPATIBILITY, presentation: localAgentPresentation, createSource: options => localConversationSource(createBrowserConnection(options)), port: context.role === 'browser' ? null : new DesktopWindowPort(context) });
   root.render(<WindowApplication brand="OpenPane" settingsExtras={providerSettings} AgentControls={ComposerAgentControls} stageExperience={stageLocalExperience} runtime={runtime} customizations={customization} artifact={<ArtifactIdentity />} />);
 }).catch(error => {
   root.render(<main><h1>Window unavailable</h1><p role="alert">{error instanceof Error ? error.message : String(error)}</p>

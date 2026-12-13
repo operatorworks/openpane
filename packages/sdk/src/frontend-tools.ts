@@ -1,8 +1,8 @@
 import type { ConversationScope, RunIdentity } from '@openpane/core';
 import type { AgentCapabilities, RunAgentInput } from '@openpane/protocol';
-import type { FrontendPlatform } from '@openpane/sdk/extensions';
+import type { FrontendPlatform } from './extensions.js';
 
-export type { FrontendPlatform } from '@openpane/sdk/extensions';
+export type { FrontendPlatform } from './extensions.js';
 export type FrontendTool = NonNullable<RunAgentInput['tools']>[number];
 export interface FrontendToolContribution<Input> {
   readonly definition: FrontendTool;

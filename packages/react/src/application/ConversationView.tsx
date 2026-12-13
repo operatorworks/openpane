@@ -52,7 +52,7 @@ export function ConversationStatus({ active }: { readonly active: OpenConversati
   return <span data-openpane-part="status" role="status">Conversation {view.connection.kind}{'reason' in view.connection ? ` · ${view.connection.reason}` : ''}</span>;
 }
 
-export function ConversationView({ contentPalette = palettes, actions, active, enabled, storageFailure, observation = null, continuation = null, permissionState, agent = 'local', composerControls, transcript = { kind: 'default' }, activity = { kind: 'default' }, contentLayout = { kind: 'default' }, modules = null, customizationNotices = false }: {
+function ConversationViewContent({ contentPalette = palettes, actions, active, enabled, storageFailure, observation = null, continuation = null, permissionState, agent = 'local', composerControls, transcript = { kind: 'default' }, activity = { kind: 'default' }, contentLayout = { kind: 'default' }, modules = null, customizationNotices = false }: {
   readonly contentPalette?: Readonly<Record<Appearance, ThemeColors>>;
   readonly actions: ConversationActions; readonly active: OpenConversation; readonly enabled: boolean; readonly storageFailure: string; readonly agent?: string;
   readonly permissionState?: PermissionState;
@@ -67,9 +67,10 @@ export function ConversationView({ contentPalette = palettes, actions, active, e
   readonly composerControls?: (canSwitch: boolean) => ReactNode;
 }) {
   const display = useDisplayView(active.scope);
-  const surfaces = display.view.kind === 'none' ? [] : display.view.publications;
-  const displaySubscription = display.view.kind === 'ready' ? display.view.subscriptionId : null;
-  const hasSurfaces = surfaces.length > 0 || display.view.kind === 'unavailable';
+  const readable = actions.capabilities.displayRead.kind === 'available';
+  const surfaces = !readable || display.view.kind === 'none' ? [] : display.view.publications;
+  const displaySubscription = readable && display.view.kind === 'ready' ? display.view.subscriptionId : null;
+  const hasSurfaces = !readable || surfaces.length > 0 || display.view.kind === 'unavailable';
   const presentationPort = useAgentPresentation();
   const presentation = conversationPresentation(active.agent, agent, presentationPort);
   const view = useConversation(active.store);
@@ -118,7 +119,7 @@ export function ConversationView({ contentPalette = palettes, actions, active, e
   const available = active.agent.availability.kind === 'ready';
   const connected = enabled && available && view.connection.kind === 'connected';
   const displayWindowId = display.documentIncarnation;
-  const dispatchSurfaceAction: DispatchSurfaceAction | undefined = connected && actions.displayActionAvailability.kind === 'available' && displayWindowId && displaySubscription
+  const dispatchSurfaceAction: DispatchSurfaceAction | undefined = connected && actions.capabilities.displayAction.kind === 'available' && displayWindowId && displaySubscription
     ? action => actions.a2uiAction({ ...action, windowId: displayWindowId, subscriptionId: displaySubscription })
     : undefined;
   const live = presentation.live;
@@ -282,8 +283,9 @@ export function ConversationView({ contentPalette = palettes, actions, active, e
     </div>}
     <CustomizationContent contentPalette={contentPalette} before={continuation && <ContinuationHistory continuation={continuation} actions={actions} enabled={enabled} assistant={presentation.assistant} />}
       after={hasSurfaces && <div className="a2ui-surfaces" role="region" aria-label="Conversation surfaces">
-        {display.view.kind === 'unavailable' && <div><p role="status">{display.view.reason}</p><button type="button" onClick={display.refresh}>Refresh surfaces</button></div>}
-        {surfaces.length > 0 && actions.displayActionAvailability.kind !== 'available' && <p role="status">{actions.displayActionAvailability.reason}</p>}
+        {!readable && <p role="status">{actions.capabilities.displayRead.reason}</p>}
+        {readable && display.view.kind === 'unavailable' && <div><p role="status">{display.view.reason}</p><button type="button" onClick={display.refresh}>Refresh surfaces</button></div>}
+        {surfaces.length > 0 && actions.capabilities.displayAction.kind !== 'available' && <p role="status">{actions.capabilities.displayAction.reason}</p>}
         {surfaces.map(publication => <SurfaceContent key={JSON.stringify([active.scope.hostId, active.scope.conversationId, publication.surfaceId])}
           entry={{ kind: 'a2ui', publication }} dispatch={dispatchSurfaceAction} />)}
       </div>} selection={contentLayout} conversationKey={conversationKey} modules={modules} nativeTranscript={nativeTranscript}
@@ -294,7 +296,7 @@ export function ConversationView({ contentPalette = palettes, actions, active, e
           <h2>Sent images</h2>{sentImages.map(sent => <ImageAttachmentCard key={sent.messageId} attachment={sent.image} read={actions.readImage} />)}
         </section>} />} />
     {Object.keys(view.document.decisions).length > 0 && <div className="conversation-approvals" role="region" aria-label="Pending approvals">{Object.values(view.document.decisions).map(decision => <section className="decision-card" data-openpane-part="approval-panel" key={decision.pendingId} aria-label="Approval required">
-      <h2>Approval required</h2><p tabIndex={0} role="region" aria-label="Approval request details">{decision.prompt}</p><div className="action-row">
+      <h2>Approval required</h2>{!active.agent.commands.includes('approve') && <p role="status">{actions.capabilities.decide.kind !== 'available' ? actions.capabilities.decide.reason : 'Approvals are unavailable for this agent.'}</p>}<p tabIndex={0} role="region" aria-label="Approval request details">{decision.prompt}</p><div className="action-row">
         {decision.choices.map(choice => <button data-openpane-essential="approval" data-openpane-part="button" data-openpane-role="approval" key={choice} disabled={!connected || !active.agent.commands.includes('approve') || decision.reserved || approving.has(decision.pendingId)} onClick={() => approve(decision.pendingId, choice)}>{decision.choiceLabels?.[choice] ?? presentation.decisionLabels?.[choice] ?? choice}</button>)}
       </div>
     </section>)}</div>}
@@ -302,6 +304,8 @@ export function ConversationView({ contentPalette = palettes, actions, active, e
     <Composer id="message" text={editor.text} onText={value => void edit(value)} placeholder={presentation.placeholder} readOnly={Boolean(storageFailure)}
       canSend={canSend} onSend={() => void actions.submit(() => active.store.send())} textareaRef={composer} centred={empty} drop={drop?.kind}
       above={<>
+        {!active.agent.commands.includes('send') && <p className="composer-note" role="status">{actions.capabilities.send.kind !== 'available' ? actions.capabilities.send.reason : 'This agent does not accept messages.'}</p>}
+        {run && run.kind !== 'ended' && !active.agent.commands.includes('cancel') && <p className="composer-note" role="status">{actions.capabilities.cancel.kind !== 'available' ? actions.capabilities.cancel.reason : 'Stopping is unavailable for this agent.'}</p>}
         {drop && <p className="composer-drop-hint" aria-hidden="true">{drop.kind === 'reject' ? drop.reason : image ? `Drop to replace ${image.name}` : 'Drop to attach image'}</p>}
         {image && <div className="composer-image" aria-label="Attached image">
           <span>{image.name} · {imageSize(image.byteLength)}</span>
@@ -328,4 +332,13 @@ export function ConversationView({ contentPalette = palettes, actions, active, e
       actions={run && run.kind !== 'ended' && !concluded && <button data-openpane-part="button" data-openpane-role="stop" type="button" className="composer-setting" disabled={!connected || !active.agent.commands.includes('cancel') || stopping} onClick={stop}>{stopping ? 'Stopping…' : 'Stop'}</button>} />
     <CommandRecovery view={view} actions={actions} enabled={enabled} canRetry={available} retry={id => active.store.retry(id)} />
   </section></ThemeProvider>;
+}
+
+const storeKeys = new WeakMap<OpenConversation['store'], number>();
+let nextStoreKey = 0;
+/** Editor and interaction state belong to one store, even when an embed reuses this component. */
+export function ConversationView(props: import('react').ComponentProps<typeof ConversationViewContent>) {
+  let key = storeKeys.get(props.active.store);
+  if (key === undefined) { key = ++nextStoreKey; storeKeys.set(props.active.store, key); }
+  return <ConversationViewContent key={key} {...props} />;
 }

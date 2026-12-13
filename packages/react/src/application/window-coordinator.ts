@@ -1,10 +1,8 @@
-import { nativeEditorOrigin } from './native-editor-origin.js';
-import { pruneDraftCarryHistory, bindDraftCarry, sourceCarries, keptDraft } from './draft-carry.js';
 import { parseConversationOpenResult } from '@openpane/core';
 import type { ConversationOpenResult, ConversationScope, EditorBinding, ExperienceV2 } from '@openpane/core';
 import { sameScope } from '@openpane/core';
 import { count, identifier, record } from '@openpane/core/decode';
-import { BrowserViewStorage } from './browser-storage.js';
+import { browserWindowStorage, isWindowViewStorage, type WindowStoragePort } from './window-storage.js';
 import { handoffRevision } from './editor-bindings.js';
 import type { PlacementAcquisition, PlacementPort, PlacementPurpose } from './placement-port.js';
 import { PlacementSuperseded, placementReason } from './placement-port.js';
@@ -55,7 +53,7 @@ export class WindowCoordinator implements PlacementPort {
   private capture: (requestId: string, sourceScope?: ConversationScope, emptyOnly?: boolean) => Promise<{ readonly cancel: () => Promise<void> } | null> = async () => null;
   captureCarry(handler: (requestId: string, sourceScope?: ConversationScope, emptyOnly?: boolean) => Promise<{ readonly cancel: () => Promise<void> } | null>): void { this.capture = handler; }
   private readonly browserLabel: () => string;
-  constructor(private readonly port: DesktopWindowPort | null, browserLabel?: () => string) {
+  constructor(private readonly port: DesktopWindowPort | null, browserLabel?: () => string, private readonly storage: WindowStoragePort = browserWindowStorage) {
     const id = crypto.randomUUID(); this.browserLabel = browserLabel ?? (() => `browser:${id}`);
   }
   setPresentation(value: Pick<ExperienceV2['presentation'], 'chats' | 'chatWindow'> | null, current: () => boolean = () => true): void {
@@ -68,8 +66,8 @@ export class WindowCoordinator implements PlacementPort {
     if (this.presentation.chats === 'separate') return false;
     const native = await this.lookup(scope);
     if (native.kind === 'opening' || native.kind === 'ready') return false;
-    const { binding } = await BrowserViewStorage.locateEditor(scope);
-    if (purpose === 'passive' && (closedReadyEditor(native, binding) || binding && await nativeEditorOrigin(binding))) return false;
+    const { binding } = await this.storage.locateEditor(scope);
+    if (purpose === 'passive' && (closedReadyEditor(native, binding) || binding && await this.storage.origins.nativeEditorOrigin(binding))) return false;
     return binding?.kind !== 'handoff-reserved' || binding.targetLabel === this.port.context.label;
   }
   delegateCreate = async (agentId: string, carry: boolean, initialDraft: string | null = null): Promise<ConversationOpenResult | null> => {
@@ -82,7 +80,7 @@ export class WindowCoordinator implements PlacementPort {
     let submitted = false;
     let requestId: string = crypto.randomUUID(), captured: { readonly cancel: () => Promise<void> } | null = null;
     try {
-      const carry = action.carry && (action.kind !== 'open' || this.port.context.role !== 'chat' || !await keptDraft(this.port.context.reservation.scope, action.scope));
+      const carry = action.carry && (action.kind !== 'open' || this.port.context.role !== 'chat' || !await this.storage.carries.keptDraft(this.port.context.reservation.scope, action.scope));
       const epoch = await this.intentEpoch(carry);
       requestId = `${epoch}:${requestId}`;
       this.inFlightIntents.add(requestId);
@@ -129,9 +127,9 @@ export class WindowCoordinator implements PlacementPort {
       return value.map(value => identifier(value, 200));
     };
     let context = await read();
-    if (prune && await pruneDraftCarryHistory(context.epoch, pending(context.pendingCarryRequests)) >= 1000) {
+    if (prune && await this.storage.carries.pruneDraftCarryHistory(context.epoch, pending(context.pendingCarryRequests)) >= 1000) {
       context = await read(context.epoch);
-      await pruneDraftCarryHistory(context.epoch, pending(context.pendingCarryRequests));
+      await this.storage.carries.pruneDraftCarryHistory(context.epoch, pending(context.pendingCarryRequests));
     }
     return context.epoch;
   }
@@ -179,7 +177,7 @@ export class WindowCoordinator implements PlacementPort {
     assertCurrent?.();
     const plan = { scope: request.scope, sourceViewId, targetViewId: reservation.viewId,
       transitionId: reservation.transitionId, targetLabel: reservation.label, expectedBinding: binding, ...(request.purpose === 'passive' ? { purpose: request.purpose } : {}), ...(assertCurrent ? { assertCurrent } : {}) };
-    if (owner.storage.viewId === sourceViewId && owner.storage instanceof BrowserViewStorage && owner.storage.editorBinding()) {
+    if (owner.storage.viewId === sourceViewId && isWindowViewStorage(owner.storage) && owner.storage.editorBinding()) {
       const committed = await owner.storage.reserveHandoff(plan);
       onCommitted?.();
       await owner.release();
@@ -190,22 +188,22 @@ export class WindowCoordinator implements PlacementPort {
       if (!owner.releaseHeld) throw new Error('The saved source is still owned by another operation.');
       await owner.releaseHeld(sourceViewId);
     }
-    const committed = await BrowserViewStorage.transferClosed(plan);
+    const committed = await this.storage.transferClosed(plan);
     onCommitted?.(); return committed;
   }
   private async carryToNative(request: Request, reservation: NativeReservation, onDependent?: () => void): Promise<void> {
     if (!request.carryFrom || sameScope(request.carryFrom, request.scope) || this.port?.context.role !== 'main') return;
-    if (await keptDraft(request.carryFrom, request.scope)) return;
-    const carries = await sourceCarries(request.carryFrom);
+    if (await this.storage.carries.keptDraft(request.carryFrom, request.scope)) return;
+    const carries = await this.storage.carries.sourceCarries(request.carryFrom);
     const existing = carries.find(carry => (carry.kind === 'offered' || carry.kind === 'applied' || carry.kind === 'cancelled' || carry.kind === 'refused' && request.purpose === 'passive') && carry.target && sameScope(carry.target, request.scope));
     if (existing) { if (existing.kind === 'offered' || existing.kind === 'applied') onDependent?.(); return; }
     const epoch = await this.intentEpoch(true);
     const requestId = `${epoch}:main-${reservation.transitionId}`;
     const unbound = carries.find(carry => carry.kind === 'offered' && carry.target === null && carry.requestId.endsWith(`:main-${reservation.transitionId}`));
-    if (unbound) { onDependent?.(); await bindDraftCarry(request.carryFrom, unbound.requestId, request.scope); return; }
+    if (unbound) { onDependent?.(); await this.storage.carries.bindDraftCarry(request.carryFrom, unbound.requestId, request.scope); return; }
     const captured = await this.capture(requestId, request.carryFrom, request.carryEmptyOnly);
     if (captured) {
-      try { await bindDraftCarry(request.carryFrom, requestId, request.scope); }
+      try { await this.storage.carries.bindDraftCarry(request.carryFrom, requestId, request.scope); }
       catch (error) {
         try { await captured.cancel(); }
         catch (cancelError) { onDependent?.(); throw cancelError; }
@@ -225,9 +223,9 @@ export class WindowCoordinator implements PlacementPort {
     try {
       assertCurrent();
       if (request.purpose === 'passive' && this.port?.context.role === 'chat') {
-        const { binding } = await BrowserViewStorage.locateEditor(request.scope);
+        const { binding } = await this.storage.locateEditor(request.scope);
         if (binding && !owner.holds(binding.viewId)) {
-          const origin = await nativeEditorOrigin(binding).catch(error => { assertCurrent(); throw error; });
+          const origin = await this.storage.origins.nativeEditorOrigin(binding).catch(error => { assertCurrent(); throw error; });
           assertCurrent();
           if (origin) return { kind: 'refused', reason: 'This saved native editor needs an explicit reopen.' };
         }
@@ -243,7 +241,7 @@ export class WindowCoordinator implements PlacementPort {
         if (native.kind === 'ready') return { kind: 'detached', scope: request.scope, label: native.reservation.label };
         if (native.kind === 'closed' && native.reservation.phase === 'target-ready') {
           let binding: EditorBinding | null;
-          try { binding = (await BrowserViewStorage.locateEditor(request.scope, owner.storage.viewId)).binding; }
+          try { binding = (await this.storage.locateEditor(request.scope, owner.storage.viewId)).binding; }
           catch (error) { assertCurrent(); throw error; }
           if (closedReadyEditor(native, binding)) return { kind: 'detached', scope: request.scope, label: native.reservation.label };
         }
@@ -254,7 +252,7 @@ export class WindowCoordinator implements PlacementPort {
         const observed = native;
         if (observed.kind === 'ready') await this.carryToNative(request, native.reservation).catch(error => { readyCarryWarning = placementReason(error); this.diagnostic(readyCarryWarning); });
         else await this.carryToNative(request, native.reservation);
-        const { binding } = await BrowserViewStorage.locateEditor(request.scope);
+        const { binding } = await this.storage.locateEditor(request.scope);
         if (binding && binding.viewId === native.reservation.viewId && (binding.kind === 'editing' || binding.targetLabel === native.reservation.label && binding.transitionId === native.reservation.transitionId)) await this.track(native.reservation, binding);
         assertCurrent();
         launchAttempted = true;
@@ -267,13 +265,13 @@ export class WindowCoordinator implements PlacementPort {
         assertCurrent();
         if (native.kind === 'opening' || native.kind === 'ready') return this.rememberPending({ kind: 'pending', scope: request.scope, reason: 'The recorded window is closing. Retry opening this chat after it finishes.' }, native.reservation);
       }
-      const located = await BrowserViewStorage.locateEditor(request.scope, owner.storage.viewId);
+      const located = await this.storage.locateEditor(request.scope, owner.storage.viewId);
       assertCurrent();
       let binding = located.binding;
       if (request.purpose === 'passive') {
         if (native.kind === 'closed' && closedReadyEditor(native, binding)) return { kind: 'detached', scope: request.scope, label: native.reservation.label };
         if (binding && !owner.holds(binding.viewId)) {
-          const origin = await nativeEditorOrigin(binding).catch(error => { assertCurrent(); throw error; });
+          const origin = await this.storage.origins.nativeEditorOrigin(binding).catch(error => { assertCurrent(); throw error; });
           assertCurrent();
           if (origin) return { kind: 'refused', reason: 'This saved native editor needs an explicit reopen.' };
         }
@@ -308,7 +306,7 @@ export class WindowCoordinator implements PlacementPort {
         assertCurrent();
         if (request.creation && !binding && sourceViewId === null) {
           if (request.initialDraft !== null && request.initialDraft !== undefined) {
-            await BrowserViewStorage.prepareCreationDraft({ scope: request.scope, viewId: reservation.viewId, label: reservation.label, transitionId: reservation.transitionId, agentId: request.agentId }, request.initialDraft, assertCurrent);
+            await this.storage.prepareCreationDraft({ scope: request.scope, viewId: reservation.viewId, label: reservation.label, transitionId: reservation.transitionId, agentId: request.agentId }, request.initialDraft, assertCurrent);
             committed = true;
           }
           assertCurrent(); untouched = null; launchAttempted = true; return await this.launch(request, reservation);
@@ -333,7 +331,7 @@ export class WindowCoordinator implements PlacementPort {
       if (binding?.kind === 'editing' && owner.holds(binding.viewId)) return { kind: 'inline', view: { kind: 'owned', viewId: binding.viewId } };
       const label = this.port?.context.label ?? this.browserLabel();
       if (binding?.kind === 'handoff-reserved' && binding.targetLabel !== label) {
-        if (!this.port && binding.targetLabel.startsWith('browser:')) binding = await BrowserViewStorage.recoverBrowserHandoff(binding, label);
+        if (!this.port && binding.targetLabel.startsWith('browser:')) binding = await this.storage.recoverBrowserHandoff(binding, label);
         else return { kind: 'pending', scope: request.scope, reason: 'This chat is reserved for its recorded target. Retry that window or recover the failed handoff before opening another editor.' };
       }
       const transitionId = binding?.kind === 'handoff-reserved' ? binding.transitionId : crypto.randomUUID();
@@ -343,7 +341,7 @@ export class WindowCoordinator implements PlacementPort {
         await this.transfer(request, owner, binding, sourceViewId ?? viewId, reservation, assertCurrent, () => { committed = true; });
       }
       assertCurrent();
-      const storage = await BrowserViewStorage.claimEditor({ scope: request.scope, viewId, label, transitionId,
+      const storage = await this.storage.claimEditor({ scope: request.scope, viewId, label, transitionId,
         creation: request.creation ? { agentId: request.agentId } : null }, () => {});
       return { kind: 'inline', view: { kind: 'acquired', storage } };
     } catch (error) {

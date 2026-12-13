@@ -12,7 +12,7 @@ export async function fixture(t) {
     import { WindowRuntime } from './tests/application/reference-ports.mjs';
     import { UiConnection } from './tests/application/reference-ports.mjs';
     import { ServiceError } from '@openpane/core';
-import { ServiceConnectionLost } from '@openpane/react/application/source-connection';
+import { ServiceConnectionLost } from '@openpane/core';
     import { fixture as controllerFixture } from './tests/application/controller-fixture.mjs';
     import { BrowserViewStorage } from './packages/react/src/application/browser-storage.ts';
     import { createConversationStore } from './packages/react/src/store/index.ts';

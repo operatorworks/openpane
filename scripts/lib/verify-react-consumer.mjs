@@ -1,3 +1,4 @@
+import { assertNoServiceDependency } from './library-boundaries.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -5,12 +6,13 @@ import { createServer } from 'node:http';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 
-export async function verifyReactConsumer({ consumer, root }) {
+export async function verifyReactConsumer({ consumer, root, entryCount }) {
   writeFileSync(join(consumer, 'reference-consumer.jsx'), `import './all-entries.mjs';\n` + readFileSync(join(root, 'tests/library/reference-consumer.jsx'), 'utf8'));
   const built = await build({ absWorkingDir: consumer, entryPoints: ['reference-consumer.jsx'], outfile: 'consumer.js', bundle: true,
     platform: 'browser', format: 'esm', jsx: 'automatic', metafile: true, write: false, define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'silent' });
   for (const input of Object.keys(built.metafile.inputs)) {
-    assert(!/(?:node:|\/apps\/|\/packages\/|crew|birbcrew)/iu.test(input), `Forbidden browser dependency: ${input}`);
+    assertNoServiceDependency(input);
+    assert(!/(?:node:|\/apps\/|\/packages\/)/iu.test(input), `Forbidden browser dependency: ${input}`);
   }
   const files = new Map(built.outputFiles.map(file => [file.path.split('/').at(-1), file.contents]));
   files.set('index.html', Buffer.from('<!doctype html><html lang="en"><meta charset="utf-8"><title>Packed reference consumer</title><link rel="stylesheet" href="consumer.css"><div id="root"></div><script type="module" src="consumer.js"></script></html>'));
@@ -29,10 +31,13 @@ export async function verifyReactConsumer({ consumer, root }) {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.waitForFunction(() => globalThis.packedConsumer?.controller.getSnapshot().host.kind === 'ready');
+    assert.equal(await page.evaluate(() => globalThis.openpanePublicEntries.length), entryCount);
     await page.waitForFunction(() => document.querySelector('[aria-label="Workspace views"]'));
     await page.evaluate(() => globalThis.packedConsumer.theme());
     await page.waitForFunction(() => document.querySelector('[data-experience-phase="committed"]'));
     await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Home', exact: true }).click();
+    assert.equal(await page.locator('.desktop-shell').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(212, 208, 200)');
+    assert.equal(await page.locator('.desktop-shell').getAttribute('data-openpane-density'), 'compact');
     const proof = process.env.OPENPANE_LIBRARY_PROOF_DIR;
     if (proof) { mkdirSync(proof, { recursive: true }); await page.screenshot({ path: join(proof, 'packed-themed-home.png'), fullPage: true }); }
     await page.evaluate(() => globalThis.packedConsumer.open());
@@ -54,7 +59,38 @@ export async function verifyReactConsumer({ consumer, root }) {
     await page.getByText('Injected packed agent control', { exact: true }).waitFor();
     assert.equal(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue(), 'Draft survives child composition');
     assert.equal(await page.evaluate(() => globalThis.packedConsumer.submissions), 1);
+    await page.evaluate(() => globalThis.packedConsumer.draft('a'));
+    await page.getByRole('textbox', { name: 'Message', exact: true }).fill('A pending write');
+    await page.waitForFunction(() => globalThis.packedConsumer.pendingEdit);
+    await page.evaluate(() => globalThis.packedConsumer.draft('b'));
+    await page.waitForFunction(() => document.querySelector('textarea')?.value === 'B original draft');
+    await page.evaluate(async () => { globalThis.packedConsumer.finishDraft(); await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); });
+    assert.equal(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue(), 'B original draft');
+    await page.evaluate(() => globalThis.packedConsumer.renderSurface('first-surface', 2, 'First surface content'));
+    await page.getByText('First surface content', { exact: true }).waitFor();
+    await page.evaluate(() => globalThis.packedConsumer.renderSurface('second-surface', 1, 'Second surface content'));
+    await page.getByText('Second surface content', { exact: true }).waitFor();
+    assert.equal(await page.getByText('First surface content', { exact: true }).count(), 0);
+    await page.evaluate(() => globalThis.packedConsumer.picker());
+    const picker = page.getByRole('combobox', { name: 'Agent', exact: true });
+    await picker.waitFor({ state: 'visible' });
+    assert(await picker.evaluate(node => { const label = node.closest('label'); return label.clientWidth > 1 && getComputedStyle(label).clipPath === 'none'; }));
+    await picker.selectOption('second-agent');
+    assert.equal(await page.evaluate(() => globalThis.packedConsumer.selectedAgent), 'second-agent');
+    await page.evaluate(() => globalThis.packedConsumer.lifecycle('a'));
+    await page.waitForFunction(() => globalThis.packedConsumer.lifetimes().a?.starts > 0);
+    assert.equal(await page.evaluate(() => globalThis.packedConsumer.lifetimes().a.closes), 0);
+    await page.evaluate(() => globalThis.packedConsumer.lifecycle('b'));
+    await page.waitForFunction(() => globalThis.packedConsumer.lifetimes().a.closes === 1);
+    assert.equal(await page.evaluate(() => globalThis.packedConsumer.lifetimes().b.closes), 0);
+    await page.evaluate(() => globalThis.packedConsumer.deniedDisplay());
+    await page.getByText('Fixture display read denied', { exact: true }).waitFor();
+    await page.getByText('Fixture message sending unavailable', { exact: true }).waitFor();
+    assert(await page.getByRole('button', { name: 'Send', exact: true }).isDisabled());
+    assert.equal(await page.locator('.a2ui-surface').count(), 0);
+    await page.evaluate(() => globalThis.packedConsumer.unmount());
+    await page.waitForFunction(() => globalThis.packedConsumer.lifetimes().b.closes === 1);
     assert.deepEqual(errors, []);
-    console.log('PASS: packed controller opens a conversation, persists/submits its composer once, renders A2UI and applies the Home theme in Chromium.');
+    console.log('PASS: packed controller opens a conversation, persists/submits its composer once, renders A2UI and applies the Home theme in Chromium; source denial, store/surface replacement, picker visibility and runtime lifecycle checks pass.');
   } finally { await browser?.close(); await new Promise(resolve => server.close(resolve)); }
 }

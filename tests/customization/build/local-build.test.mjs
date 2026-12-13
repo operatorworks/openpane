@@ -100,7 +100,7 @@ const cases = [
   ['absolute import', "import '/etc/passwd';", /Unsupported customization import/],
   ['bare import', "import 'other-package';", /Unsupported customization import/],
   ['native UI package', "import '@openpane/ui-primitives/native';", /Unsupported customization import/],
-  ['UI stylesheet entry', "import '@openpane/ui-primitives/styles.css';", /Unsupported customization import/],
+  ['UI stylesheet entry', "import '@openpane/react/styles.css';", /Unsupported customization import/],
   ['require member', "require.resolve('./value.js');", /requireMember/],
   ['unlisted OpenPane package', "import '@openpane/host';", /Unsupported customization import/],
   ['missing source', "import './missing.js';", /Unsupported customization import/],

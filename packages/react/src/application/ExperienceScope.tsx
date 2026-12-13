@@ -201,6 +201,8 @@ function validateDestination(root: HTMLElement, visual: VisualSelection, destina
 }
 export type ExperienceStager = (state: UiClientSnapshot, signal: AbortSignal) => Promise<HTMLLinkElement | null>;
 export function ExperienceScope({ children, connection, stageExperience }: { readonly children: ReactNode; readonly connection: UiTransport; readonly stageExperience: ExperienceStager }) {
+  const stager = useRef(stageExperience);
+  useLayoutEffect(() => { stager.current = stageExperience; }, [stageExperience]);
   const transport = useSyncExternalStore(connection.subscribe, connection.getSnapshot, connection.getSnapshot);
   const installedStylesheet = useRef<HTMLLinkElement | null>(null);
   const stylesheetLifetime = useRef<object | null>(null);
@@ -270,8 +272,10 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
       if (abort.signal.aborted) return;
       try {
         setPhase('staging');
-        if (!transport.localBuiltin && state) link = await stageExperience(state, abort.signal);
+        if (!transport.localBuiltin && state) link = await stager.current(state, abort.signal);
         if (abort.signal.aborted) { link?.remove(); return; }
+        // Resource loaders must return a stylesheet whose rules are inspectable.
+        if (link?.sheet) void link.sheet.cssRules;
         if (abort.signal.aborted) return;
         const root = content.current;
         if (!root) throw new Error('Experience frame unavailable');
@@ -333,7 +337,7 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
       }
     })();
     return () => { abort.abort(); link?.remove(); if (!committed && !deferredReadability.current) { setVisual(prior()); queueMicrotask(() => { if (document.activeElement === candidateFocus || document.activeElement === document.body) restoreCandidateFrame?.(true); }); } };
-  }, [connection, transport.deliveryContext, state?.selection.deliveryGeneration, state?.selection.revision, state?.bundle?.digest, transport.localBuiltin, visible, deliveryKey, stageExperience]);
+  }, [connection, transport.deliveryContext, state?.selection.deliveryGeneration, state?.selection.revision, state?.bundle?.digest, transport.localBuiltin, visible, deliveryKey]);
   useEffect(() => {
     const root = content.current;
     if (!installedAppearance || !root) return;

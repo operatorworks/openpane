@@ -1,10 +1,10 @@
-import { ConversationUnavailable, type ConversationSource } from '../conversation-source.js';
+import { CONVERSATION_FEATURES, ConversationUnavailable, type ConversationCapabilities, type ConversationSource } from '../conversation-source.js';
 import type { ConversationOpenResult } from '@openpane/core';
 import { PlacementSuperseded, placementReason, type PlacementPort, type PlacementIntentRef, type PlacementPurpose } from './placement-port.js';
 import { checkCompatibility, createConversationStore } from '../store/index.js';
 import type { CompatibilityIssue, ConversationStore } from '../store/index.js';
-import { ServiceConnectionLost } from './source-connection.js';
-import type { ServiceConnectionOptions } from './source-connection.js';
+import { ServiceConnectionLost } from '@openpane/core';
+import type { ServiceConnectionOptions } from '@openpane/core';
 import { SERVICE_CATALOG_PAGE } from '@openpane/contracts/service';
 import { ServiceError } from '@openpane/core';
 import { canRetryObservation, sameScope } from '@openpane/core';
@@ -104,7 +104,7 @@ export interface ApplicationSnapshot {
   readonly capturedSends: readonly CapturedSend[];
 }
 export interface ConversationActions {
-  readonly displayActionAvailability: import('@openpane/shell').CapabilityResult<true>;
+  readonly capabilities: ConversationCapabilities;
   readonly commands: ConversationCommands;
   readonly permissions: ConversationModuleProps['permissions'];
   submit(operation: () => Promise<SubmitResult>): Promise<void>;
@@ -124,6 +124,7 @@ export interface ConversationActions {
   readImage(imageId: ImageId): Promise<Uint8Array>;
 }
 export interface ApplicationController {
+  readonly capabilities: ConversationCapabilities | null;
   readonly presentation: AgentPresentationPort;
   readonly frontendGenerations: GenerationSink;
   releaseCapturedSend(key: string): Promise<void>;
@@ -172,7 +173,7 @@ interface ImageTransfers {
 interface ActiveStoreOwner { readonly borrow: StoreBorrow; readonly target: OpenConversation }
 interface CreationConfirmation { readonly scope: ConversationScope; readonly viewId: string; readonly agentId: string; readonly principalId: string }
 interface NavigationConfirmation { readonly storage: OwnedViewStorage; readonly scope: ConversationScope }
-interface Session { readonly recovery: ReturnType<typeof createFrontendRecovery>; navigation: NavigationConfirmation | null; hostId: string | null; principalId: string | null; readonly continuationCarries: Set<string>; readonly pendingContinuationCarries: Map<Extract<ConversationOpenResult, { readonly kind: 'pending' }>, string>; quiescingViewId: string | null; catalog: ViewBorrow | null; readonly pool: ReturnType<typeof createViewLeasePool>; activeOwner: ActiveStoreOwner | null; view: OwnedView | null; readonly source: ConversationSource; readonly connection: ServiceConnection; readonly frontend: FrontendSends; readonly images: ImageTransfers }
+interface Session { readonly admissions: Map<string, Extract<ReturnType<ConversationSource['open']>, { readonly kind: 'available' }>>; readonly requests: AbortController; readonly recovery: ReturnType<typeof createFrontendRecovery>; navigation: NavigationConfirmation | null; hostId: string | null; principalId: string | null; readonly continuationCarries: Set<string>; readonly pendingContinuationCarries: Map<Extract<ConversationOpenResult, { readonly kind: 'pending' }>, string>; quiescingViewId: string | null; catalog: ViewBorrow | null; readonly pool: ReturnType<typeof createViewLeasePool>; activeOwner: ActiveStoreOwner | null; view: OwnedView | null; readonly source: ConversationSource; readonly connection: ServiceConnection; readonly frontend: FrontendSends; readonly images: ImageTransfers }
 const EMPTY_SAVED_VIEW: SavedView = { version: 2, route: null, pendingCreation: null };
 const DETACHED_VIEW = {
   observation: null, continuation: null, permissionState: { kind: 'stale', listing: null, reason: 'Open a conversation to read permissions.' }, catalog: { items: [], after: null }, workspaces: {}, savedViews: { items: [], after: null }, savedViewNotice: '', savedDraftRecovery: null,
@@ -292,7 +293,7 @@ export function createApplicationController(deps: {
   function syncRecovery(): void {
     const owner = session, view = owner?.view, host = state.host;
     owner?.recovery.retarget(owner && view && view.saved !== null && host.kind === 'ready'
-      && !state.storageFailure && owner.quiescingViewId !== view.borrow.storage.viewId && view.hostId === host.metadata.hostId
+      && owner.source.capabilities.open.kind === 'available' && !state.storageFailure && owner.quiescingViewId !== view.borrow.storage.viewId && view.hostId === host.metadata.hostId
       ? { pool: owner.pool, frontend: owner.frontend, lease: view.borrow, metadata: host.metadata,
         ...(deps.ownedViewStorage.recoverClosedView ? {
           openOtherView: async (viewId: string) => {
@@ -355,9 +356,14 @@ export function createApplicationController(deps: {
     owner.frontend.pause();
   }
   async function current<T>(owner: Session, operation: Promise<T>): Promise<T> {
-    const result = await operation;
-    if (session !== owner) throw new Error('This application has closed.');
-    return result;
+    try {
+      const result = await operation;
+      if (session !== owner) throw new Error('This application has closed.');
+      return result;
+    } catch (error) {
+      if (session !== owner) throw new Error('This application has closed.');
+      throw error;
+    }
   }
   function failStorage(owner: Session, storage: OwnedViewStorage | null, cause: unknown): void {
     if (session !== owner || (storage !== null && !owner.pool.owns(storage))) return;
@@ -764,9 +770,15 @@ export function createApplicationController(deps: {
     if (!found) { const recovered = await exposeUnsentDraft(owner, scope); throw new Error(`Conversation does not exist.${recovered ? ' Saved unsent text is available to copy.' : ''}`); }
     const agent = compatibleAgent(found, clientCompatibility);
     const carryFrom = predecessor ?? (arrived === 'continue' ? state.active?.scope ?? null : null);
-    const placement = await place(owner, scope, agent, false, carryFrom, null, intentRef, purpose, carryEmptyOnly);
-    if (placement.kind !== 'inline') return placement;
-    return activate(owner, scope, agent, { arrived, persistNavigation: carryFrom === null || sameScope(carryFrom, scope) });
+    const admission = owner.source.open({ scope, authority: owner.source.authority }, owner.requests.signal);
+    if (admission.kind !== 'available') throw new ConversationUnavailable('open', admission.reason);
+    const key = JSON.stringify([scope.hostId, scope.conversationId]);
+    owner.admissions.set(key, admission);
+    try {
+      const placement = await place(owner, scope, agent, false, carryFrom, null, intentRef, purpose, carryEmptyOnly);
+      if (placement.kind !== 'inline') return placement;
+      return await activate(owner, scope, agent, { arrived, persistNavigation: carryFrom === null || sameScope(carryFrom, scope) });
+    } finally { owner.admissions.delete(key); }
   }
   async function activate(owner: Session, scope: ConversationScope, agent: AgentDescriptor, { arrived = null, followContinuation = true, persistNavigation = true }: {
     readonly arrived?: ConversationContinuation['arrived']; readonly followContinuation?: boolean; readonly persistNavigation?: boolean;
@@ -827,7 +839,7 @@ export function createApplicationController(deps: {
     return Object.hasOwn(state.workspaces, namespace) ? state.workspaces[namespace] : undefined;
   }
   async function readCatalog(owner: Session, hostId: string, after: string | null = null): Promise<void> {
-    const listed = await current(owner, owner.source.list({ hostId, authority: owner.source.authority }, after, new AbortController().signal));
+    const listed = await current(owner, owner.source.list({ hostId, authority: owner.source.authority }, after, owner.requests.signal));
     if (listed.kind !== 'available') throw new ConversationUnavailable('list', listed.reason);
     const items = listed.value;
     if (items.some(entry => entry.scope.hostId !== hostId)) throw new Error('Catalog belongs to another host.');
@@ -1099,6 +1111,7 @@ export function createApplicationController(deps: {
     if (state.active !== target) throw new Error('Open the command’s conversation before continuing.');
   }
   const controller: ApplicationController = {
+    get capabilities() { return session?.source.capabilities ?? null; },
     presentation,
     frontendGenerations: generations,
     async releaseCapturedSend(key) {
@@ -1116,7 +1129,7 @@ export function createApplicationController(deps: {
       const source = deps.createSource({ onConnectionLost: cause => lose(next, cause) });
       const connection = source.session(source.authority);
       const next: Session = {
-        recovery: createFrontendRecovery(), navigation: null, hostId: null, principalId: null, continuationCarries: new Set(), pendingContinuationCarries: new Map(), quiescingViewId: null, catalog: null, activeOwner: null, view: null, images: imageTransfers(connection),
+        admissions: new Map(), requests: new AbortController(), recovery: createFrontendRecovery(), navigation: null, hostId: null, principalId: null, continuationCarries: new Set(), pendingContinuationCarries: new Map(), quiescingViewId: null, catalog: null, activeOwner: null, view: null, images: imageTransfers(connection),
         pool: createViewLeasePool({
           createStore: (storage, scope, agentId, capture) => {
             const frontend = next.frontend.forStore({ viewId: storage.viewId, scope, capture, recoveryNeeded: () => next.recovery.wake({ pool: next.pool, storage }), eligibility: () => {
@@ -1125,7 +1138,9 @@ export function createApplicationController(deps: {
               return active?.viewId === storage.viewId && sameScope(active.scope, scope)
                 ? active.agent.frontendOffers : state.host.metadata.agents.find(item => item.id === agentId())?.frontendOffers ?? 'unsupported';
             } });
-            const opened = source.open({ scope, authority: source.authority }, new AbortController().signal);
+            const key = JSON.stringify([scope.hostId, scope.conversationId]);
+            const opened = next.admissions.get(key) ?? source.open({ scope, authority: source.authority }, next.requests.signal);
+            next.admissions.delete(key);
             if (opened.kind !== 'available') throw new ConversationUnavailable('open', opened.reason);
             const store = createConversationStore({ scope,
             port: opened.value, projection: transcriptProjection,
@@ -1187,7 +1202,7 @@ export function createApplicationController(deps: {
       session = null;
       for (const close of [() => owner?.frontend.dispose(), () => owner?.pool.dispose(),
         () => { owner?.recovery.retarget(null); owner?.recovery.suspend(false); }, () => observation?.stop(), () => continuations.stop(), () => unsubscribe?.(),
-        () => { if (owner) setActive(owner, null); },
+        () => { if (owner) setActive(owner, null); }, () => owner?.requests.abort(),
         () => { if (session === null && disposal === pending) stalePermissions('Reconnect to refresh permissions.'); }]) {
         try { drains.push(close()); } catch (error) { drains.push(Promise.reject(error)); }
       }
@@ -1414,14 +1429,14 @@ export function createApplicationController(deps: {
         return operation();
       });
       return {
-        displayActionAvailability: owner?.source.capabilities.displayAction ?? { kind: 'unavailable', reason: 'The conversation source has closed' },
+        capabilities: owner?.source.capabilities ?? CLOSED_CAPABILITIES,
         async a2uiAction(input) {
           if (!owner || session !== owner) throw new Error('This application has closed.');
           if (state.busy) throw new ServiceError('unavailable', 'Another operation is in progress.');
           requireTarget(owner, target);
           if (target.store.getSnapshot().connection.kind !== 'connected') throw new ServiceError('unavailable', 'Connect the conversation before continuing.');
           if (target.agent.availability.kind !== 'ready') throw new Error(target.agent.availability.reason);
-          const result = await current(owner, owner.source.displayAction({ scope: target.scope, authority: owner.source.authority }, input, new AbortController().signal));
+          const result = await current(owner, owner.source.displayAction({ scope: target.scope, authority: owner.source.authority }, input, owner.requests.signal));
           if (result.kind !== 'available') throw new ConversationUnavailable('displayAction', result.reason);
           return result.value;
         },
@@ -1472,7 +1487,7 @@ export function createApplicationController(deps: {
         },
         reconcile: id => run(async owner => {
           requireTarget(owner, target);
-          const status = await current(owner, owner.source.status({ scope: target.scope, authority: owner.source.authority }, id, new AbortController().signal));
+          const status = await current(owner, owner.source.status({ scope: target.scope, authority: owner.source.authority }, id, owner.requests.signal));
           if (status.kind !== 'available') throw new ConversationUnavailable('status', status.reason);
           await current(owner, target.store.refreshReceipt(id));
         }),
@@ -1487,3 +1502,5 @@ export function createApplicationController(deps: {
   };
   return controller;
 }
+
+const CLOSED_CAPABILITIES = Object.freeze(Object.fromEntries(CONVERSATION_FEATURES.map(feature => [feature, Object.freeze({ kind: 'unavailable', reason: 'The conversation source has closed' })]))) as ConversationCapabilities;

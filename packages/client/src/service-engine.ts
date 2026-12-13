@@ -7,7 +7,7 @@ import { ServiceError } from '@openpane/core';
 import type { ServiceConnection, ServiceRequest, ServiceResponse, ServiceValueMap } from '@openpane/contracts/service';
 import { IMAGE_MAX_BYTES, IMAGE_TRANSFER_MAX_BYTES } from '@openpane/core/image';
 
-import { ServiceProtocolError, ServiceConnectionLost } from '@openpane/react/application/source-connection';
+import { ServiceProtocolError, ServiceConnectionLost } from '@openpane/core';
 class ServiceRequestRejected extends Error {}
 export async function readServiceResponseBody(response: Response, limit = SERVICE_MAX_RESPONSE_BYTES): Promise<unknown> {
   const announced = response.headers.get('content-length');
@@ -40,7 +40,7 @@ export async function readServiceResponseBody(response: Response, limit = SERVIC
   try { return JSON.parse(body); }
   catch (error) { throw new ServiceProtocolError(error instanceof Error ? error.message : 'Invalid service response'); }
 }
-import type { ServiceConnectionOptions } from '@openpane/react/application/source-connection';
+import type { ServiceConnectionOptions } from '@openpane/core';
 export type ServiceExecutor = (body: string, context: {
   readonly op: ServiceRequest['op'];
   readonly signal: AbortSignal;

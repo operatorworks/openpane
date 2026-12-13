@@ -5,7 +5,7 @@ import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { createBrowserConnection } from '@openpane/client/service';
 import { ServiceError } from '@openpane/core';
-import { ServiceProtocolError } from '@openpane/react/application/source-connection';
+import { ServiceProtocolError } from '@openpane/core';
 import { createMacConnection } from '@openpane/client/mac';
 import { createServiceConnection } from '../../packages/client/dist/service-engine.js';
 import { transcriptProjection } from '@openpane/core/conversation';

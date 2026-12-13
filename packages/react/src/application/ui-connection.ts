@@ -13,6 +13,12 @@ export const sameDelivery = (a: UiClientSnapshot, b: UiClientSnapshot): boolean 
 export const sameFailureDelivery = (failed: UiClientSnapshot, current: UiClientSnapshot): boolean =>
   sameDelivery(failed, current) && (!failed.envelope || !current.envelope || failed.envelope.requestId === current.envelope.requestId);
 
+export type UiRecoveryStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+export const browserUiRecoveryStorage: UiRecoveryStorage = {
+  getItem: key => localStorage.getItem(key),
+  setItem: (key, value) => localStorage.setItem(key, value),
+  removeItem: key => localStorage.removeItem(key),
+};
 export class UiServiceError extends Error { constructor(readonly code: string, message: string) { super(message); } }
 const definitiveRecoveryConflict = (error: unknown): error is UiServiceError => error instanceof UiServiceError && ['stale-revision', 'expired', 'conflict', 'invalid-input'].includes(error.code);
 
@@ -95,9 +101,9 @@ export class UiConnection {
   private recoveryRequest: { readonly action: RecoveryAction; readonly promise: Promise<RecoveryResult> } | null = null;
   private recoveryCompletion: { readonly recovery: Extract<UiRecovery, { readonly kind: 'reserved' }>; readonly promise: Promise<RecoveryCompletion> } | null = null;
   constructor(private readonly request: (request: unknown, signal: AbortSignal) => Promise<unknown>, private readonly relay: NativeUiRelayPort = noChildUiRelay,
-    private readonly identify?: (context: UiContextV1) => Promise<WindowContext>, private readonly nativePlacement = false) {
+    private readonly identify?: (context: UiContextV1) => Promise<WindowContext>, private readonly nativePlacement = false, private readonly recoveryStorage: UiRecoveryStorage = browserUiRecoveryStorage) {
     try {
-      const cached = localStorage.getItem(UI_RECOVERY_KEY);
+      const cached = this.recoveryStorage.getItem(UI_RECOVERY_KEY);
       if (cached) {
         this.recovery = parseUiRecovery(JSON.parse(cached)); this.recoveryRaw = cached; this.snapshot = { ...this.snapshot, localBuiltin: true };
       }
@@ -124,9 +130,9 @@ export class UiConnection {
     if (!this.identify || !context?.brokerInstance.startsWith('browser:')) return ++this.sequence;
     const key = `openpane.uiPresence:${JSON.stringify([context.hostId, context.profileId, context.viewId])}`;
     return navigator.locks.request(key, () => {
-      const prior = localStorage.getItem(key), sequence = prior === null ? 0 : count(Number(prior));
+      const prior = this.recoveryStorage.getItem(key), sequence = prior === null ? 0 : count(Number(prior));
       if (sequence === Number.MAX_SAFE_INTEGER) throw new Error('Window presence sequence exhausted');
-      localStorage.setItem(key, String(sequence + 1)); return sequence + 1;
+      this.recoveryStorage.setItem(key, String(sequence + 1)); return sequence + 1;
     });
   }
   private recoveryBelongsTo(host: UiRecoveryHost): boolean {
@@ -319,24 +325,24 @@ export class UiConnection {
     await this.post({ op: 'ack', session: this.window.documentIncarnation, envelope, result });
   }
   private archiveRecovery(value: UiRecovery | null, raw: string | null): void {
-    if (value && value.kind !== 'needs-context' && raw !== null) localStorage.setItem(recoveryStorageKey(value), raw);
+    if (value && value.kind !== 'needs-context' && raw !== null) this.recoveryStorage.setItem(recoveryStorageKey(value), raw);
   }
   private writeActiveRecovery(value: UiRecovery, raw: string): void {
-    const previous = localStorage.getItem(UI_RECOVERY_KEY);
+    const previous = this.recoveryStorage.getItem(UI_RECOVERY_KEY);
     if (previous !== null && previous !== raw) {
       const saved = tryParseUiRecovery(previous);
       if (saved && saved.kind !== 'needs-context' && (value.kind === 'needs-context' || saved.hostId !== value.hostId || saved.profileId !== value.profileId)) {
-        const scopedRaw = localStorage.getItem(recoveryStorageKey(saved));
+        const scopedRaw = this.recoveryStorage.getItem(recoveryStorageKey(saved));
         const scoped = tryParseUiRecovery(scopedRaw);
         const preserve = scopedSupersedes(scoped, saved);
         if (!preserve) this.archiveRecovery(saved, previous);
       }
     }
-    localStorage.setItem(UI_RECOVERY_KEY, raw);
+    this.recoveryStorage.setItem(UI_RECOVERY_KEY, raw);
   }
   private selectRecovery(host: UiRecoveryHost): boolean {
     let raw: string | null;
-    try { raw = localStorage.getItem(recoveryStorageKey(host)); }
+    try { raw = this.recoveryStorage.getItem(recoveryStorageKey(host)); }
     catch { this.update({ diagnostic: 'Saved appearance recovery could not be read for this host.' }); return false; }
     let selected = tryParseUiRecovery(raw);
     if (selected && (selected.kind === 'needs-context' || selected.hostId !== host.hostId || selected.profileId !== host.profileId)) selected = null;
@@ -354,7 +360,7 @@ export class UiConnection {
           if (!scopedSupersedes(selected, cached) && (cached.kind !== 'needs-context' || selected === null)) return true;
         } else if (selected && raw === cachedRaw) return true;
         else if (!scopedSupersedes(selected, cached)) {
-          try { if (localStorage.getItem(UI_RECOVERY_KEY) === cachedRaw) return true; }
+          try { if (this.recoveryStorage.getItem(UI_RECOVERY_KEY) === cachedRaw) return true; }
           catch { this.update({ diagnostic: 'Saved appearance recovery could not be checked for this host.' }); return false; }
         }
       }
@@ -372,12 +378,12 @@ export class UiConnection {
   private retireRecovery(previous: UiRecovery | null, raw: string | null): void {
     if (raw === null) return;
     const scoped = previous && previous.kind !== 'needs-context' ? recoveryStorageKey(previous) : null;
-    const ownsScoped = scoped !== null && localStorage.getItem(scoped) === raw;
-    const activeRaw = localStorage.getItem(UI_RECOVERY_KEY), active = tryParseUiRecovery(activeRaw);
+    const ownsScoped = scoped !== null && this.recoveryStorage.getItem(scoped) === raw;
+    const activeRaw = this.recoveryStorage.getItem(UI_RECOVERY_KEY), active = tryParseUiRecovery(activeRaw);
     const retireActive = activeRaw === raw || ownsScoped && previous !== null && activeRaw !== null
       && (active === null || active.kind !== 'needs-context' && scopedSupersedes(previous, active));
-    if (retireActive) localStorage.removeItem(UI_RECOVERY_KEY);
-    if (ownsScoped && scoped !== null) localStorage.removeItem(scoped);
+    if (retireActive) this.recoveryStorage.removeItem(UI_RECOVERY_KEY);
+    if (ownsScoped && scoped !== null) this.recoveryStorage.removeItem(scoped);
   }
   private saveRecovery(value: UiRecovery | null): void {
     const previous = this.recovery, previousRaw = this.recoveryRaw;
@@ -386,7 +392,7 @@ export class UiConnection {
     // Persist only admitted submissions so a cancelled startup wake cannot become replayable.
     if (value?.kind === 'reserved' && !value.submitted) {
       try {
-        if (previous?.kind === 'needs-context' && localStorage.getItem(UI_RECOVERY_KEY) === previousRaw) localStorage.removeItem(UI_RECOVERY_KEY);
+        if (previous?.kind === 'needs-context' && this.recoveryStorage.getItem(UI_RECOVERY_KEY) === previousRaw) this.recoveryStorage.removeItem(UI_RECOVERY_KEY);
         return;
       } catch { this.update({ diagnostic: 'Builtin appearance is active locally; recovery could not be saved across reloads.' }); return; }
     }
@@ -396,7 +402,7 @@ export class UiConnection {
       else this.retireRecovery(previous, previousRaw);
     } catch {
       if (value && value.kind !== 'needs-context' && raw !== null) {
-        try { if (localStorage.getItem(UI_RECOVERY_KEY) !== raw && localStorage.getItem(recoveryStorageKey(value)) !== raw) this.recoveryRaw = null; }
+        try { if (this.recoveryStorage.getItem(UI_RECOVERY_KEY) !== raw && this.recoveryStorage.getItem(recoveryStorageKey(value)) !== raw) this.recoveryRaw = null; }
         catch { this.recoveryRaw = null; }
       }
       this.update({ diagnostic: 'Builtin appearance is active locally; recovery could not be saved across reloads.' });

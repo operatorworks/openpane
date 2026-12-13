@@ -107,7 +107,7 @@ export interface ConversationStore<P> {
 }
 export interface StoreOptions<E, P> {
   readonly scope: ConversationScope;
-  readonly port: ConversationPort<E, P>;
+  readonly port: ConversationPort<E, P> & { readonly admit?: (body: import('@openpane/core').CommandBody) => void };
   readonly projection: Projection<E, P>;
   readonly drafts: DraftStoragePort;
   readonly createCommandId: () => string;

@@ -78,7 +78,9 @@ function reveal(update: () => void, after: () => void): void {
   }
 }
 
-export function BrowserApplication({ children, artifact, controller: supplied, connection = { kind: 'browser' }, suspended = false, catalogOnly = false, fixedChat = false, managedLifecycle = false, windowRecovery = null, placementNotice = null, settingsExtras, AgentControls = ComposerAgentControls, brand, customizations: customization = EMPTY_CUSTOMIZATIONS }: {
+export function BrowserApplication({ fileExport, onReload, children, artifact, controller: supplied, connection = { kind: 'browser' }, suspended = false, catalogOnly = false, fixedChat = false, managedLifecycle = false, windowRecovery = null, placementNotice = null, settingsExtras, AgentControls = ComposerAgentControls, brand, customizations: customization = EMPTY_CUSTOMIZATIONS }: {
+  readonly fileExport?: 'download' | 'copy-only' | undefined;
+  readonly onReload?: (() => void) | undefined;
   readonly brand?: ReactNode;
   readonly AgentControls?: ComponentType<import('../application/ComposerAgentControls.js').ComposerAgentControlsProps> | undefined;
   readonly settingsExtras?: ((snapshot: ApplicationSnapshot) => ReactNode) | undefined;
@@ -92,8 +94,8 @@ export function BrowserApplication({ children, artifact, controller: supplied, c
   readonly windowRecovery?: ReactNode;
   readonly placementNotice?: string | null;
 }) {
-  const { controller, snapshot: app } = useApplication(supplied, managedLifecycle);
-  useDisplayScope(catalogOnly ? null : app.active?.scope ?? null);
+  const { controller, snapshot: app } = useApplication(supplied, managedLifecycle, onReload);
+  useDisplayScope(catalogOnly || !app.active || controller.conversationActions(app.active).capabilities.displayRead.kind !== 'available' ? null : app.active.scope);
   // The new-conversation composer's text, and whether it is opening a conversation. While it opens, the new-conversation
   // screen stays up; the conversation replaces it in one step once its first message is on its way.
   const [customContentRestored, setCustomContentRestored] = useState(false);
@@ -247,12 +249,14 @@ export function BrowserApplication({ children, artifact, controller: supplied, c
   })() : null;
   // The footer carries the conversation's disclosure wherever its composer is on screen.
   const composerVisible = Boolean(activeConversation) && (((selectedView === 'chats' || selectedView === 'home' && homePaneOrder(home).includes('conversation')) && !slots.workspace) || (workspaceOpen && Boolean(slots.workspace)));
+  const sendAvailability = controller.capabilities?.send;
   const canStart = enabled && app.saved.pendingCreation === null && !opening;
   const conversation = catalogOnly ? <section className="chat-catalog-empty" aria-label="Chats in separate windows"><h1>Chats open in their own windows</h1><p>Choose a chat from the catalog or start a new chat with an available agent.</p></section> : slots.workspace ? <p data-openpane-part="status">This conversation is open in its extension workspace.</p> : activeConversation && !opening
     ? activeConversation
     : <NewConversation text={launchText} onText={setLaunchText} placeholder={presentation.placeholder} opening={opening}
         note={app.host.kind === 'ready' && !selected ? 'No agents are available to start a conversation.'
-          : app.host.kind !== 'ready' ? 'Connect to your local host, then start a conversation. Your chats and drafts stay here when you come back.' : null}
+          : app.host.kind !== 'ready' ? 'Connect to your local host, then start a conversation. Your chats and drafts stay here when you come back.'
+            : !selected?.commands.includes('send') ? sendAvailability && sendAvailability.kind !== 'available' ? sendAvailability.reason : 'This agent does not accept messages.' : null}
         canSend={canStart && Boolean(selected?.commands.includes('send')) && Boolean(launchText.trim())}
         onSend={() => void startConversation(selected?.id, true)}
         controls={<AgentControls agents={choices} agent={selected ?? null} hasConversation={false} enabled={canStart} onStartConversation={id => void startConversation(id, false)} {...(fixedChat ? {} : { onSetupAgent: setupAgent })} />} />;
@@ -346,8 +350,8 @@ export function BrowserApplication({ children, artifact, controller: supplied, c
         {connection.kind === 'native' && connection.controls}
         <button data-openpane-part="button" disabled={suspended || app.busy || Boolean(app.storageFailure)} onClick={() => connection.kind === 'native' ? connection.reconnect() : void controller.reconnect()}>Reconnect</button>
       </section>
-      {settingsExtras?.(app)}
-      <PersonalizationSettings state={personalization} customizations={customization} namespaces={custom.namespaces} />
+      {settingsExtras && <SettingsExtras render={settingsExtras} snapshot={app} />}
+      <PersonalizationSettings fileExport={fileExport} state={personalization} customizations={customization} namespaces={custom.namespaces} />
       <section className="settings-section"><h2>About this build</h2>{artifact}</section>
     </section>;
   // On the rail, outside the keyed conversation and outside the chats pane the shell hides while a workspace is open.
@@ -373,12 +377,16 @@ export function BrowserApplication({ children, artifact, controller: supplied, c
       <button data-openpane-part="button" type="button" data-openpane-essential="new-chat" disabled={!enabled || !app.active} onClick={() => void controller.create(app.active?.agent.id)}>New chat</button>
     </header>
     {personalizationNotice}{hostAlerts}{creationRecovery}{windowRecovery}{capturedTools}
-    {activeConversation ?? <section aria-label="Chat ownership"><p data-openpane-part="status" role="status">Waiting for this window's assigned editor.</p><button data-openpane-part="button" data-openpane-essential="retry-editor" type="button" onClick={() => window.location.reload()}>Retry assigned editor</button></section>}
+    {activeConversation ?? <section aria-label="Chat ownership"><p data-openpane-part="status" role="status">Waiting for this window's assigned editor.</p><button data-openpane-part="button" data-openpane-essential="retry-editor" type="button" disabled={!onReload} title={onReload ? undefined : 'Reload is unavailable in this embedding'} onClick={onReload}>Retry assigned editor</button></section>}
     <footer>{app.active ? <ConversationStatus active={app.active} /> : 'No editor ready'}</footer>
   </ThemeScope></AgentPresentationContext>;
-  return <AgentPresentationContext value={controller.presentation}><DesktopShell brand={brand} experience={experience?.manifest} contentPalette={experience ? contentPalette : undefined} appearance={resolvedAppearance} onRestoreAppearance={() => { if (experience && uiActions) void uiActions.restore(); else void personalizationSession.resetAppearance(); }} navigation={rail} activeView={selectedView} protectedContent={controls} composed defaultView={homeView} settingsView={settings}
+  return <AgentPresentationContext value={controller.presentation}><DesktopShell onReload={onReload} brand={brand} experience={experience?.manifest} contentPalette={experience ? contentPalette : undefined} appearance={resolvedAppearance} onRestoreAppearance={() => { if (experience && uiActions) void uiActions.restore(); else void personalizationSession.resetAppearance(); }} navigation={rail} activeView={selectedView} protectedContent={controls} composed defaultView={homeView} settingsView={settings}
     extensionsView={extensionsView} workspaceOpen={workspaceOpen} restoreMode="managed"
     onRestore={() => { setCustomContentRestored(true); void personalizationSession.restoreDefaultView(); setSelectedView('chats'); }}
     status={app.active ? <ConversationStatus active={app.active} /> : 'No conversation open'}
     buildLabel={composerVisible && app.active ? conversationPresentation(app.active.agent, agent, controller.presentation).footer : presentation.buildLabel} /></AgentPresentationContext>;
+}
+
+function SettingsExtras({ render, snapshot }: { readonly render: (snapshot: ApplicationSnapshot) => ReactNode; readonly snapshot: ApplicationSnapshot }) {
+  return render(snapshot);
 }

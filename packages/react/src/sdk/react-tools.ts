@@ -1,6 +1,6 @@
 import { parseUiExtensionPresentation, type UiExtensionPresentation } from './react.js';
 import { createFrontendToolGeneration } from './tools.js';
-import type { FrontendToolGeneration, FrontendToolGenerationOptions } from './tool-contracts.js';
+import type { FrontendToolGeneration, FrontendToolGenerationOptions } from '@openpane/sdk/frontend-tools';
 
 export interface UiExtensionGeneration {
   readonly generation: FrontendToolGeneration;

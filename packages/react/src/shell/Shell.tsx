@@ -32,7 +32,8 @@ export class ContentBoundary extends Component<ContentBoundaryProps, ContentStat
 
 function DefaultView() { return <section className="landing"><Text as="h1" variant="title">Conversation workspace</Text><Text>Connect a conversation source to begin.</Text></section>; }
 
-export function DesktopShell({ brand, experience, contentPalette, appearance, onRestoreAppearance, children, defaultView, settingsView, extensionsView, workspaceOpen = false, composed = false, protectedContent, navigation, activeView, onRestore, restoreMode = 'remount', status, buildLabel }: {
+export function DesktopShell({ onReload, brand, experience, contentPalette, appearance, onRestoreAppearance, children, defaultView, settingsView, extensionsView, workspaceOpen = false, composed = false, protectedContent, navigation, activeView, onRestore, restoreMode = 'remount', status, buildLabel }: {
+  readonly onReload?: (() => void) | undefined;
   readonly brand?: ReactNode;
   readonly experience?: ExperienceV2 | undefined;
   readonly contentPalette?: Readonly<Record<Appearance, ThemeColors>> | undefined;
@@ -64,7 +65,7 @@ export function DesktopShell({ brand, experience, contentPalette, appearance, on
       <details className="recovery-menu"><summary>View options</summary><nav aria-label="Recovery controls">
         <Button tone="secondary" onClick={() => { onRestore?.(); setView((current) => ({ kind: 'default', revision: current.kind === 'default' ? current.revision + 1 : 1 })); }}>Restore default view</Button>
         {onRestoreAppearance && <Button tone="secondary" onClick={onRestoreAppearance}>Restore default appearance</Button>}
-        <Button tone="secondary" onClick={() => window.location.reload()}>Reload app</Button>
+        <Button tone="secondary" disabled={!onReload} title={onReload ? undefined : 'Reload is unavailable in this embedding'} onClick={onReload}>Reload app</Button>
       </nav></details>
     </header>
     {navigation}

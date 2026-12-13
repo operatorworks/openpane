@@ -206,7 +206,7 @@ test('lazy transcript suspends locally, then replaces messages without replacing
 });
 
 test('overridden live conversation retains approval, Stop and uncertain recovery controls through failure and immediate disable', { timeout: 45_000 }, async t => {
-  const { build } = await import('esbuild'), { chromium } = await import('playwright');
+  const { build } = await import('./browser-build.mjs'), { chromium } = await import('playwright');
   const bundle = await build({ stdin: { contents: `import React from 'react'; import { createRoot } from 'react-dom/client'; import { flushSync } from 'react-dom';
     import { ConversationView } from './tests/application/reference-conversation.jsx';
     import { useDesktopCustomizations } from './packages/react/src/application/DesktopCustomizations.tsx';
@@ -220,7 +220,7 @@ test('overridden live conversation retains approval, Stop and uncertain recovery
       async setDraft(draft) { view = { ...view, draft }; publish(); },
       async cancel(runId) { window.calls.push(runId); view = { ...view, outbox: [{ command: { version: 1, scope, clientCommandId: 'original-stop', body: { kind: 'cancel', runId } }, draftRevision: null }] }; publish(); },
       async approve(pendingId, choiceId) { window.calls.push([pendingId, choiceId]); }, async retry(id) { window.calls.push(id); } };
-    const actions = { displayActionAvailability: { kind: 'unsupported', reason: 'Fixture has no display actions' }, async submit(operation) { await operation(); }, async reconcile() {}, commands: {} };
+    const actions = { capabilities: { list: { kind: 'available', value: true }, open: { kind: 'available', value: true }, observe: { kind: 'available', value: true }, send: { kind: 'available', value: true }, decide: { kind: 'available', value: true }, cancel: { kind: 'available', value: true }, status: { kind: 'available', value: true }, displayRead: { kind: 'available', value: true }, displayAction: { kind: 'unsupported', reason: 'Fixture has no display actions' } }, async submit(operation) { await operation(); }, async reconcile() {}, commands: {} };
     const active = { viewId: 'one', scope, store, agent: { imageInput: { kind: 'unsupported', reason: 'This model cannot read images.' }, commands: ['send', 'approve', 'cancel'], availability: { kind: 'ready' } } };
     function Broken() { throw new Error('Live failure'); }
     function Transcript() { const [broken, setBroken] = React.useState(false); return broken ? <Broken /> : <button onClick={() => setBroken(true)}>Fail live transcript</button>; }

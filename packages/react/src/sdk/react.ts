@@ -3,9 +3,9 @@ import type { ConversationOpenResult, ConversationDocument, ConversationPermissi
 import type { AgentDescriptor, ConversationProvider, ExtensionCallValue, ExtensionInstallationStatus } from '@openpane/contracts/service';
 import type { Transcript } from '@openpane/core/conversation';
 import { nonempty } from '@openpane/core/decode';
-import type { UiExtensionContext } from './tool-contracts.js';
+import type { UiExtensionContext } from '@openpane/sdk/frontend-tools';
 export type { ConversationOpenResult } from '@openpane/core';
-export type { FrontendToolContribution, FrontendToolContributions, UiExtensionContext } from './tool-contracts.js';
+export type { FrontendToolContribution, FrontendToolContributions, UiExtensionContext } from '@openpane/sdk/frontend-tools';
 import { behaviour } from '@openpane/sdk/extensions';
 import type { EXTENSION_SDK_VERSION, ExtensionLifetime, FrontendPlatform } from '@openpane/sdk/extensions';
 

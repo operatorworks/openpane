@@ -33,7 +33,7 @@ const bundle = await build({ stdin: { contents: `import React from 'react';
   globalThis.deliver = item => receive(item);
   const active = { store, viewId: 'view', scope, agent: { id: 'codex', label: 'Codex', runtime: { engine: 'codex', version: '1', format: 'jsonl' },
     imageInput: { kind: 'supported', format: 'png-jpeg-v1' }, commands: ['send'], availability: { kind: 'ready' } } };
-  const actions = { displayActionAvailability: { kind: 'unsupported', reason: 'Fixture has no display actions' }, submit: operation => operation().then(() => undefined), async readImage(imageId) { globalThis.reads.push(imageId); return globalThis.previewBytes; } };
+  const actions = { capabilities: { list: { kind: 'available', value: true }, open: { kind: 'available', value: true }, observe: { kind: 'available', value: true }, send: { kind: 'available', value: true }, decide: { kind: 'available', value: true }, cancel: { kind: 'available', value: true }, status: { kind: 'available', value: true }, displayRead: { kind: 'available', value: true }, displayAction: { kind: 'unsupported', reason: 'Fixture has no display actions' } }, submit: operation => operation().then(() => undefined), async readImage(imageId) { globalThis.reads.push(imageId); return globalThis.previewBytes; } };
   void store.connect();
   const root = createRoot(document.getElementById('conversation'));
   const render = () => root.render(<ConversationView active={{ ...active }} actions={actions} enabled={true} storageFailure="" />);

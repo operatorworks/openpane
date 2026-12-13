@@ -1,3 +1,4 @@
+import { assertNoServiceDependency } from '../../../scripts/lib/library-boundaries.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
@@ -60,9 +61,119 @@ test('unsupported operations return typed unavailability without calling transpo
 test('published browser runtime closes over public packages and excludes native, Node and service-specific inputs', async () => {
   const bundled = await build({ stdin: { contents: "import * as kit from '@openpane/react'; console.log(kit);", resolveDir: new URL('../../../', import.meta.url).pathname },
     bundle: true, write: false, platform: 'browser', metafile: true, logLevel: 'silent' });
-  for (const path of Object.keys(bundled.metafile.inputs)) assert(!/(?:node:|\/apps\/|@tauri|crew|birbcrew)/iu.test(path), path);
+  for (const path of Object.keys(bundled.metafile.inputs)) {
+    assertNoServiceDependency(path);
+    assert(!/(?:node:|\/apps\/|@tauri)/iu.test(path), path);
+  }
   const manifest = JSON.parse(await readFile(new URL('../../react/package.json', import.meta.url), 'utf8'));
   assert.equal(manifest.peerDependencies.react, '19.3.1');
   assert.equal(manifest.peerDependencies['react-dom'], '19.3.1');
   assert.deepEqual(Object.keys(manifest.dependencies), ['@openpane/core', '@openpane/shell', 'lit']);
+});
+
+test('qualified sessions preserve frozen adapter receivers and gate list/status', async () => {
+  let catalog = 0, reconcile = 0;
+  class Adapter {
+    #host = 'host';
+    async metadata() { return { hostId: this.#host, agents: [] }; }
+    async catalog() { catalog++; return []; }
+    async reconcile() { reconcile++; return null; }
+  }
+  const adapter = new Adapter();
+  // Own frozen methods exercise Proxy invariants as well as private-field receivers.
+  Object.defineProperty(adapter, 'metadata', { value: Adapter.prototype.metadata, enumerable: true });
+  Object.freeze(adapter);
+  const caps = { ...capabilities(), list: { kind: 'denied', reason: 'No catalog' }, status: { kind: 'unsupported', reason: 'No receipts' } };
+  const source = createConversationSource({ connection: adapter, authority, capabilities: caps, readDisplay: async () => [] });
+  const session = source.session(authority);
+  assert.equal((await session.metadata()).hostId, 'host');
+  await assert.rejects(session.catalog(), error => error.kind === 'unavailable' && error.feature === 'list');
+  await assert.rejects(session.reconcile(scope, 'id'), error => error.kind === 'unavailable' && error.feature === 'status');
+  assert.deepEqual([catalog, reconcile], [0, 0]);
+});
+
+test('source rejects foreign ports, captures target scope and cancels a pending read', async () => {
+  const f = fixture();
+  const caps = capabilities();
+  const foreign = createConversationSource({ connection: { ...f.connection, conversation: () => ({ scope: { ...scope, conversationId: 'foreign' } }) }, authority, capabilities: caps, readDisplay: async () => [] });
+  assert.throws(() => foreign.open(target, new AbortController().signal), /port scope mismatch/);
+  let finish, started;
+  const waiting = new Promise(resolve => { started = resolve; });
+  const source = createConversationSource({ connection: { ...f.connection, reconcile() { started(); return new Promise(resolve => { finish = resolve; }); } }, authority, capabilities: caps,
+    async readDisplay(captured) { await Promise.resolve(); assert.equal(captured.conversationId, 'chat'); return []; } });
+  const mutable = { ...scope };
+  const read = source.displayRead({ scope: mutable, authority }, new AbortController().signal);
+  mutable.conversationId = 'changed';
+  assert.equal((await read).kind, 'available');
+  const abort = new AbortController();
+  const status = source.status(target, 'id', abort.signal);
+  await waiting; abort.abort();
+  await assert.rejects(status, { name: 'AbortError' });
+  finish(null);
+});
+
+test('capability values are validated and captured from declared getters', async () => {
+  const f = fixture();
+  assert.throws(() => createConversationSource({ connection: f.connection, authority, capabilities: { ...capabilities(), list: { kind: 'invalid', reason: 'Invalid' } }, readDisplay: async () => [] }), /Invalid capability/);
+  const inherited = Object.create(capabilities());
+  const source = createConversationSource({ connection: f.connection, authority, capabilities: inherited, readDisplay: async () => [] });
+  assert.equal((await source.list({ hostId: scope.hostId, authority }, null, new AbortController().signal)).kind, 'available');
+});
+
+test('store admission reports typed unavailability before journaling and keeps revocation independent', async () => {
+  const { createConversationStore } = await import('@openpane/react/store');
+  const { storage, projection } = await import('../../../tests/client/support.mjs');
+  const f = fixture({ send: { kind: 'unsupported', reason: 'Read only' }, decide: { kind: 'unsupported', reason: 'No approvals' } });
+  const drafts = storage();
+  const opened = f.source.open(target, new AbortController().signal);
+  const store = createConversationStore({ scope, port: opened.value, projection, drafts, createCommandId: () => 'admission-test' });
+  await store.ready;
+  const writes = drafts.writes.length;
+  await assert.rejects(store.send('Keep this text'), error => error.kind === 'unavailable' && error.feature === 'send');
+  assert.equal(drafts.writes.length, writes);
+  assert.equal(f.commands.length, 0);
+  const command = { version: 1, scope, clientCommandId: 'revoke', body: { kind: 'revoke-permission', permissionId: 'permission', scope: 'conversation' } };
+  await opened.value.submit(command);
+  assert.equal(f.commands[0], command);
+  await store.dispose();
+});
+
+test('window composition rejects mismatched context and port before opening storage', async () => {
+  const { WindowRuntime } = await import('@openpane/react/application/window-runtime');
+  const source = () => { throw new Error('Source must not open'); };
+  const requestUi = async () => { throw new Error('Transport must not run'); };
+  assert.throws(() => new WindowRuntime({ role: 'chat' }, { createSource: source, requestUi, port: null }), /context and port mismatch/);
+  assert.throws(() => new WindowRuntime({ role: 'browser', capability: 'inline' }, { createSource: source, requestUi, port: { context: { role: 'main' } } }), /context and port mismatch/);
+  assert.throws(() => new WindowRuntime({ role: 'main', viewId: 'a' }, { createSource: source, requestUi, port: { context: { role: 'main', viewId: 'b' } } }), /context and port mismatch/);
+});
+
+test('window placement uses injected editor storage and retains its draft without IndexedDB', async () => {
+  const { WindowCoordinator } = await import('@openpane/react/application/window-coordinator');
+  assert.equal(typeof globalThis.indexedDB, 'undefined');
+  const calls = [], draft = { text: 'Memory draft survives placement' };
+  const binding = { kind: 'editing', scope, viewId: 'saved-memory-view', revision: 1, writerGeneration: 1 };
+  const editor = { viewId: binding.viewId, draft, editorBinding: () => binding, reserveHandoff: async () => binding };
+  const storage = {
+    async locateEditor(selected) { assert.deepEqual(selected, scope); calls.push('locate'); return { binding, legacyViewIds: [] }; },
+    async transferClosed(plan) { assert.equal(plan.sourceViewId, binding.viewId); calls.push('transfer'); return binding; },
+    async claimEditor(claim) { assert.equal(claim.viewId, binding.viewId); calls.push('claim'); return editor; },
+  };
+  const coordinator = new WindowCoordinator(null, () => 'browser:memory-fixture', storage);
+  const result = await coordinator.acquire({ scope, creation: false, agentId: 'agent', agentLabel: 'Agent', carryFrom: null, initialDraft: null },
+    { storage: { viewId: 'catalog' }, holds: () => false, async quiesce() { assert.fail('Catalog must stay owned'); }, async release() { assert.fail('Catalog must stay owned'); } });
+  assert.equal(result.kind, 'inline'); assert.equal(result.view.storage, editor);
+  assert.deepEqual(calls, ['locate', 'transfer', 'claim']);
+  assert.equal(result.view.storage.draft.text, 'Memory draft survives placement');
+});
+
+test('window runtime uses the injected appearance recovery storage without localStorage', async () => {
+  const { WindowRuntime } = await import('@openpane/react/application/window-runtime');
+  let reads = 0;
+  const runtime = new WindowRuntime({ role: 'browser', capability: 'inline' }, {
+    port: null, storage: { session: { getItem: () => null } },
+    recoveryStorage: { getItem() { reads++; return null; }, setItem() { assert.fail('No write before start'); }, removeItem() { assert.fail('No removal before start'); } },
+    createSource() { assert.fail('No source before start'); }, requestUi() { assert.fail('No request before start'); },
+  });
+  assert.equal(reads, 1);
+  assert.equal(runtime.ui.getSnapshot().localBuiltin, false);
 });

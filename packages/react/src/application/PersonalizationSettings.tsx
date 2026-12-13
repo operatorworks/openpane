@@ -20,7 +20,8 @@ function PreferenceCheckbox({ checked, onChange, children }: {
     void onChange(next).finally(() => setPending(null));
   }} />{children}</label>;
 }
-export function PersonalizationSettings({ state, customizations, namespaces }: {
+export function PersonalizationSettings({ state, customizations, namespaces, fileExport = 'download' }: {
+  readonly fileExport?: 'download' | 'copy-only' | undefined;
   readonly state: State; readonly customizations: readonly DesktopCustomization[]; readonly namespaces: readonly NamespaceActivation[];
 }) {
   const { session, document, saved } = state;
@@ -80,7 +81,7 @@ export function PersonalizationSettings({ state, customizations, namespaces }: {
       } else report('Reset or retry saved preferences before importing JSON.');
     } catch { if (intent === fileIntents.current[kind]) report('Could not read this file.'); }
   }
-  const nativeExport = location.protocol === 'tauri:' || '__TAURI_INTERNALS__' in window;
+  const nativeExport = fileExport === 'copy-only';
   function download() {
     if (nativeExport) return;
     const url = URL.createObjectURL(new Blob([exported], { type: 'application/json' }));
@@ -90,7 +91,7 @@ export function PersonalizationSettings({ state, customizations, namespaces }: {
   }
   return <>
     <section className="settings-section" aria-label="Appearance"><h2>Appearance</h2>
-      <p>Saved for this origin and browser profile. The Mac app, other workspaces and ports can have separate choices. Export/import moves choices manually.</p>
+      <p>Saved for this origin and browser profile. Other applications, workspaces and ports can have separate choices. Export/import moves choices manually.</p>
       <label data-openpane-part="field-label">Appearance mode <select data-openpane-part="select" aria-label="Appearance mode" value={document.appearance} onChange={event => {
         const appearance = event.target.value;
         if (appearance === 'system' || appearance === 'light' || appearance === 'dark') void perform(session.patchPreferences({ kind: 'appearance', appearance }));

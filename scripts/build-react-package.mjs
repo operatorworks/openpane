@@ -1,21 +1,30 @@
+import { assertNoServiceDependency } from './lib/library-boundaries.mjs';
 import { build } from 'esbuild';
 import ts from 'typescript-api';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, rmSync, cpSync } from 'node:fs';
 import { dirname, relative, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const directory = join(root, 'packages/react');
+// Keep the renderer's qualified Zod 3 realm distinct from Node consumers' Zod 4.
+const rendererRequire = createRequire(join(directory, 'package.json'));
+const zodRoot = dirname(rendererRequire.resolve('zod/package.json'));
+if (JSON.parse(readFileSync(join(zodRoot, 'package.json'), 'utf8')).version !== '3.25.76') throw new Error('Unqualified renderer Zod');
 const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'));
 const entries = Object.values(manifest.exports).filter(value => typeof value !== 'string').map(value => value.import.slice('./dist/'.length, -3));
 const external = ['@openpane/core', '@openpane/shell', 'react', 'react-dom', 'lit', 'lit-element', 'lit-html', '@lit/reactive-element', '@lit-labs/ssr-dom-shim', '@types/trusted-types'];
 const isExternal = specifier => external.some(name => specifier === name || specifier.startsWith(name + '/'));
 const output = await build({ absWorkingDir: directory, entryPoints: entries.map(name => `src/${name}.${existsSync(join(directory, `src/${name}.tsx`)) ? 'tsx' : 'ts'}`),
   outdir: 'dist', outbase: 'src', bundle: true, splitting: true, format: 'esm', platform: 'browser', target: 'es2023',
-  external, metafile: true, sourcemap: false, jsx: 'automatic', loader: { '.css': 'empty' }, logLevel: 'warning' });
+  external, alias: { zod: zodRoot }, metafile: true, sourcemap: false, jsx: 'automatic', loader: { '.css': 'empty' }, logLevel: 'warning' });
 for (const input of Object.keys(output.metafile.inputs)) {
-  if (/\b(?:node:|crew|birbcrew)\b/iu.test(input)) throw new Error(`Forbidden browser input: ${input}`);
+  assertNoServiceDependency(input);
+  if (/node:/iu.test(input) || relative(root, resolve(directory, input)).startsWith('apps/')) throw new Error(`Forbidden browser input: ${input}`);
 }
+const zodCopies = new Set(Object.keys(output.metafile.inputs).filter(input => input.includes('/zod/')).map(input => input.slice(0, input.lastIndexOf('/zod/') + '/zod'.length)));
+if (zodCopies.size !== 1) throw new Error('Renderer must bundle one qualified Zod instance');
 // Fold the complete declaration graph into the archive. Public core/shell and declared
 // React peers stay imports; all other declarations resolve from pinned build inputs.
 const declarations = new Map();
@@ -24,6 +33,7 @@ let next = 0;
 const options = { moduleResolution: ts.ModuleResolutionKind.NodeNext, module: ts.ModuleKind.NodeNext, target: ts.ScriptTarget.ES2023, jsx: ts.JsxEmit.ReactJSX };
 function fold(path, destination) {
   path = resolve(path);
+  if (relative(root, path).startsWith('apps/')) throw new Error('Application-private declaration input');
   const prior = declarations.get(path);
   if (prior) return prior;
   const target = destination ?? join(directory, 'dist/types', `${next++}.d.ts`);
@@ -81,10 +91,11 @@ for (const input of Object.keys(output.metafile.inputs)) {
       const pkg = JSON.parse(readFileSync(join(path, 'package.json'), 'utf8'));
       if (pkg.name && !pkg.name.startsWith('@openpane/')) {
         const license = readdirSync(path).find(name => /^licen[sc]e(?:\.|$)/iu.test(name));
-        if (!license) throw new Error(`Missing bundled license: ${pkg.name}`);
-        notices.set(`${pkg.name}@${pkg.version}`, readFileSync(join(path, license), 'utf8'));
+        const pinnedLicense = pkg.name === '@cfworker/json-schema' && pkg.version === '4.1.6' ? join(directory, 'licenses/cfworker-json-schema-LICENSE') : null;
+        if (!license && !pinnedLicense) throw new Error(`Missing bundled license: ${pkg.name}`);
+        notices.set(`${pkg.name}@${pkg.version}`, readFileSync(license ? join(path, license) : pinnedLicense, 'utf8'));
       }
-      break;
+      if (pkg.name) break;
     }
     path = dirname(path);
   }

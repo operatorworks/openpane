@@ -24,7 +24,7 @@ diff -u ios/Podfile.lock.expected ios/Podfile.lock >&2 || {
 {
   shasum -a 256 package.json package-lock.json ../package.json ios/Podfile ios/Podfile.lock \
     normalize-hermes.cjs metro.config.cjs ../../../package.json ../../../package-lock.json ../../../.node-version \
-    ../../../tsconfig.base.json ../../../packages/{core,theme,ui-primitives}/{package.json,tsconfig*.json}
-  find ../../../packages/{core,theme,ui-primitives}/{src,dist} -type f -exec shasum -a 256 {} +
+    ../../../tsconfig.base.json ../../../scripts/build-react-package.mjs ../../../scripts/lib/library-boundaries.mjs ../../../packages/{core,shell,contracts,protocol,sdk,react,ui-primitives}/{package.json,tsconfig*.json}
+  find ../../../packages/{core,shell,contracts,protocol,sdk,react,ui-primitives}/{src,dist} -type f -exec shasum -a 256 {} +
 } > .work/prepared-inputs.sha256.tmp
 mv .work/prepared-inputs.sha256.tmp .work/prepared-inputs.sha256

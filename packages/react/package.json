@@ -299,10 +299,6 @@
       "import": "./dist/shell/home-layout.js"
     },
     "./styles.css": "./dist/styles.css",
-    "./application/source-connection": {
-      "types": "./dist/application/source-connection.d.ts",
-      "import": "./dist/application/source-connection.js"
-    },
     "./source": {
       "types": "./dist/conversation-source.d.ts",
       "import": "./dist/conversation-source.js"
@@ -322,6 +318,10 @@
     "./sdk/draft-07": {
       "types": "./dist/sdk/draft-07.d.ts",
       "import": "./dist/sdk/draft-07.js"
+    },
+    "./application/window-storage": {
+      "types": "./dist/application/window-storage.d.ts",
+      "import": "./dist/application/window-storage.js"
     }
   },
   "scripts": {
@@ -346,7 +346,11 @@
     "fast-sha256": "1.3.0",
     "react-markdown": "10.1.0",
     "zod": "3.25.76",
-    "@cfworker/json-schema": "4.1.6"
+    "@cfworker/json-schema": "4.1.6",
+    "@openpane/contracts": "0.0.0",
+    "@openpane/protocol": "0.0.0",
+    "@openpane/sdk": "0.0.0",
+    "@a2ui/web_core": "0.17.0"
   },
   "peerDependenciesMeta": {
     "@types/react": {

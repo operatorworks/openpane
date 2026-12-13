@@ -19,8 +19,10 @@ test('core apps, packages, scripts and templates name no bundled service and the
   // Core names no service (docs/architecture/boundaries.md); each bundled extension's service stays under extensions/.
   for (const service of ['crew', 'coworker', 'crabber']) {
     assert.equal(grep(service, '--', 'apps', 'packages', 'scripts', 'templates',
-      ':(exclude)packages/adapter-tests/tests/types.test.mjs'), '', service);
+      ':(exclude)packages/adapter-tests/tests/types.test.mjs',
+      ':(exclude)scripts/lib/library-boundaries.mjs'), '', service);
   }
+  assert.match(grep('crew', '--', 'scripts/lib/library-boundaries.mjs'), /serviceDependency/, 'the only implementation exception is the unpublished verification policy');
   assert.match(grep('crew', '--', 'packages/adapter-tests/tests/types.test.mjs'), /example\.crew/, 'the search finds the one excluded fixture');
   assert.equal(grep('openbot', '--', '.', ':(exclude)docs/extensions/provider-contract.md',
     ':(exclude)tests/extensions/providers/conformance/boundaries.test.mjs'), '');

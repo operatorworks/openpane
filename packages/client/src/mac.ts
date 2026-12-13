@@ -6,8 +6,8 @@ import { ServiceError } from '@openpane/core';
 import type { ServiceConnection, ServiceRequest } from '@openpane/contracts/service';
 import { transcriptProjection } from '@openpane/core/conversation';
 import { createServiceConnection } from './service-engine.js';
-import { ServiceConnectionLost } from '@openpane/react/application/source-connection';
-import type { ServiceConnectionOptions } from '@openpane/react/application/source-connection';
+import { ServiceConnectionLost } from '@openpane/core';
+import type { ServiceConnectionOptions } from '@openpane/core';
 
 export type MacAccess = { readonly observation: string };
 export type MacNativeInvoke = (command: { readonly kind: 'connect' } | {

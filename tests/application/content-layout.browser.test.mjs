@@ -71,7 +71,7 @@ test('committed layout arranges selected transcript and nested action with prote
 });
 
 test('layout activation, initial and retained suspension preserve protected DOM and never duplicate extension trees', { timeout: 45_000 }, async t => {
-  const { build } = await import('esbuild'), { chromium } = await import('playwright');
+  const { build } = await import('./browser-build.mjs'), { chromium } = await import('playwright');
   const bundle = await build({ stdin: { contents: `import React from 'react'; import { createRoot } from 'react-dom/client'; import { flushSync } from 'react-dom';
     import './packages/react/src/application/application.css'; import './packages/react/src/shell/styles.css';
     import { DesktopShell } from './packages/react/src/shell/Shell.tsx';
@@ -91,7 +91,7 @@ test('layout activation, initial and retained suspension preserve protected DOM 
       async setDraft(draft) { view = { ...view, draft }; publish(); },
       async cancel(runId) { window.calls.push(runId); view = { ...view, outbox: [{ command: { version: 1, scope, clientCommandId: 'original-stop', body: { kind: 'cancel', runId } }, draftRevision: null }] }; publish(); },
       async approve(pendingId, choiceId) { window.calls.push([pendingId, choiceId]); }, async retry(id) { window.calls.push(id); } };
-    const actions = { displayActionAvailability: { kind: 'unsupported', reason: 'Fixture has no display actions' }, async submit(operation) { await operation(); }, async reconcile() {}, commands: {} };
+    const actions = { capabilities: { list: { kind: 'available', value: true }, open: { kind: 'available', value: true }, observe: { kind: 'available', value: true }, send: { kind: 'available', value: true }, decide: { kind: 'available', value: true }, cancel: { kind: 'available', value: true }, status: { kind: 'available', value: true }, displayRead: { kind: 'available', value: true }, displayAction: { kind: 'unsupported', reason: 'Fixture has no display actions' } }, async submit(operation) { await operation(); }, async reconcile() {}, commands: {} };
     const active = { viewId: 'one', scope, store, agent: { imageInput: { kind: 'unsupported', reason: 'This model cannot read images.' }, commands: ['send', 'approve', 'cancel'], availability: { kind: 'ready' } } };
     window.transcriptInstances = []; window.moduleInstances = []; let identity = 0;
     function Tracked({ kind }) { const [id] = React.useState(() => ++identity); React.useEffect(() => { window[kind + 'Instances'].push(id); }, []); return <p>{kind + ' content'}</p>; }

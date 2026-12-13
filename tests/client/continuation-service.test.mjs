@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createBrowserConnection } from '@openpane/client/service';
-import { ServiceProtocolError } from '@openpane/react/application/source-connection';
+import { ServiceProtocolError } from '@openpane/core';
 import { createMacConnection } from '@openpane/client/mac';
 import { parseServiceRequest } from '@openpane/contracts/service';
 

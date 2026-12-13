@@ -378,7 +378,7 @@ Controls are disabled when the conversation is unavailable, disconnected, busy, 
 Captured commands still validate the active conversation and availability at invocation; a saved callback cannot bypass those checks.
 The client owns command IDs, persisted intent, and retries of captured commands.
 The SDK supplies no second command identity mechanism and never retries arbitrary extension action callbacks.
-Theme and platform controls remain direct imports from `@openpane/react/theme` and `@openpane/react/primitives` or `/native`.
+Theme and platform controls remain direct imports from `@openpane/react/theme` and `@openpane/react/primitives` or `@openpane/ui-primitives/native`.
 
 ## Bundled in-repo extensions
 

@@ -14,6 +14,8 @@ const SHARED = Object.freeze({
 });
 const sharedPackage = specifier => Object.keys(SHARED).find(name => specifier === name || specifier.startsWith(`${name}/`));
 function sharedImport(specifier) {
+  // The application entry installs global UI styles; customization imports are modules.
+  if (specifier === '@openpane/react/styles.css') return false;
   const name = sharedPackage(specifier);
   return name && (SHARED[name].includes('*') || SHARED[name].includes(specifier.slice(name.length)));
 }

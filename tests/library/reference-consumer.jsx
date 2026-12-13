@@ -1,5 +1,7 @@
+import { StrictMode } from 'react';
+import { ComposerAgentControls } from '@openpane/react/application/ComposerAgentControls';
 import { createRoot } from 'react-dom/client';
-import { BrowserApplication, WindowApplication, ExperienceScope, createApplicationController, createConversationSource } from '@openpane/react';
+import { BrowserApplication, WindowApplication, ConversationView, ConversationSurface, Composer, ExperienceScope, createApplicationController, createConversationSource } from '@openpane/react';
 import { BrowserViewStorage } from '@openpane/react/application/browser-storage';
 import { PersonalizationProvider } from '@openpane/react/application/use-personalization';
 import { DesktopCustomizationProvider } from '@openpane/react/application/DesktopCustomizations';
@@ -12,7 +14,9 @@ const scope = { hostId: 'fixture-host', conversationId: 'packed-conversation' };
 const agent = { kind: 'provider', namespace: 'fixture', installationId: 'fixture-installation', providerAgentId: 'fixture-agent', protocolVersion: 'fixture-v1',
   id: 'fixture-agent', label: 'Offline fixture agent', commands: ['send', 'approve', 'cancel'], frontendOffers: 'unsupported', imageInput: { kind: 'unsupported', reason: 'Fixture has no image input' }, availability: { kind: 'ready' } };
 const messages = [{ messageId: 'first', revision: 1, role: 'assistant', text: 'Packed conversation fixture', complete: true }];
-let receive = null, cursor = 0, submissions = 0, actions = 0;
+let receive = null, cursor = 0, submissions = 0, actions = 0, selectedAgent = null, finishEdit = null, pendingEdit = false;
+let editorA = null, editorB = null;
+const lifetimes = new Map();
 const document = () => ({ domain: { ...transcriptProjection.initial(), messages: [...messages] }, decisions: {}, receipts: {} });
 const snapshot = () => ({ kind: 'snapshot', snapshot: { scope, projectionVersion: transcriptProjection.version, cursor: cursor++, document: document() } });
 const connection = {
@@ -36,7 +40,7 @@ const connection = {
     },
     async receipt() { return null; },
     watch(_request, listener) { receive = listener; let finish; const ended = new Promise(resolve => { finish = resolve; }); queueMicrotask(() => listener(snapshot()));
-      return { ended, close() { receive = null; finish({ kind: 'closed', cursor: cursor - 1, reason: 'Fixture observation closed' }); } }; },
+      return { ended, close() { if (receive === listener) receive = null; finish({ kind: 'closed', cursor: cursor - 1, reason: 'Fixture observation closed' }); } }; },
   }; },
 };
 const operation = { version: '1.0', createSurface: { surfaceId: 'packed-surface', catalogId: A2UI_CATALOG_ID, components: [
@@ -65,7 +69,52 @@ root.render(<ExperienceScope connection={transport} stageExperience={stageExperi
 </DesktopCustomizationProvider></PersonalizationProvider></ExperienceScope>);
 await controller.start();
 globalThis.packedConsumer = {
-  source, controller, get submissions() { return submissions; }, get actions() { return actions; },
+  source, controller, get selectedAgent() { return selectedAgent; }, get pendingEdit() { return pendingEdit; },
+  renderSurface(surfaceId, revision, text) {
+    const next = structuredClone(publication);
+    next.surfaceId = surfaceId; next.revision = revision;
+    next.event.content.a2ui_operations[0].createSurface.surfaceId = surfaceId;
+    next.event.content.a2ui_operations[0].createSurface.components[1].text = text;
+    root.render(<ConversationSurface publication={next} dispatch={async () => ({ kind: 'rejected', reason: 'Fixture' })} />);
+  },
+  picker() {
+    root.render(<Composer id="probe-composer" text="" onText={() => {}} placeholder="Probe" canSend={false} onSend={() => {}}
+      leading={<ComposerAgentControls agents={[agent, { ...agent, id: 'second-agent', label: 'Second fixture agent' }]} agent={agent} enabled hasConversation={false} onStartConversation={id => { selectedAgent = id; }} />} />);
+  },
+  draft(which) {
+    const active = controller.getSnapshot().active;
+    if (!editorA) {
+      let snapshotA = { ...active.store.getSnapshot(), draft: 'A original draft' };
+      editorA = { ...active.store, getSnapshot: () => snapshotA, subscribe: () => () => {},
+        setDraft(text) { pendingEdit = true; return new Promise(resolve => { finishEdit = () => { snapshotA = { ...snapshotA, draft: text }; resolve(); }; }); } };
+      const snapshotB = { ...active.store.getSnapshot(), draft: 'B original draft' };
+      editorB = { ...active.store, getSnapshot: () => snapshotB, subscribe: () => () => {} };
+    }
+    root.render(<ConversationView active={{ ...active, store: which === 'a' ? editorA : editorB }} actions={controller.conversationActions(active)} enabled storageFailure="" />);
+  },
+  finishDraft() { finishEdit(); },
+  lifecycle(which) {
+    if (!lifetimes.has(which)) {
+      const state = { closing: false, placementNotice: null, capabilityNotice: null, canRetryCreation: false, recovery: { kind: 'none' }, catalogOnly: false };
+      const runtime = { context: { role: 'browser', capability: 'inline' }, controller, ui: transport, starts: 0, closes: 0,
+        start() { this.starts++; }, close() { this.closes++; }, getSnapshot: () => state, subscribe: () => () => {} };
+      lifetimes.set(which, runtime);
+    }
+    root.render(<StrictMode><WindowApplication runtime={lifetimes.get(which)} stageExperience={stageExperience} /></StrictMode>);
+  },
+  lifetimes: () => Object.fromEntries([...lifetimes].map(([id, value]) => [id, { starts: value.starts, closes: value.closes }])),
+  async deniedDisplay() {
+    const denied = createConversationSource({ connection, authority: { id: 'denied-display-fixture' }, capabilities: { ...capabilities, displayRead: { kind: 'denied', reason: 'Fixture display read denied' }, send: { kind: 'unsupported', reason: 'Fixture message sending unavailable' } } });
+    const app = createApplicationController({ createSource: () => denied, ownedViewStorage: BrowserViewStorage, createId: () => crypto.randomUUID() });
+    await controller.dispose();
+    root.render(<ExperienceScope connection={transport} stageExperience={stageExperience}><PersonalizationProvider><DesktopCustomizationProvider>
+      <BrowserApplication controller={app} managedLifecycle />
+    </DesktopCustomizationProvider></PersonalizationProvider></ExperienceScope>);
+    await app.start(); await app.open(scope);
+    return app;
+  },
+  unmount: () => root.unmount(),
+  get submissions() { return submissions; }, get actions() { return actions; },
   open: () => controller.open(scope),
   async childWindow() {
     await controller.getSnapshot().active.store.setDraft('Draft survives child composition');

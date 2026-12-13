@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { createBrowserConnection } from '@openpane/client/service';
 import { ServiceError } from '@openpane/core';
-import { ServiceProtocolError } from '@openpane/react/application/source-connection';
+import { ServiceProtocolError } from '@openpane/core';
 import { parseServiceRequest, parseServiceResponse, parseServicePull, SERVICE_MAX_RESPONSE_BYTES } from '@openpane/contracts/service';
 
 const scope = { hostId: 'host', conversationId: 'conversation' };

@@ -2,8 +2,8 @@ import { canonicalJson, copyJson, parseRunIdentity, type ConversationScope, type
 import { record } from '@openpane/core/decode';
 import { behaviour, extensionNamespace, frontendPlatform } from '@openpane/sdk/extensions';
 import { compileParameters } from './schema.js';
-import type { FrontendTool, FrontendToolContribution, FrontendToolGeneration, FrontendToolGenerationOptions, FrontendToolActivation, FrontendToolOutcome, FrontendToolPin, FrontendToolPinOptions, FrontendToolRetentionOptions, RetainedFrontendTools } from './tool-contracts.js';
-export type * from './tool-contracts.js';
+import type { FrontendTool, FrontendToolContribution, FrontendToolGeneration, FrontendToolGenerationOptions, FrontendToolActivation, FrontendToolOutcome, FrontendToolPin, FrontendToolPinOptions, FrontendToolRetentionOptions, RetainedFrontendTools } from '@openpane/sdk/frontend-tools';
+export type * from '@openpane/sdk/frontend-tools';
 
 type Registered = { readonly definition: FrontendTool; call(args: unknown, conversation: ConversationScope): Promise<FrontendToolOutcome> };
 const refused = (code: Extract<FrontendToolOutcome, { kind: 'refused' }>['code']): FrontendToolOutcome => ({ kind: 'refused', code });

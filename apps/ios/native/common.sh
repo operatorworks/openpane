@@ -39,7 +39,7 @@ ios_source_snapshot() (
   set -o pipefail
   cd "$ios_native_root/../../.." || exit 1
   local paths=(apps/ios packages/core packages/shell packages/contracts packages/protocol packages/sdk packages/react packages/ui-primitives package.json package-lock.json
-    tsconfig.base.json .node-version scripts/check-toolchain.mjs openpane-ios)
+    tsconfig.base.json .node-version scripts/check-toolchain.mjs scripts/build-react-package.mjs scripts/lib/library-boundaries.mjs openpane-ios)
   local untracked
   untracked="$(mktemp)" || exit 1
   trap 'rm -f "$untracked"' EXIT

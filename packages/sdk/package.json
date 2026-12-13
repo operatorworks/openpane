@@ -11,6 +11,10 @@
     "./extensions": {
       "types": "./dist/extensions.d.ts",
       "import": "./dist/extensions.js"
+    },
+    "./frontend-tools": {
+      "types": "./dist/frontend-tools.d.ts",
+      "import": "./dist/frontend-tools.js"
     }
   },
   "files": [

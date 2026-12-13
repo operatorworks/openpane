@@ -23,7 +23,6 @@
   "dependencies": {
     "@openpane/contracts": "0.0.0",
     "fast-sha256": "1.3.0",
-    "@openpane/core": "0.0.0",
-    "@openpane/react": "0.0.0"
+    "@openpane/core": "0.0.0"
   }
 }

@@ -9,11 +9,12 @@ import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 
 const desktop = new URL('../../apps/desktop/', import.meta.url);
-const desktopRequire = createRequire(new URL('package.json', desktop));
+const renderer = new URL('../../packages/react/', import.meta.url);
+const rendererRequire = createRequire(new URL('package.json', renderer));
 
-test('A2UI SDK exposes strict NodeNext types and shares desktop dependencies', () => {
+test('A2UI SDK exposes strict NodeNext types and shares renderer dependencies', () => {
   execFileSync(process.execPath, [
-    fileURLToPath(new URL('./bin/tsc', pathToFileURL(desktopRequire.resolve('typescript/package.json')))), '--noEmit', '--strict', '--skipLibCheck', 'false',
+    fileURLToPath(new URL('./bin/tsc', pathToFileURL(rendererRequire.resolve('typescript/package.json')))), '--noEmit', '--strict', '--skipLibCheck', 'false',
     '--exactOptionalPropertyTypes', '--module', 'NodeNext', '--target', 'ES2023',
     fileURLToPath(new URL('tests/sdk-exports.mts', desktop)),
   ], { stdio: 'inherit' });
@@ -21,15 +22,15 @@ test('A2UI SDK exposes strict NodeNext types and shares desktop dependencies', (
   for (const symbol of [A2uiSurface, createComponentImplementation, Catalog, DataModel, MessageProcessor]) {
     assert.equal(typeof symbol, 'function');
   }
-  const fromCore = createRequire(desktopRequire.resolve('@a2ui/web_core'));
-  const fromRenderer = createRequire(desktopRequire.resolve('@a2ui/react'));
+  const fromCore = createRequire(rendererRequire.resolve('@a2ui/web_core'));
+  const fromRenderer = createRequire(rendererRequire.resolve('@a2ui/react'));
   const fromSchemaConverter = createRequire(fromCore.resolve('zod-to-json-schema'));
-  assert.equal(fromRenderer.resolve('@a2ui/web_core'), desktopRequire.resolve('@a2ui/web_core'));
+  assert.equal(fromRenderer.resolve('@a2ui/web_core'), rendererRequire.resolve('@a2ui/web_core'));
   assert.equal(fromSchemaConverter('zod/package.json').version, '3.25.76');
   for (const resolve of [fromCore, fromRenderer]) {
     assert.equal(resolve('zod/package.json').version, '3.25.76');
     for (const dependency of ['react', 'react-dom']) {
-      assert.equal(resolve.resolve(dependency), desktopRequire.resolve(dependency));
+      assert.equal(resolve.resolve(dependency), rendererRequire.resolve(dependency));
     }
   }
 });
@@ -55,7 +56,7 @@ test('A2UI React renders a custom catalog under CSP, updates a binding and dispa
     stdin: {
       contents: readFileSync(new URL('../a2ui/sdk-browser.tsx', import.meta.url), 'utf8'),
       loader: 'tsx',
-      resolveDir: fileURLToPath(desktop),
+      resolveDir: fileURLToPath(renderer),
     },
     jsx: 'automatic', bundle: true, write: false, format: 'esm',
   });

@@ -25,7 +25,7 @@ function inspectManifest(pkg) {
   assert(names.includes(pkg.name));
   assert(!pkg.private);
   assert.equal(pkg.license, 'MIT');
-  assert.deepEqual(Object.keys(pkg.devDependencies ?? {}).sort(), pkg.name === '@openpane/core' ? ['ajv'] : pkg.name === '@openpane/react' ? ['@a2ui/react', '@cfworker/json-schema', '@types/react', '@types/react-dom', 'fast-sha256', 'react-markdown', 'zod'].sort() : []);
+  assert.deepEqual(Object.keys(pkg.devDependencies ?? {}).sort(), pkg.name === '@openpane/core' ? ['ajv'] : pkg.name === '@openpane/react' ? ['@a2ui/react', '@a2ui/web_core', '@cfworker/json-schema', '@openpane/contracts', '@openpane/protocol', '@openpane/sdk', '@types/react', '@types/react-dom', 'fast-sha256', 'react-markdown', 'zod'].sort() : []);
   assert.deepEqual(pkg.peerDependencies, pkg.name === '@openpane/react' ? peers : undefined);
   assert.deepEqual(pkg.peerDependenciesMeta, pkg.name === '@openpane/react' ? { '@types/react': { optional: true }, '@types/react-dom': { optional: true } } : undefined);
   assert.equal(pkg.optionalDependencies, undefined);
@@ -104,7 +104,7 @@ import { applyA2uiBatch, A2UI_CATALOG_ID } from '@openpane/core/a2ui';
 import { createTheme } from '@openpane/core/tokens';
 if (applyA2uiBatch([{ version: '1.0', createSurface: { surfaceId: 'example', catalogId: A2UI_CATALOG_ID } }]).kind !== 'live') throw new Error('A2UI smoke failed');
 if (createTheme().appearance !== 'light') throw new Error('Token smoke failed');
-console.log('Every public runtime entry imported; A2UI validator and tokens work.');
+console.log('Every neutral public entry imported in Node; A2UI validator and tokens work.');
 `);
   run(process.execPath, ['imports.mjs']);
   writeFileSync(join(consumer, 'consumer.ts'), neutralImports + `
@@ -118,7 +118,7 @@ void process;
 // @ts-expect-error core/shell must not introduce React globals
 export type ForeignReact = React.ReactNode;
 `);
-  writeFileSync(join(consumer, 'all-entries.mjs'), imports);
+  writeFileSync(join(consumer, 'all-entries.mjs'), imports + `\nglobalThis.openpanePublicEntries = [${entries.map((_, index) => `entry${index}`).join(', ')}];\n`);
   writeFileSync(join(consumer, 'react-consumer.ts'), imports + `
 import type { ConversationSource, ConversationTarget } from '@openpane/react/source';
 export type ReactPorts = [ConversationSource, ConversationTarget];
@@ -151,7 +151,7 @@ void process;
   assert(png, 'public PNG must emit as a separate resource');
   assert.deepEqual(readFileSync(join(emittedAssets, png)), assetBytes);
   console.log('Public catalog image resolved and emitted through the installed archive export.');
-  await verifyReactConsumer({ consumer, root, run });
+  await verifyReactConsumer({ consumer, root, entryCount: entries.length });
   console.log('PASS: isolated archive closure, runtime imports, pure-ES and DOM types, browser bundle and rendered reference consumer.');
 } finally {
   rmSync(consumer, { recursive: true, force: true });

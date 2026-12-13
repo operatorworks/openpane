@@ -37,7 +37,7 @@ const bundle = await build({ stdin: { contents: `import React from 'react';
       document: { ...view.document, domain: { ...view.document.domain, activities, currentRun: run } } };
     for (const listener of listeners) listener();
   });
-  flushSync(() => root.render(<ConversationView active={active} actions={{ displayActionAvailability: { kind: 'unsupported', reason: 'Fixture has no display actions' } }} enabled={true} storageFailure="" />));`, resolveDir: root, loader: 'jsx' },
+  flushSync(() => root.render(<ConversationView active={active} actions={{ capabilities: { list: { kind: 'available', value: true }, open: { kind: 'available', value: true }, observe: { kind: 'available', value: true }, send: { kind: 'available', value: true }, decide: { kind: 'available', value: true }, cancel: { kind: 'available', value: true }, status: { kind: 'available', value: true }, displayRead: { kind: 'available', value: true }, displayAction: { kind: 'unsupported', reason: 'Fixture has no display actions' } } }} enabled={true} storageFailure="" />));`, resolveDir: root, loader: 'jsx' },
   bundle: true, write: false, format: 'iife', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' } });
 const css = (await Promise.all([
   'packages/react/src/primitives/styles.css', 'packages/react/src/shell/styles.css', 'packages/react/src/application/application.css',

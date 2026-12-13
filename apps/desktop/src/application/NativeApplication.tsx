@@ -33,7 +33,7 @@ export function NativeApplication() {
       const access = await macConnect(nativeInvoke);
       await current.current?.controller.dispose();
       if (!alive.current) return;
-      const controller = createApplicationController({ compatibility: SOLO_CLIENT_COMPATIBILITY, presentation: localAgentPresentation, createSource: options => localConversationSource(createMacConnection(access, nativeInvoke, options)), createId: () => crypto.randomUUID(),
+      const controller = createApplicationController({ compatibility: SOLO_CLIENT_COMPATIBILITY, presentation: localAgentPresentation, createSource: options => localConversationSource(createMacConnection(access, nativeInvoke, options), null), createId: () => crypto.randomUUID(),
         ownedViewStorage: { open: failure => BrowserViewStorage.reopen('native-mac-default', failure, { waitForPreviousDocument: true }), reopen: BrowserViewStorage.reopen } });
       current.current = { id: crypto.randomUUID(), controller };
       setSession(current.current);
@@ -51,11 +51,11 @@ export function NativeApplication() {
   </section>;
   if (personalization.readiness === 'loading') return <p data-openpane-part="status" role="status">Loading local preferences…</p>;
   return session
-    ? <BrowserApplication customizations={customizations} brand="OpenPane" settingsExtras={providerSettings} AgentControls={ComposerAgentControls} key={session.id} controller={session.controller} connection={{ kind: 'native', controls, reconnect: () => void connect() }} suspended={busy} />
+    ? <BrowserApplication fileExport="copy-only" onReload={() => window.location.reload()} customizations={customizations} brand="OpenPane" settingsExtras={providerSettings} AgentControls={ComposerAgentControls} key={session.id} controller={session.controller} connection={{ kind: 'native', controls, reconnect: () => void connect() }} suspended={busy} />
     : <ThemeScope appearance={personalization.document.appearance === 'system' ? undefined : personalization.document.appearance} className="desktop-shell"><Surface className="landing"><h1>Connect this Mac</h1>
         <p>Start the OpenPane host on this Mac, then reconnect.</p>
         {personalization.diagnostic && <p role="alert">{personalization.diagnostic}</p>}
         {controls}<button data-openpane-part="button" disabled={busy} onClick={() => void connect()}>Reconnect</button>
-        <details><summary>Appearance and local recovery</summary><PersonalizationSettings state={personalization} customizations={[]} namespaces={[]} /></details>
+        <details><summary>Appearance and local recovery</summary><PersonalizationSettings fileExport="copy-only" state={personalization} customizations={[]} namespaces={[]} /></details>
       </Surface></ThemeScope>;
 }

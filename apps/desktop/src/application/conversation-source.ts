@@ -10,19 +10,19 @@ const capabilities: ConversationCapabilities = {
   status: { kind: 'available', value: true }, displayRead: { kind: 'available', value: true },
   displayAction: { kind: 'available', value: true },
 };
-export function localConversationSource(connection: ServiceConnection): ConversationSource {
-  return createConversationSource({ connection, readDisplay: (scope, signal) => { const abort = new AbortController(); const cancel = () => abort.abort(); signal.addEventListener('abort', cancel, { once: true }); if (signal.aborted) cancel(); return readDisplay(scope, abort.signal).finally(() => signal.removeEventListener('abort', cancel)); }, authority: { id: 'openpane-host' }, capabilities });
+export function localConversationSource(connection: ServiceConnection, requestUi: typeof requestLocalUi | null = requestLocalUi): ConversationSource {
+  return createConversationSource({ connection, ...(requestUi ? { readDisplay: (scope, signal) => { const abort = new AbortController(); const cancel = () => abort.abort(); signal.addEventListener('abort', cancel, { once: true }); if (signal.aborted) cancel(); return readDisplay(requestUi, scope, abort.signal).finally(() => signal.removeEventListener('abort', cancel)); } } : {}), authority: { id: crypto.randomUUID() }, capabilities: { ...capabilities, displayRead: requestUi ? capabilities.displayRead : { kind: 'unsupported', reason: 'Display snapshots are unavailable through this native connection' } } });
 }
 
-async function readDisplay(scope: ConversationScope, signal: AbortSignal): Promise<readonly DisplayPublication[]> {
-  const context = parseUiContext(await requestLocalUi({ op: 'context' }, signal));
+async function readDisplay(requestUi: typeof requestLocalUi, scope: ConversationScope, signal: AbortSignal): Promise<readonly DisplayPublication[]> {
+  const context = parseUiContext(await requestUi({ op: 'context' }, signal));
   if (context.hostId !== scope.hostId) throw new Error('Display source host mismatch');
   const client = new DisplayClient(); client.profile(context.profileId, context.hostId); client.select(scope);
   for (let page = 0; page < 128; page++) {
     signal.throwIfAborted();
     const subscription = client.subscription();
     if (!subscription) throw new Error('Display subscription is unavailable');
-    const raw = await requestLocalUi({ op: 'display-list', subscription }, signal);
+    const raw = await requestUi({ op: 'display-list', subscription }, signal);
     const decoded = parseDisplayReply({ kind: 'page', page: raw }, subscription);
     client.accept(decoded);
     const view = client.getSnapshot();

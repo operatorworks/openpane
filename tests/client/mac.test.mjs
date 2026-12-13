@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ServiceError } from '@openpane/core';
-import { ServiceProtocolError } from '@openpane/react/application/source-connection';
+import { ServiceProtocolError } from '@openpane/core';
 import { createMacConnection, macConnect } from '@openpane/client/mac';
 import { RECORDED_RUNTIME } from '@openpane/contracts/runtimes';
 import { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION } from '@openpane/core';

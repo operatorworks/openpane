@@ -11,7 +11,7 @@ The root exports `BrowserApplication`, `ConversationView`, `ConversationStatus`,
 `AgentsPane`, `StatusPane`, `ExperienceScope`, `ThemeScope`, `ThemeProvider`,
 `useTheme`, `createApplicationController`, `createConversationSource`,
 `ConversationUnavailable`, `WindowRuntime`, `WindowCoordinator` and
-`WindowApplication`, plus their controller/source contracts and the shell-owned
+`WindowApplication`, plus their controller/source/storage contracts and the shell-owned
 `WindowPort`, `ShellTransport`, `NativeBridgeV1` and `VerifiedExperience` types.
 
 Focused entries:
@@ -60,3 +60,13 @@ external. `THIRD_PARTY_NOTICES.md` contains bundled dependency licenses. No
 service-specific adapter, provider credential, native transcript or Node runtime
 is included. Run `node scripts/verify-library-packages.mjs` from the repository
 to install archives outside the checkout and exercise the application in Chromium.
+
+Window composition accepts structural `WindowStoragePort`/`WindowViewStorage`;
+`browserWindowStorage` is the IndexedDB reference adapter. `DesktopWindowPort`
+and `DesktopWindowContext` name the retained reservation RPC protocol and are
+public types, distinct from the O3 shell `WindowPort.openWindow` contract. The
+embedding app supplies `onReload`/runtime `reload` and preference `fileExport`
+policy. Source display-read capabilities gate both subscription and rendering.
+The opened `ConversationSourcePort.admit` prevents unsupported commands from
+creating journal or captured-tool entries. Neutral service errors/options are
+owned by `@openpane/core`, so service-only consumers do not install React.

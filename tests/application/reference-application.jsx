@@ -20,7 +20,7 @@ export function BrowserApplication(props) {
   const [controller] = useState(() => props.controller ?? createApplicationController({
     compatibility: SOLO_CLIENT_COMPATIBILITY, presentation: localAgentPresentation, createSource: options => localConversationSource(createBrowserConnection(options)), ownedViewStorage: BrowserViewStorage, createId: () => crypto.randomUUID(),
   }));
-  return <Application brand="OpenPane" settingsExtras={providerSettings} AgentControls={ComposerAgentControls} {...props} controller={controller} />;
+  return <Application onReload={() => window.location.reload()} brand="OpenPane" settingsExtras={providerSettings} AgentControls={ComposerAgentControls} {...props} controller={controller} />;
 }
 export function ExperienceScope({ connection: supplied, ...props }) {
   const [connection] = useState(() => supplied ?? new UiConnection(requestLocalUi));
@@ -28,4 +28,4 @@ export function ExperienceScope({ connection: supplied, ...props }) {
 }
 export function WindowApplication(props) { return <Window brand="OpenPane" settingsExtras={providerSettings} AgentControls={ComposerAgentControls} {...props} stageExperience={stageLocalExperience} />; }
 
-export function DesktopShell(props) { return <Shell brand="OpenPane" defaultView={<LocalDefaultView />} {...props} />; }
+export function DesktopShell(props) { return <Shell onReload={() => window.location.reload()} brand="OpenPane" defaultView={<LocalDefaultView />} {...props} />; }

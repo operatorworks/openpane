@@ -2,7 +2,6 @@ import { desktopSourceModules } from './desktop-source-modules.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { readFile } from 'node:fs/promises';
 import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 
@@ -21,7 +20,7 @@ async function fixture(t, { captureRuntimeFactory = false } = {}) {
     ...(captureRuntimeFactory ? [{ name: 'actual-runtime-factory', setup(builder) {
       builder.onResolve({ filter: /^\.\/application-controller\.js$/ }, args => args.importer.endsWith('/window-runtime.ts') ? { path: 'captured-controller', namespace: 'runtime-factory' } : undefined);
       builder.onLoad({ filter: /.*/, namespace: 'runtime-factory' }, () => ({ contents: `import { createApplicationController as create } from ${JSON.stringify(`${root}packages/react/src/application/application-controller.ts`)}; export function createApplicationController(deps) { globalThis.runtimeFactory = deps.ownedViewStorage; return create(deps); }`, resolveDir: root }));
-      builder.onLoad({ filter: /\/window-runtime\.ts$/ }, async args => ({ contents: (await readFile(args.path, 'utf8')).replaceAll('window.location.reload()', 'globalThis.recordReload()'), loader: 'ts', resolveDir: `${root}packages/react/src/application` }));
+
     } }] : []),
   ] });
   const browser = await chromium.launch(); t.after(() => browser.close()); const page = await browser.newPage();
@@ -544,7 +543,7 @@ test('a native child can reclaim its editor after close completion fails while m
     const childSeed = await seed(b, 'native-child-reload-view', 'native-child', 'Exact child before reload'); await globalThis.recordNativeEditorOrigin(childSeed.editorBinding(), 'native-child'); const initial = childSeed.editorBinding(); await childSeed.close();
     const catalog = await S.reopen(catalogId, () => {}, { catalog: true }); await catalog.saveNavigation('host', a); await catalog.close();
     const reserved = { scope: b, viewId: initial.viewId, label: 'native-child', transitionId: 'native-child-move', creationAgentId: null, phase: 'target-ready', bindingRevision: initial.revision, writerGeneration: initial.writerGeneration };
-    const childRuntime = new globalThis.WindowRuntime({ role: 'chat', version: 1, label: 'native-child', brokerInstance: 'broker', documentIncarnation: 'child-old', viewId: initial.viewId, reservation: reserved, liveRelay: true });
+    const childRuntime = new globalThis.WindowRuntime({ role: 'chat', version: 1, label: 'native-child', brokerInstance: 'broker', documentIncarnation: 'child-old', viewId: initial.viewId, reservation: reserved, liveRelay: true }, { reload: () => globalThis.recordReload() });
     const child = globalThis.controllerFixture({ fixedScope: b, placement: childRuntime.coordinator }); Object.defineProperties(child.storage, Object.getOwnPropertyDescriptors(globalThis.runtimeFactory)); childRuntime.controller = child.app;
     const closeCommands = []; childRuntime.port.request = async command => { closeCommands.push({ kind: command.kind, attemptId: command.attemptId }); if (command.attemptId !== 'fixture-child-close') throw new Error('Wrong native close attempt identity'); if (command.kind === 'close-ready') throw new Error('Recorded close completion failure'); if (command.kind === 'close-cancelled') return { ok: true }; throw new Error(command.kind); };
     let mainRuntime, main;

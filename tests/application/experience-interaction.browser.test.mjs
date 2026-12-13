@@ -270,7 +270,7 @@ test('inserting a full-trust module control does not give it authority over the 
 
 
 test('selective disable withdraws only its ready tool namespace before palette hashing finishes', { timeout: 45000 }, async t => {
-  const { build } = await import('esbuild');
+  const { build } = await import('./browser-build.mjs');
   const source = await build({ stdin: { resolveDir: root, loader: 'jsx', contents: `
     import React from 'react'; import {createRoot} from 'react-dom/client';
     import {PersonalizationSession} from './packages/react/src/application/use-personalization.tsx';

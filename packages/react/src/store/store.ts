@@ -225,7 +225,9 @@ export function createConversationStore<E, P>(options: StoreOptions<E, P>): Conv
     const entry = await enqueue(async () => {
       await edits;
       requireCompatible();
-      const id = createCommandId(), intent = body ?? composerBody();
+      const intent = body ?? composerBody();
+      port.admit?.(intent);
+      const id = createCommandId();
       if (local.outbox.some(value => value.command.clientCommandId === id) || local.frontendSends.some(value => value.command.clientCommandId === id) || Object.hasOwn(view.document.receipts, id)) throw new Error('Command ID generator reused an existing ID');
       const capture = intent.kind === 'send' ? options.frontend?.capture(id) : null;
       try {

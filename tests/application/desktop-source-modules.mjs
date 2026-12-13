@@ -9,7 +9,10 @@ export const desktopSourceModules = {
       const key = args.path === '@openpane/react' ? '.' : '.' + args.path.slice('@openpane/react'.length);
       const entry = manifest.exports[key];
       if (!entry) throw new Error(`Unknown React fixture entry: ${args.path}`);
-      if (typeof entry === 'string') return { path: `${root}packages/react/src/shell/styles.css` };
+      if (typeof entry === 'string') {
+        if (key !== './styles.css') throw new Error(`Unsupported React fixture resource: ${key}`);
+        return { path: `${root}packages/react/src/shell/styles.css` };
+      }
       const base = `${root}packages/react/src/${entry.import.slice('./dist/'.length, -3)}`;
       const path = [base + '.ts', base + '.tsx'].find(path => existsSync(path));
       if (!path) throw new Error(`React fixture source is missing: ${key}`);

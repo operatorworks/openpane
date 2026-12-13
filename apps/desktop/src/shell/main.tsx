@@ -7,4 +7,4 @@ import { NativeApplication } from '../application/NativeApplication.js';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Desktop root container is missing');
-createRoot(container).render(<PersonalizationProvider><DesktopCustomizationProvider>{location.protocol === 'tauri:' ? <NativeApplication /> : <DesktopShell brand="OpenPane" defaultView={<LocalDefaultView />} />}</DesktopCustomizationProvider></PersonalizationProvider>);
+createRoot(container).render(<PersonalizationProvider><DesktopCustomizationProvider>{location.protocol === 'tauri:' ? <NativeApplication /> : <DesktopShell onReload={() => window.location.reload()} brand="OpenPane" defaultView={<LocalDefaultView />} />}</DesktopCustomizationProvider></PersonalizationProvider>);

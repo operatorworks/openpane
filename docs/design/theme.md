@@ -10,7 +10,7 @@ Neither package depends on the host or an agent adapter.
 
 ## Desktop modules
 
-Import `@openpane/ui-primitives/styles.css` once in the desktop entry.
+Import `@openpane/react/styles.css` once in the desktop entry.
 Wrap a module in `ThemeScope` from `@openpane/react/primitives`.
 The outer scope follows system appearance and reduced motion unless you provide explicit values.
 Nested scopes inherit those choices.

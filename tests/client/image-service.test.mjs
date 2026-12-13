@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { createBrowserConnection } from '@openpane/client/service';
-import { ServiceProtocolError } from '@openpane/react/application/source-connection';
+import { ServiceProtocolError } from '@openpane/core';
 import { createMacConnection } from '@openpane/client/mac';
 import { canonicalJson, parseCommand } from '@openpane/core';
 import { parseServiceRequest, parseServiceResponse, SERVICE_MAX_RESPONSE_BYTES } from '@openpane/contracts/service';

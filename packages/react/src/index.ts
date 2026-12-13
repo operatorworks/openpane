@@ -14,5 +14,9 @@ export { WindowApplication } from './application/WindowApplication.js';
 export { ThemeProvider, useTheme } from './theme.js';
 export { ThemeScope } from './primitives/desktop.js';
 export type { WindowPort, ShellTransport, NativeBridgeV1, VerifiedExperience } from '@openpane/shell';
-export { createConversationSource, ConversationUnavailable } from './conversation-source.js';
-export type { ConversationSource, ConversationAuthority, ConversationTarget, ConversationCapabilities, ConversationFeature } from './conversation-source.js';
+export { CONVERSATION_FEATURES, createConversationSource, ConversationUnavailable } from './conversation-source.js';
+export type { ConversationSource, ConversationSourcePort, ConversationAuthority, ConversationTarget, ConversationCapabilities, ConversationFeature } from './conversation-source.js';
+
+export { browserWindowStorage } from './application/window-storage.js';
+export type { WindowStoragePort, WindowViewStorage } from './application/window-storage.js';
+export type { DesktopWindowPort, DesktopWindowContext } from './application/window-context.js';

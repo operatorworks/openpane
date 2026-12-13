@@ -21,7 +21,7 @@ test('packed tools consumer resolves its dependency and types without DOM', asyn
         'npm',
         [
           'pack',
-          './packages/react', './packages/core', './packages/shell', './node_modules/@ag-ui/core', './node_modules/zod',
+          './packages/react', './packages/core', './packages/shell', './node_modules/@ag-ui/core', './node_modules/zod', './node_modules/react', './node_modules/react-dom', './node_modules/scheduler', './node_modules/@types/react', './node_modules/@types/react-dom', './node_modules/csstype',
           '--json',
           '--ignore-scripts',
           '--pack-destination',
@@ -169,6 +169,7 @@ test('root and react bundles exclude the validator', async () => {
       metafile: true,
       external: ['react'],
     });
+    assert.equal(result.outputFiles.some(file => file.text.includes('Invalid draft-07 schema')), false);
     assert.equal(
       Object.keys(result.metafile.inputs).some((path) => (/@cfworker\/json-schema|node_modules\/(?:zod|ajv)\//u.test(path))),
       false,

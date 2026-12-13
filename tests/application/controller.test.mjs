@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createFrontendToolGeneration } from '@openpane/react/tools';
 import { ServiceError } from '@openpane/core';
-import { ServiceConnectionLost } from '@openpane/react/application/source-connection';
+import { ServiceConnectionLost } from '@openpane/core';
 import { CLAUDE_SDK_RUNTIMES, CODEX_RUNTIME, CODEX_SDK_RUNTIME, PI_RUNTIME, RECORDED_RUNTIME } from '@openpane/contracts/runtimes';
 import { applicationEnabled } from '@openpane/react/application/application-controller';
 import { scope, empty, deferred, fixture } from './controller-fixture.mjs';

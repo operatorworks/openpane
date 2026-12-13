@@ -114,3 +114,18 @@ O3 still owns signed experience loading. This extraction injects the existing
 local host's validated resource-loading path into ExperienceScope; it does not
 claim signed revision or database-restore conformance. The remaining H5 gates
 above are unchanged.
+
+The source's `ConversationSourcePort.admit` checks local capability admission before
+the single store reserves a command ID or creates an outbox/frontend capture entry.
+Permission revocation remains distinct from approval decisions. Qualified sessions
+apply the same listing/status capability checks as the explicit source methods.
+
+`WindowStoragePort` and `WindowViewStorage` expose structural editor storage for
+window runtime/coordinator composition; `browserWindowStorage` is the IndexedDB
+reference implementation. `UiConnection` accepts `UiRecoveryStorage` separately
+from its request transport. `DesktopWindowPort` is the retained native reservation
+RPC/event port, publicly exported for composing the existing app protocol. It is
+distinct from shell-owned `WindowPort.openWindow`, whose implementation is O3.
+The runtime validates that its native context and injected port identify the same
+document. `onReload`/runtime `reload` and preference `fileExport` let the embedding
+app own document navigation and native download policy.

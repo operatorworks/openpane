@@ -1,7 +1,7 @@
 import { transcriptProjection } from '@openpane/core/conversation';
 import type { ServiceConnection } from '@openpane/contracts/service';
 import { createServiceConnection } from './service-engine.js';
-import type { ServiceConnectionOptions } from '@openpane/react/application/source-connection';
+import type { ServiceConnectionOptions } from '@openpane/core';
 
 export type { ServiceConnection, ServiceMetadata } from '@openpane/contracts/service';
 
