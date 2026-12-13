@@ -78,7 +78,7 @@ export function Composer({ id, label = 'Message', text, onText, placeholder, rea
   }
   return <form ref={form} className="composer" data-openpane-part="composer" data-drop={drop} onSubmit={submit}>
     {above}
-    <label data-openpane-part="field-label" htmlFor={id}>{label}</label>
+    <label className="composer-message-label" data-openpane-part="field-label" htmlFor={id}>{label}</label>
     <textarea data-openpane-part="textarea" data-openpane-essential="composer" ref={field} id={id} value={text} onChange={event => onText(event.target.value)} readOnly={readOnly} placeholder={placeholder} rows={1} />
     {below}
     <div className="composer-footer" data-openpane-part="toolbar">

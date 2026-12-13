@@ -14,7 +14,7 @@ import { IndependentDraftsError } from './view-state.js';
 import type { ViewStorageFactory } from './view-state.js';
 import { ChildUiConnection, NativeMainUiRelay } from './native-ui-relay.js';
 import { UiConnection } from './ui-connection.js';
-import type { UiTransport, RecoveryResult, UiRecoveryStorage } from './ui-connection.js';
+import type { UiTransport, RecoveryResult, UiRecoveryStorage, UiPresenceStorage } from './ui-connection.js';
 import type { RecoveryOriginator, UiRecoveryHost } from './ui-recovery.js';
 import { sameNativeAttempt, childPlacementResult, type DesktopWindowPort, parseNativePlacementIntent, parseNativeReservation, parseEditorRecoveryGrant, parseNativeWindowLookup } from './window-context.js';
 import type { DesktopWindowContext, NativePlacementIntent, NativeReservation } from './window-context.js';
@@ -213,7 +213,7 @@ export class WindowRuntime {
   private pendingIntent: { readonly requestId: string; readonly result: Extract<ConversationOpenResult, { readonly kind: 'pending' }> } | null = null;
   private lastPlacement: ConversationOpenResult | null = null;
   readonly context: DesktopWindowContext;
-  constructor(deps: { readonly recoveryStorage?: UiRecoveryStorage; readonly reload: () => void; readonly storage?: WindowStoragePort; readonly presentation?: AgentPresentationPort; readonly compatibility?: import('../store/index.js').ClientCompatibility; readonly createSource: (options: ServiceConnectionOptions) => ConversationSource; readonly port: DesktopWindowPort | null; readonly requestUi: (request: unknown, signal: AbortSignal) => Promise<unknown> }) {
+  constructor(deps: { readonly presenceStorage?: UiPresenceStorage; readonly recoveryStorage?: UiRecoveryStorage; readonly reload: () => void; readonly storage?: WindowStoragePort; readonly presentation?: AgentPresentationPort; readonly compatibility?: import('../store/index.js').ClientCompatibility; readonly createSource: (options: ServiceConnectionOptions) => ConversationSource; readonly port: DesktopWindowPort | null; readonly requestUi: (request: unknown, signal: AbortSignal) => Promise<unknown> }) {
     const context: DesktopWindowContext = deps.port?.context ?? { role: 'browser', capability: 'inline' };
     this.context = context;
     this.port = deps.port;
@@ -278,7 +278,7 @@ export class WindowRuntime {
       this.ui = new UiConnection(deps.requestUi, undefined, async (ui: UiContextV1) => {
         const viewId = await assignedView;
         return { role: 'main', profileId: ui.profileId, hostId: ui.hostId, viewId, brokerInstance: `browser:${viewId}`, label: browserLabel(), documentIncarnation: incarnation };
-      }, false, deps.recoveryStorage);
+      }, false, deps.recoveryStorage, deps.presenceStorage);
     }
   }
   private configurePlacementTracking(): void {

@@ -14,6 +14,8 @@ export const sameFailureDelivery = (failed: UiClientSnapshot, current: UiClientS
   sameDelivery(failed, current) && (!failed.envelope || !current.envelope || failed.envelope.requestId === current.envelope.requestId);
 
 export type UiRecoveryStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+/** Durable monotonic window-presence sequences, independent of recovery receipts. */
+export type UiPresenceStorage = Pick<Storage, 'getItem' | 'setItem'>;
 export const browserUiRecoveryStorage: UiRecoveryStorage = {
   getItem: key => localStorage.getItem(key),
   setItem: (key, value) => localStorage.setItem(key, value),
@@ -101,7 +103,7 @@ export class UiConnection {
   private recoveryRequest: { readonly action: RecoveryAction; readonly promise: Promise<RecoveryResult> } | null = null;
   private recoveryCompletion: { readonly recovery: Extract<UiRecovery, { readonly kind: 'reserved' }>; readonly promise: Promise<RecoveryCompletion> } | null = null;
   constructor(private readonly request: (request: unknown, signal: AbortSignal) => Promise<unknown>, private readonly relay: NativeUiRelayPort = noChildUiRelay,
-    private readonly identify?: (context: UiContextV1) => Promise<WindowContext>, private readonly nativePlacement = false, private readonly recoveryStorage: UiRecoveryStorage = browserUiRecoveryStorage) {
+    private readonly identify?: (context: UiContextV1) => Promise<WindowContext>, private readonly nativePlacement = false, private readonly recoveryStorage: UiRecoveryStorage = browserUiRecoveryStorage, private readonly presenceStorage: UiPresenceStorage = browserUiRecoveryStorage) {
     try {
       const cached = this.recoveryStorage.getItem(UI_RECOVERY_KEY);
       if (cached) {
@@ -130,9 +132,9 @@ export class UiConnection {
     if (!this.identify || !context?.brokerInstance.startsWith('browser:')) return ++this.sequence;
     const key = `openpane.uiPresence:${JSON.stringify([context.hostId, context.profileId, context.viewId])}`;
     return navigator.locks.request(key, () => {
-      const prior = this.recoveryStorage.getItem(key), sequence = prior === null ? 0 : count(Number(prior));
+      const prior = this.presenceStorage.getItem(key), sequence = prior === null ? 0 : count(Number(prior));
       if (sequence === Number.MAX_SAFE_INTEGER) throw new Error('Window presence sequence exhausted');
-      this.recoveryStorage.setItem(key, String(sequence + 1)); return sequence + 1;
+      this.presenceStorage.setItem(key, String(sequence + 1)); return sequence + 1;
     });
   }
   private recoveryBelongsTo(host: UiRecoveryHost): boolean {
