@@ -1,6 +1,6 @@
 import { commandFeature } from '../conversation-source.js';
 import { useExperience } from './experience-state.js';
-import { createTheme, type Appearance, type ThemeColors } from '@openpane/core/tokens';
+import { createTheme, palettes, type Appearance, type ThemeColors } from '@openpane/core/tokens';
 import { ThemeProvider, useTheme } from '../theme.js';
 import { toCssVariables } from '../primitives/desktop.js';
 import type { CapabilityResult } from '@openpane/shell';
@@ -279,7 +279,7 @@ function ConversationViewContent({ composerId: suppliedComposerId, contentPalett
   </div>;
 
   const inherited = useTheme();
-  const builtin = createTheme({ colors: contentPalette?.[inherited.appearance] ?? inherited.colors }, inherited);
+  const builtin = createTheme({ colors: contentPalette ? experience ? contentPalette[inherited.appearance] : palettes[inherited.appearance] : inherited.colors }, inherited);
   return <ThemeProvider colors={builtin.colors}><section style={toCssVariables(builtin)} className="aui-theme conversation-panel" data-openpane-part="chat-window" data-appearance={builtin.appearance} data-reduced-motion={builtin.reducedMotion} aria-label="Conversation" data-empty={empty ? 'true' : undefined} {...dropHandlers}>
     <header className="visually-hidden"><p className="eyebrow">{presentation.conversationLabel ?? 'CONVERSATION'}</p><h1>Your conversation</h1><p className="agent-label">{active.agent.label}</p><p className="scope-label">{active.scope.conversationId}</p></header>
     {active.agent.availability.kind === 'unavailable' && <p data-openpane-part="status" role="status">{active.agent.availability.reason} Saved history remains available.</p>}
