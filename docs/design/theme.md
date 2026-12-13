@@ -20,7 +20,6 @@ Nested scopes can request reduced motion but cannot re-enable motion that their 
 
 ```tsx
 import { Button, Text, TextField, ThemeScope } from '@openpane/react/primitives';
-import '@openpane/react/styles.css';
 
 export function ComposerExample() {
 	return <ThemeScope>
