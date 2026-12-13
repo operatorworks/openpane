@@ -2868,9 +2868,9 @@ test('a denied catalog does not turn a restored editor into failed placement', a
 test('target opening denial preserves the original editor before placement', async t => {
   let placements = 0;
   const f = fixture({ createSource: connection => { const source = policySource(connection); return { ...source, open(target, signal) { return target.scope.conversationId === 'denied' ? { kind: 'denied', reason: 'Target refused' } : source.open(target, signal); } }; },
-    placement: { async acquire() { placements++; return { kind: 'detached' }; } } });
-  t.after(() => f.app.dispose()); await f.app.start();
-  const before = f.app.getSnapshot().active;
+    placement: { async acquire(request) { placements++; return request.scope.conversationId === scope.conversationId ? { kind: 'inline', view: { kind: 'owned', viewId: 'original-view' } } : { kind: 'detached' }; } } });
+  t.after(() => f.app.dispose()); f.views.set('original-view/host', { ...empty(), route: scope }); await f.app.start(); placements = 0;
+  const before = f.app.getSnapshot().active; assert.ok(before);
   const result = await f.app.open({ ...scope, conversationId: 'denied' });
   assert.equal(result.kind, 'refused'); assert.match(result.reason, /Target refused/);
   assert.equal(placements, 0); assert.equal(f.app.getSnapshot().active, before);
