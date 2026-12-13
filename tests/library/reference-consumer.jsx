@@ -44,7 +44,8 @@ const connection = {
   }; },
 };
 const operation = { version: '1.0', createSurface: { surfaceId: 'packed-surface', catalogId: A2UI_CATALOG_ID, components: [
-  { id: 'root', component: 'Column', children: ['title', 'action'] },
+  { id: 'root', component: 'Column', children: ['title', 'image', 'action'] },
+  { id: 'image', component: 'Image', assetId: 'openpane-mark', alt: 'Catalog mark' },
   { id: 'title', component: 'Text', text: 'Packed A2UI surface' },
   { id: 'action', component: 'Button', label: 'Fixture surface action', action: { event: { name: 'select', context: { itemId: 'fixture-item' } } } },
 ], dataModel: {} } };
@@ -74,7 +75,7 @@ globalThis.packedConsumer = {
     const next = structuredClone(publication);
     next.surfaceId = surfaceId; next.revision = revision;
     next.event.content.a2ui_operations[0].createSurface.surfaceId = surfaceId;
-    next.event.content.a2ui_operations[0].createSurface.components[1].text = text;
+    next.event.content.a2ui_operations[0].createSurface.components.find(component => component.id === 'title').text = text;
     root.render(<ConversationSurface publication={next} dispatch={async () => ({ kind: 'rejected', reason: 'Fixture' })} />);
   },
   picker() {

@@ -48,6 +48,9 @@ export async function verifyReactConsumer({ consumer, root, entryCount }) {
     await page.waitForFunction(() => globalThis.packedConsumer.submissions === 1);
     await page.getByText('Packed composer submission', { exact: true }).last().waitFor();
     await page.getByText('Packed A2UI surface', { exact: true }).waitFor();
+    const image = page.getByRole('img', { name: 'Catalog mark', exact: true });
+    await image.waitFor();
+    assert.equal(await image.evaluate(node => node.complete && node.naturalWidth), 32, 'catalog image decodes in the packed consumer');
     if (proof) {
       await page.screenshot({ path: join(proof, 'packed-conversation.png'), fullPage: true });
       await page.locator('.a2ui-surface').screenshot({ path: join(proof, 'packed-a2ui-surface.png') });

@@ -1,3 +1,4 @@
+import markUrl from '@openpane/core/a2ui/assets/openpane-mark.png';
 import { createComponentImplementation } from '@a2ui/react';
 import { Catalog } from '@a2ui/web_core';
 import { A2UI_CATALOG_ID, A2UI_IDENTIFIER_PATTERN, a2uiAssets, a2uiCatalogDocument, a2uiLimits } from '@openpane/core/a2ui';
@@ -56,7 +57,7 @@ const button = createComponentImplementation({ name: 'Button',
 });
 const mark = a2uiAssets['openpane-mark'];
 const image = createComponentImplementation({ name: 'Image', schema: z.object({ assetId: z.literal('openpane-mark'), alt: z.string() }).strict() },
-  ({ props }) => <img alt={props.alt} src={new URL('@openpane/core/a2ui/assets/openpane-mark.png?no-inline', import.meta.url).href} width={mark.width} height={mark.height} />);
+  ({ props }) => <img alt={props.alt} src={markUrl} width={mark.width} height={mark.height} />);
 
 export const a2uiCatalog = new Catalog(A2UI_CATALOG_ID, '1.0', [
   column, row, text, panel, card, list, listItem, textField, button, image,
