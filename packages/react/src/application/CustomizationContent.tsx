@@ -1,11 +1,11 @@
-import { palettes, type Appearance, type ThemeColors } from '@openpane/core/tokens';
+import type { Appearance, ThemeColors } from '@openpane/core/tokens';
 import { ThemeScope } from '../primitives/desktop.js';
 import { BuiltinColors } from './BuiltinColors.js';
 import { Suspense, type ReactNode } from 'react';
 import type { ConversationContentLayoutProps } from '../sdk/react.js';
 import { CustomizationBoundary, type ContentLayoutSelection } from './DesktopCustomizations.js';
 
-export function CustomizationContent({ contentPalette = palettes, selection, conversationKey, transcript, nativeTranscript, modules, before = null, after = null }: ConversationContentLayoutProps & {
+export function CustomizationContent({ contentPalette, selection, conversationKey, transcript, nativeTranscript, modules, before = null, after = null }: ConversationContentLayoutProps & {
   readonly contentPalette?: Readonly<Record<Appearance, ThemeColors>>;
   readonly selection: ContentLayoutSelection;
   readonly conversationKey: string;
@@ -29,5 +29,5 @@ export function CustomizationContent({ contentPalette = palettes, selection, con
       </CustomizationBoundary>
     </Suspense>;
   }
-  return <ThemeScope data-openpane-part="transcript-surface" className="conversation-content" palette={contentPalette}>{before}{content}{after}</ThemeScope>;
+  return <ThemeScope data-openpane-part="transcript-surface" className="conversation-content" {...(contentPalette ? { palette: contentPalette } : {})}>{before}{content}{after}</ThemeScope>;
 }

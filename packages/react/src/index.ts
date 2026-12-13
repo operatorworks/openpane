@@ -1,5 +1,6 @@
 export { BrowserApplication } from './shell/BrowserApplication.js';
 export { ConversationView, ConversationStatus } from './application/ConversationView.js';
+export type { ConversationDisplaySession } from './application/ConversationView.js';
 export { Composer } from './application/Composer.js';
 export { ConversationPermissions } from './application/ConversationPermissions.js';
 export { ConversationSurface } from './application/a2ui/Surface.js';

@@ -54,6 +54,14 @@ resource staging function. That loader must validate resources before returning
 a staged stylesheet. O3 supplies signed `VerifiedExperience` loading; this
 extraction preserves the existing local host validation and delivery protocol.
 
+Standalone `ConversationView` inherits its surrounding theme unless `contentPalette`
+is supplied. For interactive surfaces, pass a `ConversationDisplaySession` as
+`displaySession`: its explicit `scope` must match the conversation, `read(signal)`
+returns that session's publications, and `action` is a capability result containing
+an available dispatch callback or an unavailability reason. The callback owns the
+backend's display subscription/window identity. Without a session or a live UI
+transport, surfaces remain readable and explain why actions are unavailable.
+
 The conditional Lit dependency closure is bundled with its licenses. Runtime dependencies and declarations from generic internal contracts, SDK and
 pinned third-party renderers are folded into the build. React/core/shell stay
 external. `THIRD_PARTY_NOTICES.md` contains bundled dependency licenses. No

@@ -1,9 +1,11 @@
 import { commandFeature } from '../conversation-source.js';
 import { useExperience } from './experience-state.js';
-import { createTheme, palettes, type Appearance, type ThemeColors } from '@openpane/core/tokens';
+import { createTheme, type Appearance, type ThemeColors } from '@openpane/core/tokens';
 import { ThemeProvider, useTheme } from '../theme.js';
 import { toCssVariables } from '../primitives/desktop.js';
-import { canRetryObservation } from '@openpane/core';
+import type { CapabilityResult } from '@openpane/shell';
+import type { ConversationScope, DisplayPublication } from '@openpane/core';
+import { sameScope, canRetryObservation } from '@openpane/core';
 import type { ConversationClosure, ObservationStopReason } from '@openpane/core';
 import { useEffect, useRef, useState, useId, type DragEvent, type ReactNode } from 'react';
 import { useConversation } from '../store/react.js';
@@ -52,8 +54,15 @@ export function ConversationStatus({ active }: { readonly active: OpenConversati
   return <span data-openpane-part="status" role="status">Conversation {view.connection.kind}{'reason' in view.connection ? ` · ${view.connection.reason}` : ''}</span>;
 }
 
-function ConversationViewContent({ composerId: suppliedComposerId, contentPalette = palettes, actions, active, enabled, storageFailure, observation = null, continuation = null, permissionState, composerControls, transcript = { kind: 'default' }, activity = { kind: 'default' }, contentLayout = { kind: 'default' }, modules = null, customizationNotices = false }: {
+export interface ConversationDisplaySession {
+  readonly scope: ConversationScope;
+  readonly read: (signal: AbortSignal) => Promise<readonly DisplayPublication[]>;
+  readonly action: CapabilityResult<DispatchSurfaceAction>;
+}
+
+function ConversationViewContent({ composerId: suppliedComposerId, contentPalette, displaySession, actions, active, enabled, storageFailure, observation = null, continuation = null, permissionState, composerControls, transcript = { kind: 'default' }, activity = { kind: 'default' }, contentLayout = { kind: 'default' }, modules = null, customizationNotices = false }: {
   readonly composerId?: string;
+  readonly displaySession?: ConversationDisplaySession;
   readonly contentPalette?: Readonly<Record<Appearance, ThemeColors>>;
   readonly actions: ConversationActions; readonly active: OpenConversation; readonly enabled: boolean; readonly storageFailure: string;
   readonly permissionState?: PermissionState;
@@ -70,7 +79,9 @@ function ConversationViewContent({ composerId: suppliedComposerId, contentPalett
   const generatedComposerId = useId();
   const composerId = suppliedComposerId ?? generatedComposerId;
   const readable = actions.capabilities.displayRead.kind === 'available';
-  const display = useDisplayView(active.scope, { readable, read: actions.readDisplay });
+  const session = displaySession && sameScope(displaySession.scope, active.scope) ? displaySession : null;
+  const readDisplay = displaySession ? session?.read : actions.readDisplay;
+  const display = useDisplayView(active.scope, { readable, ...(readDisplay ? { read: readDisplay } : {}) });
   const surfaces = !readable || display.view.kind === 'none' ? [] : display.view.publications;
   const displaySubscription = readable && display.view.kind === 'ready' ? display.view.subscriptionId : null;
   const hasSurfaces = readable && (surfaces.length > 0 || display.view.kind === 'unavailable');
@@ -122,8 +133,10 @@ function ConversationViewContent({ composerId: suppliedComposerId, contentPalett
   const available = active.agent.availability.kind === 'ready';
   const connected = enabled && available && view.connection.kind === 'connected';
   const displayWindowId = display.documentIncarnation;
-  const dispatchSurfaceAction: DispatchSurfaceAction | undefined = connected && actions.capabilities.displayAction.kind === 'available' && displayWindowId && displaySubscription
-    ? action => actions.a2uiAction({ ...action, windowId: displayWindowId, subscriptionId: displaySubscription })
+  const dispatchSurfaceAction: DispatchSurfaceAction | undefined = connected && actions.capabilities.displayAction.kind === 'available'
+    ? session ? session.action.kind === 'available' ? session.action.value : undefined
+      : !displaySession && displayWindowId && displaySubscription
+        ? action => actions.a2uiAction({ ...action, windowId: displayWindowId, subscriptionId: displaySubscription }) : undefined
     : undefined;
   const live = presentation.live;
   const run = live ? view.document.domain.currentRun : null;
@@ -266,7 +279,7 @@ function ConversationViewContent({ composerId: suppliedComposerId, contentPalett
   </div>;
 
   const inherited = useTheme();
-  const builtin = createTheme({ colors: experience ? contentPalette[inherited.appearance] : palettes[inherited.appearance] }, inherited);
+  const builtin = createTheme({ colors: contentPalette?.[inherited.appearance] ?? inherited.colors }, inherited);
   return <ThemeProvider colors={builtin.colors}><section style={toCssVariables(builtin)} className="aui-theme conversation-panel" data-openpane-part="chat-window" data-appearance={builtin.appearance} data-reduced-motion={builtin.reducedMotion} aria-label="Conversation" data-empty={empty ? 'true' : undefined} {...dropHandlers}>
     <header className="visually-hidden"><p className="eyebrow">{presentation.conversationLabel ?? 'CONVERSATION'}</p><h1>Your conversation</h1><p className="agent-label">{active.agent.label}</p><p className="scope-label">{active.scope.conversationId}</p></header>
     {active.agent.availability.kind === 'unavailable' && <p data-openpane-part="status" role="status">{active.agent.availability.reason} Saved history remains available.</p>}
@@ -284,10 +297,11 @@ function ConversationViewContent({ composerId: suppliedComposerId, contentPalett
       <p>This conversation ended: {CLOSURE_NOTICE[observationStatus.cause]}. Earlier messages and your draft stay available.</p>
       {continuation && <ContinuationChoices continuation={continuation} actions={actions} enabled={enabled && available} />}
     </div>}
-    <CustomizationContent contentPalette={contentPalette} before={continuation && <ContinuationHistory continuation={continuation} actions={actions} enabled={enabled} assistant={presentation.assistant} />}
+    <CustomizationContent {...(contentPalette ? { contentPalette } : {})} before={continuation && <ContinuationHistory continuation={continuation} actions={actions} enabled={enabled} assistant={presentation.assistant} />}
       after={hasSurfaces && <div className="a2ui-surfaces" role="region" aria-label="Conversation surfaces">
         {readable && display.view.kind === 'unavailable' && <div><p role="status">{display.view.reason}</p><button type="button" onClick={display.refresh}>Refresh surfaces</button></div>}
         {surfaces.length > 0 && actions.capabilities.displayAction.kind !== 'available' && <p role="status">{actions.capabilities.displayAction.reason}</p>}
+        {surfaces.length > 0 && actions.capabilities.displayAction.kind === 'available' && !dispatchSurfaceAction && <p role="status">{session && session.action.kind !== 'available' ? session.action.reason : 'Surface actions require a connected, scoped display session.'}</p>}
         {surfaces.map(publication => <SurfaceContent key={JSON.stringify([active.scope.hostId, active.scope.conversationId, publication.surfaceId])}
           entry={{ kind: 'a2ui', publication }} dispatch={dispatchSurfaceAction} />)}
       </div>} selection={contentLayout} conversationKey={conversationKey} modules={modules} nativeTranscript={nativeTranscript}
