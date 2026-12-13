@@ -45,7 +45,7 @@ async function open(t) {
   const host = await extensionFixture(t, { extensions: [ledger.value] });
   const page = await host.page();
   await page.getByRole('button', { name: 'New recorded conversation' }).click();
-  await page.locator('#message').waitFor();
+  await page.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
   await customRuntime(page, host, noViewEntry, false, `, ${ledgerManifest}`);
   const rail = page.getByRole('navigation', { name: 'Workspace views' });
   return { ledger, host, page, rail };
@@ -84,8 +84,8 @@ test('the Extensions view lists namespaces, opens a workspace, creates, chats an
   assert.equal(await f.page.evaluate(() => window.workspace.open({ hostId: 'x', conversationId: 'y' }).then(() => 'resolved', error => error.message)), 'Open requires a loaded or selected conversation in this extension. Load its catalog page first.');
 
   await workspace.getByRole('button', { name: 'Start with Ledger desk' }).click();
-  await workspace.locator('#message').waitFor();
-  assert.equal(await f.page.locator('#message').count(), 1);
+  await workspace.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
+  assert.equal(await f.page.locator('textarea:is([aria-label=Conversation] textarea)').count(), 1);
   await wait(() => f.page.evaluate(() => window.workspace.selected !== null && window.workspace.conversations.entries.length === 1), 'workspace selection');
   // The composer's agent control inside the workspace offers only this namespace's agents.
   const composerText = await workspace.locator('.composer').textContent();
@@ -104,14 +104,14 @@ test('the Extensions view lists namespaces, opens a workspace, creates, chats an
 
   await draft(f.page, 'Kept across views');
   await f.rail.getByRole('button', { name: 'Chats', exact: true }).click();
-  await f.page.locator('.chat-view #message').waitFor();
-  assert.equal(await f.page.locator('#message').count(), 1);
-  assert.equal(await f.page.locator('#message').inputValue(), 'Kept across views');
+  await f.page.locator('.chat-view textarea:is([aria-label=Conversation] textarea)').waitFor();
+  assert.equal(await f.page.locator('textarea:is([aria-label=Conversation] textarea)').count(), 1);
+  assert.equal(await f.page.locator('textarea:is([aria-label=Conversation] textarea)').inputValue(), 'Kept across views');
   assert.equal(await f.page.getByRole('region', { name: 'Workspace transcript' }).count(), 0);
   await f.page.locator('.chat-view').getByText('Ledger reply').waitFor();
   await f.rail.getByRole('button', { name: 'Extensions', exact: true }).click();
   await workspace.getByRole('region', { name: 'Workspace transcript' }).waitFor();
-  assert.equal(await f.page.locator('#message').count(), 1);
+  assert.equal(await f.page.locator('textarea:is([aria-label=Conversation] textarea)').count(), 1);
 
   // An invalid operation name is the extension's bug: it still resolves, but is logged with the namespace, not hidden as an outage.
   const logged = [];
@@ -129,7 +129,7 @@ test('the active conversation stays in the workspace entries when it is not on a
   await openWorkspace(f);
   const workspace = f.page.getByRole('region', { name: 'Ledger workspace' });
   await workspace.getByRole('button', { name: 'Start with Ledger desk' }).click();
-  await workspace.locator('#message').waitFor();
+  await workspace.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
   const selected = await f.page.evaluate(() => window.workspace.selected?.conversationId);
   assert.ok(selected);
   // As with a namespace of more than one page, the reloaded catalog page no longer holds the active conversation.
@@ -161,7 +161,7 @@ test('a throwing workspace fails its row and leaves Chats usable; Restore defaul
   await wait(async () => (await row(f.page, 'ledger').locator('.extension-state').textContent().catch(() => '')) === 'Failed', 'failed row');
   await f.rail.getByRole('button', { name: 'Chats', exact: true }).click();
   await f.page.getByRole('button', { name: 'New recorded conversation' }).click();
-  await f.page.locator('#message').waitFor();
+  await f.page.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
   await f.rail.getByRole('button', { name: 'Extensions', exact: true }).click();
   await revealRecovery(f.page);
   await f.page.getByRole('button', { name: 'Restore default view', exact: true }).click();
@@ -192,7 +192,7 @@ test('the real browser build bundles the in-repo Crew workspace, lists it Not co
   await page.locator('[data-extension-workspace="crew"]').waitFor();
   await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Chats', exact: true }).click();
   await page.getByRole('button', { name: 'New recorded conversation' }).click();
-  await page.locator('#message').waitFor();
+  await page.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
   assert.deepEqual(violations, []);
   assert.deepEqual(errors, []);
 });

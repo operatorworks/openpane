@@ -27,7 +27,7 @@ const checkPanes = expected => {
   const boxes = expected.map(kind => document.querySelector(`[data-home-pane="${kind}"]`).getBoundingClientRect());
   for (let i = 1; i < boxes.length; i++) assert(boxes[i - 1].left < boxes[i].left - 1 || Math.abs(boxes[i - 1].left - boxes[i].left) <= 1 && boxes[i - 1].top < boxes[i].top - 1, 'Pane visual order differs from its declared order');
 };
-const field = () => document.querySelector('textarea#message');
+const field = () => document.querySelector('textarea:is([aria-label=Conversation] textarea)');
 function edit(node, text) {
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(node, text);
   node.dispatchEvent(new Event('input', { bubbles: true }));

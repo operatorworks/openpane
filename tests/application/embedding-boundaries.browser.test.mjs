@@ -45,7 +45,7 @@ test('new-conversation labels and creation use the ready fallback agent', async 
   await button.click({force:true});await page.waitForFunction(()=>selected.includes('other'));
 });
 
-for (const mode of ['launch', 'fixed', 'recovery']) test(`application controls honor source boundaries: ${mode}`, async t => {
+for (const mode of ['launch', 'fixed', 'recovery', 'ids']) test(`application controls honor source boundaries: ${mode}`, async t => {
   const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
     import React from 'react';import {createRoot} from 'react-dom/client';
     import {BrowserApplication} from './tests/application/reference-application.jsx';

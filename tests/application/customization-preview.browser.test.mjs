@@ -112,7 +112,7 @@ test('the template workspace uses a namespaced conformance provider and leaves h
   await page.getByRole('button', { name: 'Open Plan review workspace' }).click();
   const workspace = page.getByRole('region', { name: 'Plan review workspace', exact: true });
   await workspace.getByRole('button', { name: 'Start review with Ledger desk' }).click(); await connected(page);
-  assert.equal(await page.locator('#message').count(), 1);
+  assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').count(), 1);
   await workspace.getByRole('region', { name: 'Review transcript' }).getByText('This review has no messages yet.').waitFor();
   await draft(page, 'Keep this draft');
   // The template action is host-rendered inside its namespace conversation.
@@ -120,7 +120,7 @@ test('the template workspace uses a namespaced conformance provider and leaves h
   await page.getByRole('region', { name: 'Conversation tools', exact: true }).getByRole('button', { name: 'Review the plan' }).click();
   await page.getByRole('button', { name: 'Open Plan review workspace' }).click();
   await wait(() => service.effects.sends === 1, 'namespaced host action');
-  assert.equal(await page.locator('#message').inputValue(), 'Keep this draft');
+  assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').inputValue(), 'Keep this draft');
   await workspace.getByRole('button', { name: 'Stop', exact: true }).waitFor();
   service.card('Review approval');
   await workspace.getByText('Review approval', { exact: true }).waitFor();
@@ -130,8 +130,8 @@ test('the template workspace uses a namespaced conformance provider and leaves h
   await workspace.getByRole('heading', { name: 'Review notes' }).waitFor();
   await workspace.getByRole('listitem').filter({ hasText: 'Unresolved decision: should we ship?' }).waitFor();
   await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Chats', exact: true }).click();
-  assert.equal(await page.locator('#message').count(), 1);
-  assert.equal(await page.locator('#message').inputValue(), 'Keep this draft');
+  assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').count(), 1);
+  assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').inputValue(), 'Keep this draft');
   assert.equal(await page.getByRole('region', { name: 'Review transcript' }).count(), 0);
 });
 
@@ -417,11 +417,11 @@ test('template workspace keeps composer, Stop and approval reachable with many r
   for (const height of [480, 320]) {
     await page.setViewportSize({ width: 360, height });
     assert.equal(await workspace.locator('.conversation-panel').count(), 1);
-    assert.equal(await page.locator('#message').count(), 1);
+    assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').count(), 1);
     const approvalReachable = await wheelTo(workspace.getByRole('button', { name: 'Approve', exact: true }));
     const composerReachable = await wheelTo(composer), stopReachable = await wheelTo(stop);
     const geometry = await workspace.evaluate(node => {
-      const conversation = node.querySelector('.conversation-panel'), composer = node.querySelector('#message');
+      const conversation = node.querySelector('.conversation-panel'), composer = node.querySelector('textarea:is([aria-label=Conversation] textarea)');
       return { workspaceHeight: node.clientHeight, workspaceScrollHeight: node.scrollHeight, workspaceScrollTop: node.scrollTop,
         workspaceOverflow: getComputedStyle(node).overflowY, conversationScrollTop: conversation.scrollTop,
         composerTop: composer.getBoundingClientRect().top, composerBottom: composer.getBoundingClientRect().bottom };
@@ -444,7 +444,7 @@ test('template workspace keeps composer, Stop and approval reachable with many r
   await wait(() => service.effects.cancels === 1, 'Stop from short workspace');
   await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Chats', exact: true }).click();
   assert.equal(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue(), 'Keep the short viewport draft');
-  assert.equal(await page.locator('#message').count(), 1);
+  assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').count(), 1);
 });
 
 

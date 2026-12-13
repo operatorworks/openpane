@@ -15,7 +15,7 @@ async function application(t) {
   await customRuntime(page, host, "load: async () => ({ default: { kind: 'desktop', sdkVersion: '0.14.0', activate() { return { modules: [], dispose() {} }; } } })");
   await wait(() => page.locator('[data-customization-namespace="fixture"]').first().getAttribute('data-customization-state').then(state => state === 'ready'), 'healthy no-op namespace');
   await draft(page, 'Retain text and editor through appearance recovery');
-  return { host, page, editor: page.locator('#message'), socket: join(host.directory, 'ui.sock') };
+  return { host, page, editor: page.locator('textarea:is([aria-label=Conversation] textarea)'), socket: join(host.directory, 'ui.sock') };
 }
 async function apply(socket, value) {
   const result = await applyExperience(socket, value);
@@ -226,7 +226,7 @@ test('an approval inserted while idle is checked before unreadable controls rema
     if (text.includes('Approve this recorded run?')) { seen(); await held; }
     await route.fulfill({ response, body: text });
   });
-  await page.locator('#message').evaluate(node => node.form.requestSubmit());
+  await page.locator('textarea:is([aria-label=Conversation] textarea)').evaluate(node => node.form.requestSubmit());
   await pending;
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   release();

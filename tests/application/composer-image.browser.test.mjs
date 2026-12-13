@@ -189,12 +189,12 @@ test('a new conversation is a greeting over one quiet composer', async t => {
   assert.deepEqual(await message.evaluate(node => [getComputedStyle(node).outlineStyle, getComputedStyle(node).resize]), ['none', 'none']);
   const single = await message.evaluate(node => node.clientHeight);
   await message.fill('one\ntwo\nthree');
-  await page.waitForFunction(height => document.querySelector('#message').clientHeight > height, single);
+  await page.waitForFunction(height => document.querySelector('textarea:is([aria-label=Conversation] textarea)').clientHeight > height, single);
   await message.fill(Array.from({ length: 80 }, (_, line) => `line ${line}`).join('\n'));
   const capped = await message.evaluate(node => ({ height: node.getBoundingClientRect().height, max: parseFloat(getComputedStyle(node).maxHeight), scroll: node.scrollHeight > node.clientHeight }));
   assert.ok(Math.abs(capped.height - capped.max) <= 1 && capped.scroll, JSON.stringify(capped));
   await message.fill('');
-  await page.waitForFunction(height => document.querySelector('#message').clientHeight <= height, single);
+  await page.waitForFunction(height => document.querySelector('textarea:is([aria-label=Conversation] textarea)').clientHeight <= height, single);
   await page.evaluate(() => globalThis.deliver({ kind: 'events', events: [{ scope: { hostId: 'host', conversationId: 'image' }, sequence: 1, event: { kind: 'domain', event: {
     kind: 'message-updated', messageId: 'first', revision: 1, role: 'user', text: 'Hello', complete: true } } }] }));
   await page.locator('.message-user').waitFor();

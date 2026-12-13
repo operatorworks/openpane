@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Composer } from './Composer.js';
 
 /**
@@ -17,9 +17,10 @@ export function NewConversation({ text, onText, placeholder, note, canSend, onSe
   /** A conversation is being opened from this screen; the text is fixed until it is. */
   readonly opening: boolean;
 }) {
+  const composerId = useId();
   return <section className="conversation-panel new-conversation" aria-label="Start a conversation" aria-busy={opening || undefined} data-empty="true">
     <h1 className="conversation-greeting">A conversation that stays with you.</h1>
     {note && <p className="new-conversation-note">{note}</p>}
-    <Composer id="new-message" label="First message" text={text} onText={onText} placeholder={placeholder} readOnly={opening} canSend={canSend} onSend={onSend} centred controls={controls} />
+    <Composer id={composerId} label="First message" text={text} onText={onText} placeholder={placeholder} readOnly={opening} canSend={canSend} onSend={onSend} centred controls={controls} />
   </section>;
 }

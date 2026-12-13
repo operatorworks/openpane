@@ -1,7 +1,7 @@
 import { SavedDraftRecovery } from '../application/SavedDraftRecovery.js';
 import { BUILTIN_HOME, homePaneOrder, sameScope, type ConversationOpenResult } from '@openpane/core';
 import { useExperience, useExperienceBootstrap, useExperienceCommitted, useUiActions } from '../application/experience-state.js';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type ComponentType } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useId, type ReactElement, type ReactNode, type ComponentType } from 'react';
 import { flushSync } from 'react-dom';
 import { ContentBoundary, DesktopShell } from './Shell.js';
 import { HomeSurface, type MainDestination } from './HomeSurface.js';
@@ -93,6 +93,7 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
   readonly windowRecovery?: ReactNode;
   readonly placementNotice?: string | null;
 }) {
+  const composerId = useId();
   if (catalogOnly && fixedChat) throw new Error('A fixed chat cannot be catalog-only');
   const { controller, snapshot: app } = useApplication(supplied, managedLifecycle, onReload);
   // The new-conversation composer's text, and whether it is opening a conversation. While it opens, the new-conversation
@@ -199,7 +200,7 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
       // Clear the text in the same step that swaps the screens, so the composer morphs with its text still in it.
       if (!opened) swap();
       else reveal(swap, () => {
-        const field = document.getElementById('message');
+        const field = document.getElementById(composerId);
         if (field && (document.activeElement === null || document.activeElement === document.body)) field.focus();
       });
     }
@@ -233,7 +234,7 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
   const activeAgent = app.active?.agent;
   const composerAgents = fixedChat && activeAgent ? slots.composerAgents.filter(choice => ('kind' in choice ? choice.namespace : null) === ('kind' in activeAgent ? activeAgent.namespace : null)) : slots.composerAgents;
   const activeConversation = !catalogOnly && app.active && activeActions
-    ? <ConversationView composerId="message"
+    ? <ConversationView composerId={composerId}
         key={`${app.active.viewId}/${app.active.scope.hostId}/${app.active.scope.conversationId}`}
         contentPalette={contentPalette} transcript={slots.transcript} activity={custom.activity} contentLayout={slots.contentLayout} modules={slots.modules} permissionState={app.permissionState} observation={app.observation} continuation={app.continuation} actions={activeActions} active={app.active} enabled={enabled} storageFailure={app.storageFailure} customizationNotices={customizationNotices}
         composerControls={canSwitch => <AgentControls agents={composerAgents} agent={app.active?.agent ?? null} hasConversation enabled={canSwitch && app.saved.pendingCreation === null} onStartConversation={id => void openFromPane(() => controller.create(id))} {...(fixedChat ? {} : { onSetupAgent: setupAgent })} />}

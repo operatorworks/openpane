@@ -22,7 +22,7 @@ test('the new-conversation screen is the empty conversation, and sending from it
   assert.equal(await page.locator('.conversation-panel').getAttribute('data-empty'), null);
   const after = await page.locator('.conversation-panel .composer').boundingBox();
   assert.ok(after.y > before.y, 'the composer moved from the centre toward the bottom');
-  assert.equal(await page.evaluate(() => document.activeElement?.id), 'message', 'focus follows the composer into the conversation');
+  assert.equal(await message(page).evaluate(node => document.activeElement === node), true, 'focus follows the composer into the conversation');
   // Transition names apply only while the morph runs.
   await page.waitForFunction(() => !document.documentElement.hasAttribute('data-morphing'), null, { timeout: 3000 });
 });
@@ -45,7 +45,7 @@ test('choosing a model from the new-conversation screen starts that chat and kee
   await page.getByRole('button', { name: /^Model,/ }).click();
   await page.getByRole('dialog', { name: 'Choose model' }).getByRole('button', { name: /^Start new chat with / }).first().click();
   await page.getByRole('region', { name: 'Conversation', exact: true }).waitFor();
-  await page.waitForFunction(() => document.querySelector('#message')?.value === 'Keep this for the new chat');
+  await page.waitForFunction(() => document.querySelector('textarea:is([aria-label=Conversation] textarea)')?.value === 'Keep this for the new chat');
   assert.equal(await page.locator('.conversation-panel').getAttribute('data-empty'), 'true', 'nothing was sent');
   assert.equal(await page.locator('.message').count(), 0);
   // The empty conversation draws the greeting and composer where the new-conversation screen drew them.
