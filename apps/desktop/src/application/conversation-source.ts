@@ -24,10 +24,11 @@ async function readDisplay(requestUi: typeof requestLocalUi, scope: Conversation
     if (!subscription) throw new Error('Display subscription is unavailable');
     const raw = await requestUi({ op: 'display-list', subscription }, signal);
     const decoded = parseDisplayReply({ kind: 'page', page: raw }, subscription);
-    client.accept(decoded);
+    const accepted = client.accept(decoded);
     const view = client.getSnapshot();
     if (view.kind === 'unavailable') throw new Error(view.reason);
     if (view.kind === 'ready') return view.publications;
+    if (!accepted) throw new Error('Display reply identity mismatch');
   }
   throw new Error('Display snapshot exceeds the read bound');
 }
