@@ -29,3 +29,14 @@ test('emitted theme entry bundles with the optional DOM peer absent', async () =
       builder.onResolve({ filter: /^react-dom(?:\/|$)/ }, () => { throw new Error('Optional DOM peer is absent'); });
     } }] });
 });
+
+test('React redistribution notices cover folded declarations and the bundled Lit closure', async () => {
+  const notices = await readFile(new URL('../../packages/react/THIRD_PARTY_NOTICES.md', import.meta.url), 'utf8');
+  const { reactBundledDependencies } = await import('../../scripts/lib/react-bundled-dependencies.mjs');
+  for (const [name, version] of Object.entries({ ...reactBundledDependencies, '@ag-ui/core': '1.0.4' })) {
+    assert.ok(notices.includes(`## ${name}@${version}\n`), `missing license for ${name}`);
+  }
+  const shim = notices.split('## @lit-labs/ssr-dom-shim@1.6.0\n')[1]?.split('\n## ')[0];
+  assert.match(shim ?? '', /Redistribution and use in source and binary forms/);
+  assert.match(shim ?? '', /THIS SOFTWARE IS PROVIDED/);
+});

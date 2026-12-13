@@ -82,14 +82,17 @@ prune(join(directory, 'dist'));
 await buildReactStyles(directory);
 // Preserve license texts for every bundled third-party package.
 const notices = new Map();
-for (const input of Object.keys(output.metafile.inputs)) {
-  let path = dirname(resolve(directory, input));
+const licensedInputs = [...Object.keys(output.metafile.inputs).map(input => resolve(directory, input)),
+  ...declarations.keys(), ...Object.keys(reactBundledDependencies).map(name => join(root, 'node_modules', name, 'package.json'))];
+for (const input of licensedInputs) {
+  let path = dirname(input);
   while (path.startsWith(root)) {
     if (existsSync(join(path, 'package.json'))) {
       const pkg = JSON.parse(readFileSync(join(path, 'package.json'), 'utf8'));
       if (pkg.name && !pkg.name.startsWith('@openpane/')) {
         const license = readdirSync(path).find(name => /^licen[sc]e(?:\.|$)/iu.test(name));
-        const pinnedLicense = pkg.name === '@cfworker/json-schema' && pkg.version === '4.1.6' ? join(directory, 'licenses/cfworker-json-schema-LICENSE') : null;
+        const pinnedLicense = pkg.name === '@cfworker/json-schema' && pkg.version === '4.1.6' ? join(directory, 'licenses/cfworker-json-schema-LICENSE')
+          : pkg.name === '@lit-labs/ssr-dom-shim' && pkg.version === '1.6.0' ? join(directory, 'licenses/lit-labs-ssr-dom-shim-LICENSE') : null;
         if (!license && !pinnedLicense) throw new Error(`Missing bundled license: ${pkg.name}`);
         notices.set(`${pkg.name}@${pkg.version}`, readFileSync(license ? join(path, license) : pinnedLicense, 'utf8'));
       }
