@@ -61,6 +61,7 @@ for (const viewport of [{ width: 640, height: 720 }, { width: 360, height: 480 }
   await page.getByText('Approval authority denied', { exact: true }).waitFor();
   for (const choice of await approval.getByRole('button').all()) assert.equal(await choice.isEnabled(), false);
   await page.evaluate(() => window.approvalCapability(false));
+  await page.waitForFunction(() => !document.querySelector('[aria-label="Approval required"] button').disabled);
   await allow.press('Enter'); await approval.waitFor({state:'detached'});
   assert.deepEqual(await page.evaluate(()=>window.approved),[['pending','accept']]);
   assert.equal(await editor.inputValue(),'Preserved unsent draft');
