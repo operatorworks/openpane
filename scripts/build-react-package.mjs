@@ -1,3 +1,5 @@
+import { buildReactStyles } from './lib/react-styles.mjs';
+import { reactBundledDependencies } from './lib/react-bundled-dependencies.mjs';
 import { assertNoServiceDependency } from './lib/library-boundaries.mjs';
 import { build } from 'esbuild';
 import ts from 'typescript-api';
@@ -10,11 +12,12 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const directory = join(root, 'packages/react');
 // Keep the renderer's qualified Zod 3 realm distinct from Node consumers' Zod 4.
 const rendererRequire = createRequire(join(directory, 'package.json'));
+if (rendererRequire.resolve('@a2ui/web_core') !== createRequire(join(root, 'package.json')).resolve('@a2ui/web_core')) throw new Error('Renderer must resolve the qualified root A2UI archive');
 const zodRoot = dirname(rendererRequire.resolve('zod/package.json'));
 if (JSON.parse(readFileSync(join(zodRoot, 'package.json'), 'utf8')).version !== '3.25.76') throw new Error('Unqualified renderer Zod');
 const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'));
 const entries = Object.values(manifest.exports).filter(value => typeof value !== 'string').map(value => value.import.slice('./dist/'.length, -3));
-const external = ['@openpane/core', '@openpane/shell', 'react', 'react-dom', 'lit', 'lit-element', 'lit-html', '@lit/reactive-element', '@lit-labs/ssr-dom-shim', '@types/trusted-types'];
+const external = ['@openpane/core', '@openpane/shell', 'react', 'react-dom', ...Object.keys(reactBundledDependencies)];
 const isExternal = specifier => external.some(name => specifier === name || specifier.startsWith(name + '/'));
 const output = await build({ absWorkingDir: directory, entryPoints: entries.map(name => `src/${name}.${existsSync(join(directory, `src/${name}.tsx`)) ? 'tsx' : 'ts'}`),
   outdir: 'dist', outbase: 'src', bundle: true, splitting: true, format: 'esm', platform: 'browser', target: 'es2023',
@@ -76,12 +79,7 @@ function prune(path) {
   }
 }
 prune(join(directory, 'dist'));
-const cssText = path => readFileSync(join(directory, 'src', path), 'utf8').replace(/^@import[^;]+;\s*/gmu, '');
-const css = '@layer openpane-foundation, openpane-application, openpane-authored;\n'
-  + '@layer openpane-foundation {\n' + ['primitives/generated/default-colors.css', 'primitives/styles.css'].map(cssText).join('\n') + '\n}\n'
-  + ['shell/styles.css', 'application/application.css', 'application/experience.css', 'shell/home.css'].map(cssText).join('\n')
-  + '\n@layer openpane-application {\n' + cssText('application/a2ui/surface.css') + '\n}\n';
-writeFileSync(join(directory, 'dist/styles.css'), css);
+await buildReactStyles(directory);
 // Preserve license texts for every bundled third-party package.
 const notices = new Map();
 for (const input of Object.keys(output.metafile.inputs)) {
@@ -104,9 +102,7 @@ writeFileSync(join(directory, 'THIRD_PARTY_NOTICES.md'), '# Bundled dependency l
 
 // npm packs bundled dependencies from this workspace's own node_modules tree.
 // Materialize only the qualified conditional Lit closure; React is always a peer.
-const bundledClosure = { lit: '3.3.3', 'lit-element': '4.2.2', 'lit-html': '3.3.3',
-  '@lit/reactive-element': '2.1.2', '@lit-labs/ssr-dom-shim': '1.6.0', '@types/trusted-types': '2.0.7' };
-for (const [name, version] of Object.entries(bundledClosure)) {
+for (const [name, version] of Object.entries(reactBundledDependencies)) {
   const source = join(root, 'node_modules', name), destination = join(directory, 'node_modules', name);
   if (JSON.parse(readFileSync(join(source, 'package.json'), 'utf8')).version !== version) throw new Error(`Unqualified bundled dependency: ${name}`);
   rmSync(destination, { recursive: true, force: true }); mkdirSync(dirname(destination), { recursive: true });

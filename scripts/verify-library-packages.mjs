@@ -1,3 +1,4 @@
+import { reactBundledDependencies } from './lib/react-bundled-dependencies.mjs';
 import { verifyReactConsumer } from './lib/verify-react-consumer.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -12,7 +13,7 @@ const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const consumer = realpathSync(mkdtempSync(join(tmpdir(), 'openpane-library-consumer-')));
 const packages = ['core', 'shell', 'react'];
 const peers = { react: '19.3.1', 'react-dom': '19.3.1', '@types/react': '19.3.0', '@types/react-dom': '19.3.0' };
-const peerClosure = [...Object.keys(peers), 'scheduler', 'csstype', 'lit', 'lit-element', 'lit-html', '@lit/reactive-element', '@lit-labs/ssr-dom-shim', '@types/trusted-types'];
+const peerClosure = [...Object.keys(peers), 'scheduler', 'csstype', ...Object.keys(reactBundledDependencies)];
 const names = packages.map(name => `@openpane/${name}`);
 const coreManifest = JSON.parse(readFileSync(join(root, 'packages/core/package.json'), 'utf8'));
 function run(command, args, cwd = consumer) {
@@ -53,7 +54,7 @@ try {
     for (const { path: file } of pack.files) {
       const allowed = file === 'package.json' || file === 'README.md' || file === 'LICENSE'
         || /^dist\/[a-z0-9-]+\.(?:js(?:\.map)?|d\.ts)$/u.test(file)
-        || name === 'react' && (file === 'THIRD_PARTY_NOTICES.md' || file === 'STORE.md' || /^node_modules\/(?:lit|lit-element|lit-html|@lit\/reactive-element|@lit-labs\/ssr-dom-shim|@types\/trusted-types)\//u.test(file) || /^dist\/[a-z0-9_/-]+\.(?:js|d\.ts|css)$/iu.test(file))
+        || name === 'react' && (file === 'THIRD_PARTY_NOTICES.md' || file === 'STORE.md' || Object.keys(reactBundledDependencies).some(dependency => file.startsWith(`node_modules/${dependency}/`)) || /^dist\/[a-z0-9_/-]+\.(?:js|d\.ts|css)$/iu.test(file))
         || name === 'core' && (/^dist\/generated\/color-tokens\.(?:js(?:\.map)?|d\.ts)$/u.test(file)
           || /^a2ui\/(?:catalog\.json|LICENSE|schemas\/[a-z_]+\.json|assets\/[a-z0-9-]+\.(?:json|png)|fixtures\/(?:renderer|host-ingress)\/[a-z0-9-]+\.json)$/u.test(file)
           || /^tokens\/(?:README\.md|default\.tokens\.json)$/u.test(file));
@@ -63,6 +64,7 @@ try {
     }
     const required = ['package.json', 'README.md', 'LICENSE', ...Object.values(pkg.exports).flatMap(entry =>
       typeof entry === 'string' ? [entry.slice(2)] : [entry.types.slice(2), entry.import.slice(2)])];
+    if (name === 'react') required.push(...Object.keys(reactBundledDependencies).map(dependency => `node_modules/${dependency}/package.json`));
     if (name === 'core') required.push('dist/a2ui-documents.js', 'dist/a2ui-documents.d.ts', 'dist/a2ui-schema.js', 'dist/a2ui-limits.js', 'dist/a2ui-limits.d.ts',
       'a2ui/LICENSE', 'a2ui/catalog.json', 'a2ui/assets/manifest.json', 'tokens/default.tokens.json', 'tokens/README.md',
       ...['catalog', 'incremental', 'rejections'].map(file => `a2ui/fixtures/renderer/${file}.json`),

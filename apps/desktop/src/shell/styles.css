@@ -1,1 +1,4 @@
 @import '@openpane/react/styles.css';
+
+/* The reference app owns its document; the library stylesheet stays scoped. */
+html, body, #root { margin: 0; min-width: 320px; min-height: 100%; }

@@ -232,3 +232,18 @@ test('carry settlement advances opaque cursors without IndexedDB ordering', asyn
   await Promise.resolve();
   assert.equal(drives, 1, 'unchanged tokens do not spin');
 });
+
+
+test('published stylesheet follows new transitive imports without a build-script list', async t => {
+  const { mkdtemp, cp, appendFile, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { buildReactStyles } = await import('../../../scripts/lib/react-styles.mjs');
+  const directory = await mkdtemp(join(tmpdir(), 'openpane-css-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await cp(new URL('../../react/src', import.meta.url), join(directory, 'src'), { recursive: true });
+  await appendFile(join(directory, 'src/styles.css'), "@import './additional.css';\n");
+  await writeFile(join(directory, 'src/additional.css'), '.transitive-regression { color: red; }');
+  await buildReactStyles(directory);
+  assert.match(await readFile(join(directory, 'dist/styles.css'), 'utf8'), /\.transitive-regression/);
+});
