@@ -40,3 +40,10 @@ test('React redistribution notices cover folded declarations and the bundled Lit
   assert.match(shim ?? '', /Redistribution and use in source and binary forms/);
   assert.match(shim ?? '', /THIS SOFTWARE IS PROVIDED/);
 });
+
+test('adapter qualification declares the shell contract it imports', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../../packages/adapter-tests/package.json', import.meta.url), 'utf8'));
+  const source = await readFile(new URL('../../packages/adapter-tests/src/source-commands.ts', import.meta.url), 'utf8');
+  const imports = [...source.matchAll(/from ['"](@openpane\/[^/'"]+)(?:[^'"]*)['"]/gu)].map(match => match[1]);
+  for (const name of imports) assert.ok(manifest.dependencies[name], `undeclared adapter input ${name}`);
+});
