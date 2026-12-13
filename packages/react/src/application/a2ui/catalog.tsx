@@ -1,4 +1,4 @@
-import markUrl from '@openpane/core/a2ui/assets/openpane-mark.png';
+import markUrl from '@openpane/core/a2ui/assets/openpane-mark.png?no-inline';
 import { createComponentImplementation } from '@a2ui/react';
 import { Catalog } from '@a2ui/web_core';
 import { A2UI_CATALOG_ID, A2UI_IDENTIFIER_PATTERN, a2uiAssets, a2uiCatalogDocument, a2uiLimits } from '@openpane/core/a2ui';

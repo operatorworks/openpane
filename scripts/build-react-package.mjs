@@ -21,10 +21,7 @@ const external = ['@openpane/core', '@openpane/shell', 'react', 'react-dom', ...
 const isExternal = specifier => external.some(name => specifier === name || specifier.startsWith(name + '/'));
 const output = await build({ absWorkingDir: directory, entryPoints: entries.map(name => `src/${name}.${existsSync(join(directory, `src/${name}.tsx`)) ? 'tsx' : 'ts'}`),
   outdir: 'dist', outbase: 'src', bundle: true, splitting: true, format: 'esm', platform: 'browser', target: 'es2023',
-  plugins: [{ name: 'catalog-image', setup(builder) {
-    builder.onResolve({ filter: /^@openpane\/core\/a2ui\/assets\/openpane-mark\.png$/ }, () => ({ path: join(root, 'packages/core/a2ui/assets/openpane-mark.png') }));
-  } }],
-  external, alias: { zod: zodRoot }, metafile: true, sourcemap: false, jsx: 'automatic', loader: { '.css': 'empty', '.png': 'dataurl' }, logLevel: 'warning' });
+  external, alias: { zod: zodRoot }, metafile: true, sourcemap: false, jsx: 'automatic', loader: { '.css': 'empty' }, logLevel: 'warning' });
 for (const input of Object.keys(output.metafile.inputs)) {
   assertNoServiceDependency(input);
   if (/node:/iu.test(input) || relative(root, resolve(directory, input)).startsWith('apps/')) throw new Error(`Forbidden browser input: ${input}`);

@@ -9,7 +9,7 @@ import { chromium } from 'playwright';
 export async function verifyReactConsumer({ consumer, root, entryCount }) {
   writeFileSync(join(consumer, 'reference-consumer.jsx'), `import './all-entries.mjs';\n` + readFileSync(join(root, 'tests/library/reference-consumer.jsx'), 'utf8'));
   const built = await build({ absWorkingDir: consumer, entryPoints: ['reference-consumer.jsx'], outfile: 'consumer.js', bundle: true,
-    platform: 'browser', format: 'esm', jsx: 'automatic', metafile: true, write: false, define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'silent' });
+    loader: { '.png': 'file' }, platform: 'browser', format: 'esm', jsx: 'automatic', metafile: true, write: false, define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'silent' });
   for (const input of Object.keys(built.metafile.inputs)) {
     assertNoServiceDependency(input);
     assert(!/(?:node:|\/apps\/|\/packages\/)/iu.test(input), `Forbidden browser dependency: ${input}`);
@@ -17,9 +17,10 @@ export async function verifyReactConsumer({ consumer, root, entryCount }) {
   const files = new Map(built.outputFiles.map(file => [file.path.split('/').at(-1), file.contents]));
   files.set('index.html', Buffer.from('<!doctype html><html lang="en"><meta charset="utf-8"><title>Packed reference consumer</title><link rel="stylesheet" href="consumer.css"><div id="root"></div><script type="module" src="consumer.js"></script></html>'));
   const server = createServer((request, response) => {
-    const name = request.url === '/' ? 'index.html' : request.url.slice(1);
+    const pathname = request.url.split('?')[0];
+    const name = pathname === '/' ? 'index.html' : pathname.slice(1);
     const body = files.get(name);
-    response.writeHead(body ? 200 : 404, { 'Content-Type': name.endsWith('.css') ? 'text/css' : name.endsWith('.js') ? 'text/javascript' : 'text/html' }); response.end(body);
+    response.writeHead(body ? 200 : 404, { 'Content-Type': name.endsWith('.css') ? 'text/css' : name.endsWith('.js') ? 'text/javascript' : name.endsWith('.png') ? 'image/png' : 'text/html' }); response.end(body);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   let browser;
@@ -50,7 +51,7 @@ export async function verifyReactConsumer({ consumer, root, entryCount }) {
     await page.getByText('Packed A2UI surface', { exact: true }).waitFor();
     const image = page.getByRole('img', { name: 'Catalog mark', exact: true });
     await image.waitFor();
-    assert.equal(await image.evaluate(node => node.complete && node.naturalWidth), 32, 'catalog image decodes in the packed consumer');
+    assert.equal(await image.evaluate(async node => { await node.decode(); return node.naturalWidth; }), 32, 'catalog image decodes in the packed consumer');
     if (proof) {
       await page.screenshot({ path: join(proof, 'packed-conversation.png'), fullPage: true });
       await page.locator('.a2ui-surface').screenshot({ path: join(proof, 'packed-a2ui-surface.png') });

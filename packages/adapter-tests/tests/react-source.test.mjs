@@ -60,7 +60,7 @@ test('unsupported operations return typed unavailability without calling transpo
   await assert.rejects(f.source.status(target, 'command', cancelled.signal), { name: 'AbortError' });
 });
 test('published browser runtime closes over public packages and excludes native, Node and service-specific inputs', async () => {
-  const bundled = await build({ stdin: { contents: "import * as kit from '@openpane/react'; console.log(kit);", resolveDir: new URL('../../../', import.meta.url).pathname },
+  const bundled = await build({ loader: { '.png': 'dataurl' }, stdin: { contents: "import * as kit from '@openpane/react'; console.log(kit);", resolveDir: new URL('../../../', import.meta.url).pathname },
     bundle: true, write: false, platform: 'browser', metafile: true, logLevel: 'silent' });
   for (const path of Object.keys(bundled.metafile.inputs)) {
     assertNoServiceDependency(path);
