@@ -88,6 +88,7 @@ export async function verifyReactConsumer({ consumer, root, entryCount }) {
     await page.getByText('Fixture message sending unavailable', { exact: true }).waitFor();
     assert(await page.getByRole('button', { name: 'Send', exact: true }).isDisabled());
     assert.equal(await page.locator('.a2ui-surface').count(), 0);
+    await page.evaluate(() => globalThis.packedConsumer.open()); // Probes follow the replacement controller.
     await page.evaluate(() => globalThis.packedConsumer.unmount());
     await page.waitForFunction(() => globalThis.packedConsumer.lifetimes().b.closes === 1);
     assert.deepEqual(errors, []);

@@ -1,12 +1,12 @@
 import { StrictMode } from 'react';
 import { ComposerAgentControls } from '@openpane/react/application/ComposerAgentControls';
 import { createRoot } from 'react-dom/client';
-import { BrowserApplication, WindowApplication, ConversationView, ConversationSurface, Composer, ExperienceScope, createApplicationController, createConversationSource } from '@openpane/react';
+import { BrowserApplication, WindowApplication, ConversationView, ConversationSurface, Composer, ExperienceScope, createApplicationController, createConversationSource, CONVERSATION_FEATURES } from '@openpane/react';
 import { BrowserViewStorage } from '@openpane/react/application/browser-storage';
 import { PersonalizationProvider } from '@openpane/react/application/use-personalization';
 import { DesktopCustomizationProvider } from '@openpane/react/application/DesktopCustomizations';
 import { transcriptProjection } from '@openpane/core/conversation';
-import { BUILTIN_HOME, parseExperience } from '@openpane/core';
+import { BUILTIN_HOME, parseExperience, SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION } from '@openpane/core';
 import { A2UI_CATALOG_ID } from '@openpane/core/a2ui';
 import '@openpane/react/styles.css';
 
@@ -21,7 +21,7 @@ const document = () => ({ domain: { ...transcriptProjection.initial(), messages:
 const snapshot = () => ({ kind: 'snapshot', snapshot: { scope, projectionVersion: transcriptProjection.version, cursor: cursor++, document: document() } });
 const connection = {
   async metadata() { return { hostId: scope.hostId, principalId: 'fixture-owner', extensions: [], agents: [agent], defaultAgentId: agent.id,
-    compatibility: { wireVersion: 17, extensionSdkVersion: '0.14.0', nativeRuntime: null, desiredGitRevision: 'fixture', appliedArtifact: { gitRevision: 'fixture', artifactId: 'fixture' } } }; },
+    compatibility: { wireVersion: SERVICE_WIRE_VERSION, extensionSdkVersion: EXTENSION_SDK_VERSION, nativeRuntime: null, desiredGitRevision: 'fixture', appliedArtifact: { gitRevision: 'fixture', artifactId: 'fixture' } } }; },
   async catalog() { return [{ scope, preview: 'Packed conversation fixture', provider: { namespace: 'fixture', installationId: 'fixture-installation', providerAgentId: 'fixture-agent' } }]; },
   async conversationAgent() { return agent; },
   async create(requested) { return requested; },
@@ -50,9 +50,9 @@ const operation = { version: '1.0', createSurface: { surfaceId: 'packed-surface'
 ], dataModel: {} } };
 const publication = { scope, surfaceId: 'packed-surface', publicationId: 'fixture-publication', revision: 1, sequence: 1, position: 1,
   publishedAtMs: 1, digest: 'a'.repeat(64), event: { type: 'ACTIVITY_SNAPSHOT', activityType: 'a2ui-surface', replace: true, messageId: 'fixture-surface-message', content: { a2ui_operations: [operation] } } };
-const capabilities = Object.fromEntries(['list', 'open', 'observe', 'send', 'decide', 'cancel', 'status', 'displayRead', 'displayAction'].map(feature => [feature, { kind: 'available', value: true }]));
+const capabilities = Object.fromEntries(CONVERSATION_FEATURES.map(feature => [feature, { kind: 'available', value: true }]));
 const source = createConversationSource({ connection, authority: { id: 'fixture-executor' }, capabilities, readDisplay: async () => [publication] });
-const controller = createApplicationController({ createSource: () => source, ownedViewStorage: BrowserViewStorage, createId: () => crypto.randomUUID() });
+let controller = createApplicationController({ createSource: () => source, ownedViewStorage: BrowserViewStorage, createId: () => crypto.randomUUID() });
 let ui = { state: null, diagnostic: 'Offline fixture transport', localBuiltin: false, deliveryContext: JSON.stringify({ role: 'main', hostId: scope.hostId, profileId: 'fixture-profile', viewId: 'fixture-view', brokerInstance: 'fixture-broker', label: 'main', documentIncarnation: 'fixture-document' }),
   validatedVisual: { kind: 'none' }, confirmedGeneration: null, displayView: { kind: 'none' } };
 const listeners = new Set();
@@ -110,10 +110,11 @@ globalThis.packedConsumer = {
     root.render(<ExperienceScope connection={transport} stageExperience={stageExperience}><PersonalizationProvider><DesktopCustomizationProvider>
       <BrowserApplication controller={app} managedLifecycle />
     </DesktopCustomizationProvider></PersonalizationProvider></ExperienceScope>);
+    controller = app; editorA = null; editorB = null;
     await app.start(); await app.open(scope);
     return app;
   },
-  unmount: () => root.unmount(),
+  unmount: async () => { root.unmount(); await controller.dispose(); },
   get submissions() { return submissions; }, get actions() { return actions; },
   open: () => controller.open(scope),
   async childWindow() {
@@ -121,8 +122,8 @@ globalThis.packedConsumer = {
     const state = { closing: false, placementNotice: null, capabilityNotice: null, canRetryCreation: false, recovery: { kind: 'none' }, catalogOnly: false };
     const runtime = { context: { role: 'chat', reservation: { scope } }, controller, ui: transport, start() {}, close() {},
       getSnapshot: () => state, subscribe: () => () => {} };
-    const customizations = [{ manifest: { namespace: 'packed', trust: 'full', sdkVersion: '0.14.0', entries: [{ kind: 'desktop', module: './fixture.js' }] },
-      async load() { return { default: { kind: 'desktop', sdkVersion: '0.14.0', activate() {
+    const customizations = [{ manifest: { namespace: 'packed', trust: 'full', sdkVersion: EXTENSION_SDK_VERSION, entries: [{ kind: 'desktop', module: './fixture.js' }] },
+      async load() { return { default: { kind: 'desktop', sdkVersion: EXTENSION_SDK_VERSION, activate() {
         return { modules: [], overrides: { transcript: () => <p>Chat customization from packed exports</p> }, dispose() {} };
       } } }; } }];
     root.render(<WindowApplication runtime={runtime} stageExperience={stageExperience} customizations={customizations}
