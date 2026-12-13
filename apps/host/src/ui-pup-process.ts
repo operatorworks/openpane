@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { readFile, readdir } from 'node:fs/promises';
 import { PUP_GUARDIAN, PUP_LAUNCHER } from './ui-pup-guardian.js';
 type DisplayQueryFailure = 'pup-unavailable' | 'pup-failed' | 'pup-timeout' | 'pup-output-limit' | 'invalid-response' | 'cancelled';
 import { UiRefusal } from './ui-protocol.js';
@@ -7,6 +8,27 @@ import { record } from '@openpane/core/decode';
 const PUP_EXECUTION_ENVIRONMENT = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'TMP', 'TEMP', 'SystemRoot', 'WINDIR', 'COMSPEC', 'PATHEXT', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'APPDATA', 'LOCALAPPDATA', 'LANG', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy']);
 function pupEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(environment).filter(([name]) => PUP_EXECUTION_ENVIRONMENT.has(name) || /^(?:DD_|PUP_|LC_)/.test(name)));
+}
+
+/** SIGKILL delivery is asynchronous. Do not expose retry while the owned
+ * process group still has a live member after its guardian has died. */
+async function drainKilledGroup(group: number): Promise<void> {
+  const deadline = Date.now() + 1500;
+  while (Date.now() < deadline) {
+    try { process.kill(process.platform === 'win32' ? group : -group, 0); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') return; }
+    if (process.platform === 'linux') {
+      const states = await Promise.all((await readdir('/proc')).filter(name => /^\d+$/.test(name)).map(async pid => {
+        try {
+          const stat = await readFile(`/proc/${pid}/stat`, 'utf8');
+          const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+          return Number(fields[2]) === group && fields[0] !== 'Z';
+        } catch { return false; } // A departed process no longer owns running work.
+      }));
+      if (!states.some(Boolean)) return;
+    }
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
 }
 
 export type PupProcessResult = { readonly kind: 'completed'; readonly stdout: string } | { readonly kind: 'failed'; readonly reason: DisplayQueryFailure };
@@ -64,11 +86,12 @@ export async function runPup(executable: string, args: readonly string[], option
     });
     output.on('error', () => stop('pup-failed'));
     guardian.once('error', () => { failure ??= 'pup-unavailable'; });
-    guardian.once('close', (code, killedBy) => {
+    guardian.once('close', async (code, killedBy) => {
       options.signal.removeEventListener('abort', abort);
       clearTimeout(executionDeadline); clearTimeout(cancellationDeadline);
       if (processGroup !== null && (killedBy !== null || code === null || ![0, 10, 11, 12, 13, 14].includes(code))) {
         try { process.kill(process.platform === 'win32' ? processGroup : -processGroup, 'SIGKILL'); } catch {}
+        await drainKilledGroup(processGroup).catch(() => {});
       }
       const failures: Readonly<Record<number, DisplayQueryFailure>> = { 10: 'pup-unavailable', 11: 'pup-failed', 12: 'pup-timeout', 13: 'pup-output-limit', 14: 'cancelled' };
       failure ??= code === 0 && killedBy === null ? null : code === null ? 'pup-failed' : failures[code] ?? 'pup-failed';
