@@ -177,10 +177,11 @@ export function createConversationSource(input: {
     if (!sameScope(target.scope, command.scope)) throw new Error('Command scope mismatch');
     const expected = commandFeature(command.body.kind);
     if (feature !== expected) throw new Error('Command operation mismatch');
-    return enabledAsync(feature, () => wait(signal, () => {
-      const port = requireAvailable('open', open(target, signal));
-      return port.submit(command);
-    }));
+    const capability = capabilities[feature];
+    if (capability.kind !== 'available') return capability;
+    const opened = open(target, signal);
+    if (opened.kind !== 'available') return opened;
+    return available(await wait(signal, () => opened.value.submit(command)));
   }
   async function status(target: ConversationTarget, id: string, signal: CancellationSignal): Promise<CapabilityResult<Receipt | null>> {
     check(target, signal); const scope = Object.freeze(parseScope(target.scope));

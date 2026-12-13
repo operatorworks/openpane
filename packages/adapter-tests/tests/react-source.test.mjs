@@ -254,3 +254,13 @@ test('capability results capture prototype-backed discriminants and payloads', a
   assert.equal((await f.source.list({ hostId: 'host', authority }, null, new AbortController().signal)).kind, 'available');
   assert.deepEqual(await f.source.send(target, { scope, body: { kind: 'send' } }, new AbortController().signal), { kind: 'denied', reason: 'No sending' });
 });
+
+test('explicit commands preserve every opening refusal as a capability result', async () => {
+  for (const kind of ['denied', 'unsupported', 'unavailable']) {
+    const refusal = { kind, reason: 'Opening refused' }, f = fixture({ open: refusal });
+    for (const [method, body] of [['send', { kind: 'send', text: 'x' }], ['decide', { kind: 'approve' }], ['cancel', { kind: 'cancel' }]]) {
+      assert.deepEqual(await f.source[method](target, { scope, clientCommandId: 'id', body }, new AbortController().signal), refusal);
+    }
+    assert.equal(f.commands.length, 0);
+  }
+});
