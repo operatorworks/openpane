@@ -266,14 +266,17 @@ test('explicit commands preserve every opening refusal as a capability result', 
 });
 
 test('cancellation stops undispatched catalog work and queued observation callbacks', async () => {
-  const f = fixture(), abort = new AbortController(); let finish, catalogs = 0, callbacks = 0;
+  const f = fixture(), abort = new AbortController(); let finish, catalogs = 0;
   f.connection.metadata = () => new Promise(resolve => { finish = resolve; });
   f.connection.catalog = async () => { catalogs++; return []; };
   const listed = f.source.list({ hostId: 'host', authority }, null, abort.signal);
   abort.abort(); await assert.rejects(listed, { name: 'AbortError' });
   finish({ hostId: 'host', agents: [] }); await new Promise(resolve => setImmediate(resolve));
   assert.equal(catalogs, 0);
-  const observation = new AbortController();
+});
+
+test('observation cancellation suppresses already queued callbacks', async () => {
+  const f = fixture(), observation = new AbortController(); let callbacks = 0;
   f.connection.conversation = () => ({ scope, watch(_request, receive) { queueMicrotask(() => receive({ kind: 'snapshot' })); return { close() {}, ended: Promise.resolve({ kind: 'closed' }) }; } });
   f.source.open(target, observation.signal).value.watch({}, async () => { callbacks++; });
   observation.abort(); await Promise.resolve(); assert.equal(callbacks, 0);
@@ -293,6 +296,10 @@ test('status reads receipts without invoking recovery and validates response ide
   let recovered = 0;
   f.connection.reconcile = async () => { recovered++; return null; };
   await f.source.status(target, 'id', signal); assert.equal(recovered, 0); assert.deepEqual(f.reads, ['id']);
+});
+
+test('receipts cannot settle a different command or conversation identity', async () => {
+  const f = fixture(), signal = new AbortController().signal;
   const foreign = { scope: { ...scope, conversationId: 'foreign' }, clientCommandId: 'id', state: { kind: 'completed' } };
   f.connection.conversation = () => ({ scope, receipt: async () => foreign, submit: async () => ({ kind: 'receipt', receipt: foreign }) });
   await assert.rejects(f.source.status(target, 'id', signal), /Receipt identity mismatch/);
@@ -304,6 +311,10 @@ test('status reads receipts without invoking recovery and validates response ide
 test('explicit catalog targets and display publications retain requested identity', async () => {
   const f = fixture(), signal = new AbortController().signal;
   await assert.rejects(f.source.list({ hostId: null, authority }, null, signal), /host identity/);
+});
+
+test('display readers cannot return another conversations publications', async () => {
+  const f = fixture(), signal = new AbortController().signal;
   const source = createConversationSource({ connection: f.connection, authority, capabilities: capabilities(), readDisplay: async () => [{ scope: { ...scope, conversationId: 'foreign' } }] });
   await assert.rejects(source.displayRead(target, signal), /Display scope mismatch/);
 });
