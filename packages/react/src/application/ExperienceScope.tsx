@@ -200,7 +200,7 @@ function validateDestination(root: HTMLElement, visual: VisualSelection, destina
   } finally { for (const restore of undo.reverse()) restore(); restoreFrame(); }
 }
 export type ExperienceStager = (state: UiClientSnapshot, signal: AbortSignal) => Promise<HTMLLinkElement | null>;
-function ExperienceScopeContent({ children, connection, stageExperience }: { readonly children: ReactNode; readonly connection: UiTransport; readonly stageExperience: ExperienceStager }) {
+export function ExperienceScope({ children, connection, stageExperience }: { readonly children: ReactNode; readonly connection: UiTransport; readonly stageExperience: ExperienceStager }) {
   const stager = useRef(stageExperience);
   useLayoutEffect(() => { stager.current = stageExperience; }, [stageExperience]);
   const transport = useSyncExternalStore(connection.subscribe, connection.getSnapshot, connection.getSnapshot);
@@ -239,6 +239,19 @@ function ExperienceScopeContent({ children, connection, stageExperience }: { rea
   }, [connection]);
   const [phase, setPhase] = useState<'staging' | 'composition-deferred' | 'validating' | 'committed' | 'failed'>('staging');
   const [visible, setVisible] = useState(document.visibilityState === 'visible');
+  const appearanceOwner = useRef(connection);
+  useLayoutEffect(() => {
+    if (appearanceOwner.current === connection) return;
+    appearanceOwner.current = connection;
+    installedStylesheet.current?.remove(); installedStylesheet.current = null;
+    validatedVisual.current = null; failedDelivery.current = null;
+    deferredReadability.current = null;
+    if (readabilityFrame.current !== null) cancelAnimationFrame(readabilityFrame.current);
+    readabilityFrame.current = null; restoreAttempt.current = null;
+    initialized.current = true;
+    setVisual(null); setInstalledAppearance(null); setNotice(null); setRestoreError(null);
+    setBootstrap({ kind: 'settled', initial: 'builtin' }); setPhase('staging');
+  }, [connection]);
   useEffect(() => {
     const lifetime = {}; stylesheetLifetime.current = lifetime;
     connectionSubscribers.set(connection, (connectionSubscribers.get(connection) ?? 0) + 1);
@@ -418,13 +431,4 @@ function ExperienceScopeContent({ children, connection, stageExperience }: { rea
       {recoveryNotice && <p data-openpane-part="status" role="status">{recoveryNotice}</p>}
     </ThemeScope>}
   </div>;
-}
-
-
-const connectionKeys = new WeakMap<UiTransport, number>();
-let nextConnectionKey = 0;
-export function ExperienceScope(props: import('react').ComponentProps<typeof ExperienceScopeContent>) {
-  let key = connectionKeys.get(props.connection);
-  if (key === undefined) { key = ++nextConnectionKey; connectionKeys.set(props.connection, key); }
-  return <ExperienceScopeContent key={key} {...props} />;
 }

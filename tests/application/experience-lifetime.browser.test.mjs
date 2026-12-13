@@ -20,11 +20,13 @@ for (const strict of [false, true]) for (const missingStylesheet of [false, true
     const snapshot = {deliveryContext:null,state,diagnostic:null,localBuiltin:false,confirmedGeneration:null,displayView:{kind:'none'}};
     globalThis.paints = 0; globalThis.closes = 0; globalThis.failures = [];
     const connection = {getSnapshot:()=>snapshot,subscribe:()=>()=>{},start(){},close(){globalThis.closes++;},selectScope(){},refreshDisplay(){},async restore(){},async rendered(){globalThis.paints++;},async failed(_state,reason){globalThis.failures.push(reason);}};
+    function Child() {return <><button data-openpane-essential="new-chat">New chat</button><input aria-label="Retained editor" defaultValue="Initial draft"/></>;}
     const owner = createRoot(document.getElementById('root'));
-    const view = <ExperienceScope connection={connection} {...(${JSON.stringify(missingStylesheet)} ? {stageExperience:async()=> { const mode = ${JSON.stringify(missingStylesheet)}; if (mode === true) return null; const link = document.createElement('link'); link.rel='stylesheet'; if (mode === 'unloaded') document.head.append(link); return link; }} : {})}><button data-openpane-essential="new-chat">New chat</button></ExperienceScope>;
-    owner.render(${strict} ? <React.StrictMode>{view}</React.StrictMode> : view);
+    const view = <ExperienceScope connection={connection} {...(${JSON.stringify(missingStylesheet)} ? {stageExperience:async()=> { const mode = ${JSON.stringify(missingStylesheet)}; if (mode === true) return null; const link = document.createElement('link'); link.rel='stylesheet'; if (mode === 'unloaded') document.head.append(link); return link; }} : {})}><Child/></ExperienceScope>;
+    const render = node => owner.render(${strict} ? <React.StrictMode>{node}</React.StrictMode> : node);
+    render(view);
     const emptySnapshot={...snapshot,state:null};
-    globalThis.replaceConnection = () => owner.render(<ExperienceScope connection={{...connection,getSnapshot:()=>emptySnapshot}}><button data-openpane-essential="new-chat">New chat</button></ExperienceScope>);
+    globalThis.replaceConnection = () => render(<ExperienceScope connection={{...connection,getSnapshot:()=>emptySnapshot}}><Child/></ExperienceScope>);
     globalThis.unmount = () => owner.unmount();
   ` },bundle:true,write:false,outfile:'lifetime.js',jsx:'automatic' });
   const browser = await chromium.launch(); t.after(() => browser.close());
@@ -50,8 +52,12 @@ for (const strict of [false, true]) for (const missingStylesheet of [false, true
   assert.ok(assets.length > 0);
   assert.equal(await page.locator('link[href^="/ui-assets/"][media="all"]').count(), 1);
   assert.equal(await page.evaluate(() => globalThis.closes),0);
+  const editor = page.getByRole('textbox', {name:'Retained editor'}), originalEditor = await editor.elementHandle();
+  await editor.fill('Keep typed editor state');
   await page.evaluate(() => globalThis.replaceConnection());
   await page.waitForFunction(() => document.querySelectorAll('link[href^="/ui-assets/"]').length === 0, null, {timeout:2000});
+  assert.equal(await editor.inputValue(), 'Keep typed editor state');
+  assert.equal(await editor.evaluate((node, original) => node === original, originalEditor), true);
   await page.evaluate(() => globalThis.unmount());
   assert.equal(await page.locator('link[href^="/ui-assets/"]').count(),0);
   assert.equal(await page.locator('link[href="/lifetime.css"]').count(),1,'the fixture stylesheet belongs to a different owner');

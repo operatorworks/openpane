@@ -22,3 +22,25 @@ test('embedded shell styles stay scoped and search results belong to their sourc
   await page.evaluate(() => replace()); assert.equal(await page.getByRole('option').count(), 0);
   await input.press('Enter'); assert.deepEqual(await page.evaluate(() => opened), []);
 });
+
+test('new-conversation labels and creation use the ready fallback agent', async t => {
+  const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
+    import React from 'react';import {createRoot} from 'react-dom/client';
+    import {BrowserApplication} from './tests/application/reference-application.jsx';
+    import {PersonalizationProvider} from '@openpane/react/application/use-personalization';
+    import {DesktopCustomizationProvider} from '@openpane/react/application/DesktopCustomizations';
+    import {fixture,scope,empty} from './tests/application/controller-fixture.mjs';
+    import {CODEX_SDK_RUNTIME} from '@openpane/contracts/runtimes';
+    void (async()=>{const f=fixture(); const unavailable={...f.descriptor(),availability:{kind:'unavailable',reason:'Recorded agent unavailable'}};
+    f.behavior.agents=[unavailable,f.descriptor('other',CODEX_SDK_RUNTIME)];
+    f.behavior.agentLookup=async requested=>requested.conversationId===scope.conversationId?unavailable:f.descriptor('other',CODEX_SDK_RUNTIME);
+    f.views.set('original-view/host',{...empty(),route:scope});await f.app.start();globalThis.selected=f.selected;
+    createRoot(document.getElementById('root')).render(<PersonalizationProvider><DesktopCustomizationProvider><BrowserApplication controller={f.app} managedLifecycle/></DesktopCustomizationProvider></PersonalizationProvider>);})();
+  ` }, bundle: true, write: false, outfile: 'fallback.js' });
+  const browser=await chromium.launch();t.after(()=>browser.close());const page=await browser.newPage();
+  await page.route('http://localhost/**', route=>route.fulfill({contentType:'text/html',body:'<div id="root"></div>'}));
+  await page.goto('http://localhost/');await page.addScriptTag({content:bundle.outputFiles.find(file=>file.path.endsWith('.js')).text});
+  const button=page.locator('.chat-navigation > .action-row > button');await button.waitFor({state:'attached'});
+  assert.equal(await button.textContent(),'New conversation');
+  await button.click({force:true});await page.waitForFunction(()=>selected.includes('other'));
+});

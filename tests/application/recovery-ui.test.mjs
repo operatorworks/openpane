@@ -31,6 +31,7 @@ test('recovery UI keeps live pending commands distinct from retained unknown int
     const actions = { capabilities: fixtureCapabilities, reconcile: async id => globalThis.checked.push(id), abandon: async id => globalThis.abandoned.push(id) };
     const root = createRoot(document.getElementById('root'));
     globalThis.renderRecovery = (busy, submitting = []) => { view = { ...view, submitting }; flushSync(() => root.render(<ConversationView actions={actions} active={active} enabled={!busy && !storageFailure} storageFailure={storageFailure} />)); };
+    globalThis.denyStatus = denied => { actions.capabilities = denied ? {...fixtureCapabilities,status:{kind:'denied',reason:'Receipt lookup denied'}} : fixtureCapabilities; globalThis.renderRecovery(false); };
     globalThis.storageUnavailable = () => { storageFailure = 'Storage unavailable'; globalThis.renderRecovery(false); };
     globalThis.savedCommand = own;
     globalThis.renderRecovery(true, [own.clientCommandId, ownCancel.clientCommandId]);`, resolveDir: root, loader: 'jsx' },
@@ -69,6 +70,10 @@ test('recovery UI keeps live pending commands distinct from retained unknown int
   assert.deepEqual(await page.evaluate(() => globalThis.savedCommand), {
     version: 1, scope: { hostId: 'host', conversationId: 'conversation' }, clientCommandId: 'own-original', body: { kind: 'send', text: 'Saved original text' },
   });
+  await page.evaluate(() => globalThis.denyStatus(true));
+  for (const button of await page.getByRole('button', {name:/Reconcile command|Check pending command/}).all()) assert.equal(await button.isDisabled(), true);
+  assert.equal(await pendingSection.getByRole('button', {name:'Stop waiting',exact:true}).isEnabled(), true);
+  await page.evaluate(() => globalThis.denyStatus(false));
   const message = page.getByRole('textbox', { name: 'Message', exact: true });
   const send = page.getByRole('button', { name: 'Send', exact: true });
   await message.fill('Keep this unsaved text');
