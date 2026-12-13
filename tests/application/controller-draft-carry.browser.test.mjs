@@ -9,12 +9,13 @@ async function fixture(t, { captureRuntimeFactory = false } = {}) {
   const bundle = await build({ stdin: { contents: `import { WindowCoordinator } from './packages/react/src/application/window-coordinator.ts';
     import { WindowRuntime } from './tests/application/reference-ports.mjs';
     import { fixture as controllerFixture } from './tests/application/controller-fixture.mjs';
-    import { BrowserViewStorage } from './packages/react/src/application/browser-storage.ts';
+    import { BrowserViewStorage, openViewDatabase } from './packages/react/src/application/browser-storage.ts';
+    import { browserWindowStorage } from './packages/react/src/application/window-storage.ts';
     import { createConversationStore } from './packages/react/src/store/index.ts';
     import { transcriptProjection } from '@openpane/core/conversation';
     import { recordNativeEditorOrigin, nativeEditorOrigin } from './packages/react/src/application/native-editor-origin.ts';
     import * as carries from './packages/react/src/application/draft-carry.ts';
-    Object.assign(globalThis, { recordNativeEditorOrigin, nativeEditorOrigin, controllerFixture, WindowCoordinator, WindowRuntime, BrowserViewStorage, carries, createConversationStore, transcriptProjection });`, resolveDir: root }, bundle: true, write: false, format: 'iife', plugins: (captureRuntimeFactory ? [{ name: 'actual-runtime-factory', setup(builder) {
+    Object.assign(globalThis, { browserWindowStorage, openViewDatabase, recordNativeEditorOrigin, nativeEditorOrigin, controllerFixture, WindowCoordinator, WindowRuntime, BrowserViewStorage, carries, createConversationStore, transcriptProjection });`, resolveDir: root }, bundle: true, write: false, format: 'iife', plugins: (captureRuntimeFactory ? [{ name: 'actual-runtime-factory', setup(builder) {
       builder.onResolve({ filter: /^\.\/application-controller\.js$/ }, args => args.importer.endsWith('/window-runtime.ts') ? { path: 'captured-controller', namespace: 'runtime-factory' } : undefined);
       builder.onLoad({ filter: /.*/, namespace: 'runtime-factory' }, () => ({ contents: `import { createApplicationController as create } from ${JSON.stringify(`${root}packages/react/src/application/application-controller.ts`)}; export function createApplicationController(deps) { globalThis.runtimeFactory = deps.ownedViewStorage; return create(deps); }`, resolveDir: root }));
 
@@ -595,4 +596,33 @@ test('a main reconnect reads the new host route from its retained catalog instea
   assert.deepEqual(result.active, { hostId: 'other-host', conversationId: 'catalog-switch-b' }, JSON.stringify(result));
   assert.equal(result.viewId, 'catalog-switch-editor-b'); assert.equal(result.draft, 'Exact host B draft'); assert.equal(result.savedA, 'Exact host A draft');
   assert.equal(result.catalogRetained, true); assert.equal(result.host, 'ready'); assert.equal(result.error, ''); assert.equal(result.storageFailure, ''); assert.equal(result.sent, 0);
+});
+
+
+test('runtime recovery preserves a class storage receiver', async t => {
+  const page = await fixture(t, { captureRuntimeFactory: true });
+  assert.equal(await page.evaluate(async () => {
+    class Storage { marker = 'adapter'; session = { getItem: () => null }; async readLegacyDraft() { return this.marker; } }
+    new globalThis.WindowRuntime({ role: 'browser' }, { storage: new Storage() });
+    return globalThis.runtimeFactory.readLegacyDraft('view', 'host');
+  }), 'adapter');
+});
+
+test('browser carry cursors round-trip unreadable numeric, date and binary boundary keys', async t => {
+  const page = await fixture(t);
+  assert.deepEqual(await page.evaluate(async () => {
+    const results = [];
+    for (const [host, suffix] of [['numeric', 1], ['date', new Date(1)], ['binary', new Uint8Array([1]).buffer]]) {
+      const db = await globalThis.openViewDatabase();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('records', 'readwrite'), store = tx.objectStore('records');
+        for (let n = 0; n < 8; n++) store.put({}, ['draft-carry', host, suffix, String(n)]);
+        store.put({}, ['draft-carry', host, 'later']);
+        tx.oncomplete = resolve; tx.onabort = () => reject(tx.error);
+      }); db.close();
+      const first = await globalThis.browserWindowStorage.carries.hostCarries(host);
+      const next = await globalThis.browserWindowStorage.carries.hostCarries(host, first.after);
+      results.push([first.unreadable, next.unreadable, next.after]);
+    } return results;
+  }), [[8, 1, null], [8, 1, null], [8, 1, null]]);
 });

@@ -50,13 +50,30 @@ export interface WindowStoragePort {
     recordNativeEditorOrigin(binding: EditingBinding, label: string): Promise<void>;
   };
 }
+// JSON alone loses Date/binary IDB key identity at damaged-row page boundaries.
+function encodeCarryKey(key: IDBValidKey): unknown {
+  if (key instanceof Date) return { date: key.getTime() };
+  if (key instanceof ArrayBuffer || ArrayBuffer.isView(key)) {
+    const bytes = key instanceof ArrayBuffer ? new Uint8Array(key) : new Uint8Array(key.buffer, key.byteOffset, key.byteLength);
+    return { binary: [...bytes] };
+  }
+  return Array.isArray(key) ? key.map(encodeCarryKey) : key;
+}
+function decodeCarryKey(value: unknown): IDBValidKey {
+  if (typeof value === 'string' || typeof value === 'number' && Number.isFinite(value)) return value;
+  if (Array.isArray(value)) return value.map(decodeCarryKey);
+  if (value && typeof value === 'object') {
+    if ('date' in value && typeof value.date === 'number' && Number.isFinite(value.date)) return new Date(value.date);
+    if ('binary' in value && Array.isArray(value.binary) && value.binary.every(byte => Number.isInteger(byte) && byte >= 0 && byte <= 255)) return new Uint8Array(value.binary).buffer;
+  }
+  throw new Error('Invalid carry cursor');
+}
 /** IndexedDB reference implementation, supplied by browser/native app entries. */
 export const browserWindowStorage: WindowStoragePort = {
   carries: { ...carries, async hostCarries(hostId, after = null) {
-    const key: unknown = after === null ? null : JSON.parse(after);
-    if (key !== null && (!Array.isArray(key) || !key.every(part => typeof part === 'string'))) throw new Error('Invalid carry cursor');
-    const page = await carries.hostCarries(hostId, key as string[] | null);
-    return { ...page, after: page.after === null ? null : JSON.stringify(page.after) };
+    const key = after === null ? null : decodeCarryKey(JSON.parse(after));
+    const page = await carries.hostCarries(hostId, key);
+    return { ...page, after: page.after === null ? null : JSON.stringify(encodeCarryKey(page.after)) };
   } }, origins,
   open: (...args) => BrowserViewStorage.open(...args),
   reopen: (...args) => BrowserViewStorage.reopen(...args),

@@ -223,7 +223,7 @@ export class WindowRuntime {
     let assigned: (viewId: string) => void = () => {};
     const assignedView = new Promise<string>(resolve => { assigned = resolve; });
     const factory: ViewStorageFactory = {
-      ...(context.role !== 'chat' ? { readLegacyDraft: this.storage.readLegacyDraft, recoverClosedView: async (viewId: string, onFailure: (error: unknown) => void) => {
+      ...(context.role !== 'chat' ? { readLegacyDraft: (...args) => this.storage.readLegacyDraft(...args), recoverClosedView: async (viewId: string, onFailure: (error: unknown) => void) => {
         const binding = await this.storage.bindingForView(viewId);
         if (binding && this.port) {
           const native = parseNativeWindowLookup(await this.port.request({ kind: 'lookup', scope: binding.scope }), binding.scope);
@@ -875,7 +875,7 @@ export class WindowRuntime {
     const host = this.controller.getSnapshot().host;
     if (host.kind !== 'ready') return;
     this.retargetHost(host.metadata.hostId);
-    if (this.snapshot.recovery.kind !== 'main' || !this.snapshot.recovery.carriesAfter) return;
+    if (this.snapshot.recovery.kind !== 'main' || this.snapshot.recovery.carriesAfter === null) return;
     this.carryRecoveryAfter = this.snapshot.recovery.carriesAfter; await this.refreshRecovery().catch(error => this.reportFailure(error, undefined, host.metadata.hostId));
   }
   async firstSavedTransfers(): Promise<void> {

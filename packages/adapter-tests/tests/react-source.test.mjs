@@ -307,3 +307,14 @@ test('explicit catalog targets and display publications retain requested identit
   const source = createConversationSource({ connection: f.connection, authority, capabilities: capabilities(), readDisplay: async () => [{ scope: { ...scope, conversationId: 'foreign' } }] });
   await assert.rejects(source.displayRead(target, signal), /Display scope mismatch/);
 });
+
+test('saved transfer paging accepts an empty opaque cursor', async () => {
+  const { WindowRuntime } = await import('@openpane/react/application/window-runtime');
+  const runtime = new WindowRuntime({ port: { context: { role: 'main', viewId: 'main' } }, reload() {},
+    storage: { session: { getItem: () => null } }, recoveryStorage: { getItem: () => null }, createSource() {}, requestUi() {} });
+  let reads = 0;
+  runtime.controller = { getSnapshot: () => ({ host: { kind: 'ready', metadata: { hostId: 'host' } } }) };
+  runtime.retargetHost = () => {}; runtime.snapshot = { recovery: { kind: 'main', carriesAfter: '' } };
+  runtime.refreshRecovery = async () => { reads++; };
+  await runtime.moreSavedTransfers(); assert.equal(reads, 1);
+});
