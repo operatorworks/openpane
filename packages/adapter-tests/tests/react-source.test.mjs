@@ -14,6 +14,7 @@ function fixture(overrides = {}) {
   let ended;
   const feed = { ended: new Promise(resolve => { ended = resolve; }), close() { closes.push('observation'); ended({ kind: 'closed', cursor: null, reason: 'closed' }); } };
   const connection = {
+    async metadata() { return { hostId: scope.hostId, agents: [] }; },
     async catalog() { return [{ scope, provider: null, preview: null }]; },
     conversation(requested) { assert.deepEqual(requested, scope); return { scope,
       submit: async command => { commands.push(command); return { kind: 'rejected', reason: 'fixture' }; },
@@ -188,4 +189,29 @@ test('theme-only consumers and provider-only extensions do not require DOM peers
     assert.equal(extension.peerDependencies['@openpane/react'], react.version);
     assert.deepEqual(extension.peerDependenciesMeta['@openpane/react'], { optional: true });
   }
+});
+
+
+test('source authority is its declared id, including inherited getters', async () => {
+  const f = fixture();
+  const authorityWithGetter = Object.create({ get id() { return authority.id; } });
+  authorityWithGetter.diagnostic = 'adapter detail';
+  const source = createConversationSource({ connection: f.connection, authority: authorityWithGetter, capabilities: capabilities(), readDisplay: async () => [] });
+  assert.deepEqual(source.authority, authority);
+  assert.equal((await source.list({ hostId: scope.hostId, authority }, null, new AbortController().signal)).kind, 'available');
+});
+
+test('qualified sessions are enumerable and share normalized display dispatch', async () => {
+  const f = fixture();
+  const copied = { ...f.source.session(authority) };
+  assert.equal(typeof copied.conversation, 'function');
+  assert.equal((await copied.metadata()).hostId, scope.hostId);
+  await assert.rejects(copied.a2uiAction({ scope: { hostId: 'host' } }), /Unexpected or missing field/);
+});
+
+test('catalog rejects a foreign host even on empty pages and exposes its cursor', async () => {
+  const f = fixture();
+  await assert.rejects(f.source.list({ hostId: 'foreign', authority }, null, new AbortController().signal), /host mismatch/);
+  const page = await f.source.list({ hostId: scope.hostId, authority }, null, new AbortController().signal);
+  assert.deepEqual(page.value, { entries: [{ scope, provider: null, preview: null }], after: null });
 });

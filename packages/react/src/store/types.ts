@@ -1,3 +1,4 @@
+import type { ConversationSourcePort } from '../conversation-source.js';
 import type { ClientCommand, FrontendOffer, OfferedCommand, ConversationDocument, ConversationPort, ConversationScope, PermissionScope, Projection, Receipt, SubmitResult } from '@openpane/core';
 import type { ImageAttachment, UploadId } from '@openpane/core/image';
 
@@ -107,7 +108,7 @@ export interface ConversationStore<P> {
 }
 export interface StoreOptions<E, P> {
   readonly scope: ConversationScope;
-  readonly port: ConversationPort<E, P> & { readonly admit?: (body: import('@openpane/core').CommandBody) => void };
+  readonly port: ConversationPort<E, P> & Partial<Pick<ConversationSourcePort, 'admit'>>;
   readonly projection: Projection<E, P>;
   readonly drafts: DraftStoragePort;
   readonly createCommandId: () => string;

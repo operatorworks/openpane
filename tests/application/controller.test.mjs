@@ -203,7 +203,7 @@ test('a synchronous storage failure blocks actions captured before failure', asy
   await f.app.reconnect();
   assert.equal(commands, 0);
   assert.equal(f.created.length, 0);
-  assert.equal(f.metadataCalls(), 2);
+  assert.equal(f.metadataCalls(), 4); // Session metadata and source catalog host validation, before and after reconnect.
   assert.equal(f.app.getSnapshot().storageFailure, '');
   assert.equal(applicationEnabled(f.app.getSnapshot()), true);
   await actions.submit(async () => { commands++; return { kind: 'rejected', reason: 'old actions stay invalid after recovery' }; });
@@ -1565,11 +1565,12 @@ test('an existing selection reserves its lease while a storage callback releases
 for (const destination of ['original-view', 'fresh-view']) test(`disposal inside physical selection cannot install ${destination}`, async () => {
   const f = fixture();
   await f.app.start();
+  const metadataBefore = f.metadataCalls();
   let closing;
   f.behavior.select = () => { closing = f.app.dispose(); };
   await f.app.reopenView(destination); await closing;
   assert(f.leases.every(lease => lease.closed));
-  assert.equal(f.metadataCalls(), 1);
+  assert.equal(f.metadataCalls(), metadataBefore);
 });
 
 test('a fresh rejected selection retains its failed physical close for disposal and drains the selected lease', async t => {

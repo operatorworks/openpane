@@ -1,5 +1,4 @@
 import type { ClientCompatibility, HostCompatibility, CompatibilityIssue, CompatibilityResult } from '@openpane/core';
-export type { AppliedArtifactIdentity, ClientCompatibility, CompatibilityIssue, CompatibilityResult, HostCompatibility, NativeRuntimeIdentity } from '@openpane/core';
 
 export function checkCompatibility(client: ClientCompatibility, host: HostCompatibility): CompatibilityResult {
   const issues: CompatibilityIssue[] = [];
