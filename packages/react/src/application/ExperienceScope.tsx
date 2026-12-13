@@ -200,7 +200,7 @@ function validateDestination(root: HTMLElement, visual: VisualSelection, destina
   } finally { for (const restore of undo.reverse()) restore(); restoreFrame(); }
 }
 export type ExperienceStager = (state: UiClientSnapshot, signal: AbortSignal) => Promise<HTMLLinkElement | null>;
-export function ExperienceScope({ children, connection, stageExperience }: { readonly children: ReactNode; readonly connection: UiTransport; readonly stageExperience: ExperienceStager }) {
+function ExperienceScopeContent({ children, connection, stageExperience }: { readonly children: ReactNode; readonly connection: UiTransport; readonly stageExperience: ExperienceStager }) {
   const stager = useRef(stageExperience);
   useLayoutEffect(() => { stager.current = stageExperience; }, [stageExperience]);
   const transport = useSyncExternalStore(connection.subscribe, connection.getSnapshot, connection.getSnapshot);
@@ -276,7 +276,8 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
         if (candidate?.manifest.stylesheet && !link) throw new Error('Experience stylesheet was not staged');
         if (abort.signal.aborted) { link?.remove(); return; }
         // Resource loaders must return a stylesheet whose rules are inspectable.
-        if (link?.sheet) void link.sheet.cssRules;
+        if (link && (!link.isConnected || !link.sheet || link.rel !== 'stylesheet')) throw new Error('Experience stylesheet is not attached and loaded');
+        if (link) void link.sheet!.cssRules;
         if (abort.signal.aborted) return;
         const root = content.current;
         if (!root) throw new Error('Experience frame unavailable');
@@ -417,4 +418,13 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
       {recoveryNotice && <p data-openpane-part="status" role="status">{recoveryNotice}</p>}
     </ThemeScope>}
   </div>;
+}
+
+
+const connectionKeys = new WeakMap<UiTransport, number>();
+let nextConnectionKey = 0;
+export function ExperienceScope(props: import('react').ComponentProps<typeof ExperienceScopeContent>) {
+  let key = connectionKeys.get(props.connection);
+  if (key === undefined) { key = ++nextConnectionKey; connectionKeys.set(props.connection, key); }
+  return <ExperienceScopeContent key={key} {...props} />;
 }

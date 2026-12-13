@@ -5,13 +5,15 @@ import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 import { root } from './browser-support.mjs';
 
-for (const strict of [false, true]) for (const missingStylesheet of [false, true]) test(`an active appearance requires its stylesheet and releases its connection (StrictMode ${strict}, missing stylesheet ${missingStylesheet})`, async t => {
+for (const strict of [false, true]) for (const missingStylesheet of [false, true, 'detached', 'unloaded']) test(`an active appearance requires its stylesheet and releases its connection (StrictMode ${strict}, missing stylesheet ${missingStylesheet})`, async t => {
   const stylesheet = '[data-openpane-part="header"] { background-color:#abcdef; }';
   const asset = { name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(stylesheet), sha256: createHash('sha256').update(stylesheet).digest('hex') };
   const bundle = await build({ stdin: { resolveDir:root,loader:'tsx',contents: `
     import { parseExperience } from '@openpane/core';
     import React from 'react'; import { createRoot } from 'react-dom/client';
-    import {ExperienceScope} from './tests/application/reference-application.jsx';
+    import {ExperienceScope as Scope} from './packages/react/src/application/ExperienceScope.tsx';
+    import {stageLocalExperience} from './apps/desktop/dist/application/experience-resources.js';
+    function ExperienceScope(props) {return <Scope {...props} stageExperience={props.stageExperience ?? stageLocalExperience}/>;}
     const digest = 'a'.repeat(64), manifest = parseExperience({ schemaVersion:2,id:'lifetime',label:'Lifetime',theme:{mode:'light',density:'comfortable',light:{},dark:{}},
       presentation:{home:{kind:'stack',panes:['conversation']},transcript:'lines',navigation:'rail',chats:'inline',chatWindow:{width:640,height:720,titlebar:'native',title:'conversation'}},stylesheet:'style.css',assets:[${JSON.stringify(asset)}] });
     const state = { version:1,change:1,selection:{revision:1,deliveryGeneration:1,selected:{kind:'experience',digest},previousHealthy:{kind:'builtin'}},bundle:{digest,manifest},envelope:null,transitions:[],fault:null,display:null };
@@ -19,8 +21,10 @@ for (const strict of [false, true]) for (const missingStylesheet of [false, true
     globalThis.paints = 0; globalThis.closes = 0; globalThis.failures = [];
     const connection = {getSnapshot:()=>snapshot,subscribe:()=>()=>{},start(){},close(){globalThis.closes++;},selectScope(){},refreshDisplay(){},async restore(){},async rendered(){globalThis.paints++;},async failed(_state,reason){globalThis.failures.push(reason);}};
     const owner = createRoot(document.getElementById('root'));
-    const view = <ExperienceScope connection={connection} {...(${missingStylesheet} ? {stageExperience:async()=>null} : {})}><button data-openpane-essential="new-chat">New chat</button></ExperienceScope>;
+    const view = <ExperienceScope connection={connection} {...(${JSON.stringify(missingStylesheet)} ? {stageExperience:async()=> { const mode = ${JSON.stringify(missingStylesheet)}; if (mode === true) return null; const link = document.createElement('link'); link.rel='stylesheet'; if (mode === 'unloaded') document.head.append(link); return link; }} : {})}><button data-openpane-essential="new-chat">New chat</button></ExperienceScope>;
     owner.render(${strict} ? <React.StrictMode>{view}</React.StrictMode> : view);
+    const emptySnapshot={...snapshot,state:null};
+    globalThis.replaceConnection = () => owner.render(<ExperienceScope connection={{...connection,getSnapshot:()=>emptySnapshot}}><button data-openpane-essential="new-chat">New chat</button></ExperienceScope>);
     globalThis.unmount = () => owner.unmount();
   ` },bundle:true,write:false,outfile:'lifetime.js',jsx:'automatic' });
   const browser = await chromium.launch(); t.after(() => browser.close());
@@ -34,8 +38,8 @@ for (const strict of [false, true]) for (const missingStylesheet of [false, true
   });
   await page.goto('http://localhost/');
   if (missingStylesheet) {
-    await page.waitForFunction(() => globalThis.failures.length > 0);
-    assert.match((await page.evaluate(() => globalThis.failures))[0], /stylesheet was not staged/);
+    await page.waitForFunction(() => globalThis.failures.length > 0, null, {timeout:2000});
+    assert.match((await page.evaluate(() => globalThis.failures))[0], /stylesheet was not staged|stylesheet is not attached and loaded/);
     assert.equal(await page.evaluate(() => globalThis.paints), 0);
     assert.equal(assets.length, 0);
     await page.evaluate(() => globalThis.unmount());
@@ -46,10 +50,12 @@ for (const strict of [false, true]) for (const missingStylesheet of [false, true
   assert.ok(assets.length > 0);
   assert.equal(await page.locator('link[href^="/ui-assets/"][media="all"]').count(), 1);
   assert.equal(await page.evaluate(() => globalThis.closes),0);
+  await page.evaluate(() => globalThis.replaceConnection());
+  await page.waitForFunction(() => document.querySelectorAll('link[href^="/ui-assets/"]').length === 0, null, {timeout:2000});
   await page.evaluate(() => globalThis.unmount());
   assert.equal(await page.locator('link[href^="/ui-assets/"]').count(),0);
   assert.equal(await page.locator('link[href="/lifetime.css"]').count(),1,'the fixture stylesheet belongs to a different owner');
-  assert.equal(await page.evaluate(() => globalThis.closes),1);
+  assert.equal(await page.evaluate(() => globalThis.closes),2);
 });
 
 test('Restore failures stay visible through rendering and only the latest attempt can update them', async t => {
@@ -99,7 +105,7 @@ for (const [covered, overflow] of [[false, 'auto'], [true, 'auto'], [false, 'hid
   const browser = await chromium.launch(); t.after(() => browser.close()); const page = await browser.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
   const js = bundle.outputFiles.find(file => file.path.endsWith('.js')).text, css = bundle.outputFiles.find(file => file.path.endsWith('.css')).text;
   await page.route('http://localhost/**', route => { const path = new URL(route.request().url()).pathname; return route.fulfill({ contentType: path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html', body: path === '/guard.js' ? js : path === '/guard.css' ? css : '<!doctype html><link rel="stylesheet" href="/guard.css"><div id="root"></div><script src="/guard.js"></script>' }); });
-  await page.goto('http://localhost/'); await page.waitForFunction(() => globalThis.paints > 0 || globalThis.failures.length > 0);
+  await page.goto('http://localhost/'); await page.waitForFunction(() => globalThis.paints > 0 || globalThis.failures.length > 0, null, {timeout:2000});
   assert.equal(await page.locator('#scroll').evaluate(node => node.scrollTop), 0);
   if (covered || overflow === 'hidden') {
     assert.equal(await page.evaluate(() => globalThis.paints), 0);
