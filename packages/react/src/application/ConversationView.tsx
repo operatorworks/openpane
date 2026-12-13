@@ -1,3 +1,4 @@
+import { commandFeature } from '../conversation-source.js';
 import { useExperience } from './experience-state.js';
 import { createTheme, palettes, type Appearance, type ThemeColors } from '@openpane/core/tokens';
 import { ThemeProvider, useTheme } from '../theme.js';
@@ -11,7 +12,6 @@ import { ContinuationChoices, ContinuationHistory } from './ContinuationNotice.j
 import { ConversationPermissions, permissionsShown } from './ConversationPermissions.js';
 import { CommandRecovery } from './CommandRecovery.js';
 import { recoveryModel } from './recovery.js';
-import { useAgentPresentation, conversationPresentation } from './agent-presentation.js';
 import { conversationResponding } from './responding.js';
 import { FileActivity } from './FileActivity.js';
 import { CommandActivity } from './CommandActivity.js';
@@ -52,9 +52,9 @@ export function ConversationStatus({ active }: { readonly active: OpenConversati
   return <span data-openpane-part="status" role="status">Conversation {view.connection.kind}{'reason' in view.connection ? ` · ${view.connection.reason}` : ''}</span>;
 }
 
-function ConversationViewContent({ contentPalette = palettes, actions, active, enabled, storageFailure, observation = null, continuation = null, permissionState, agent = 'local', composerControls, transcript = { kind: 'default' }, activity = { kind: 'default' }, contentLayout = { kind: 'default' }, modules = null, customizationNotices = false }: {
+function ConversationViewContent({ contentPalette = palettes, actions, active, enabled, storageFailure, observation = null, continuation = null, permissionState, composerControls, transcript = { kind: 'default' }, activity = { kind: 'default' }, contentLayout = { kind: 'default' }, modules = null, customizationNotices = false }: {
   readonly contentPalette?: Readonly<Record<Appearance, ThemeColors>>;
-  readonly actions: ConversationActions; readonly active: OpenConversation; readonly enabled: boolean; readonly storageFailure: string; readonly agent?: string;
+  readonly actions: ConversationActions; readonly active: OpenConversation; readonly enabled: boolean; readonly storageFailure: string;
   readonly permissionState?: PermissionState;
   readonly observation?: ConversationObservation | null;
   readonly continuation?: ConversationContinuation | null;
@@ -71,8 +71,8 @@ function ConversationViewContent({ contentPalette = palettes, actions, active, e
   const surfaces = !readable || display.view.kind === 'none' ? [] : display.view.publications;
   const displaySubscription = readable && display.view.kind === 'ready' ? display.view.subscriptionId : null;
   const hasSurfaces = !readable || surfaces.length > 0 || display.view.kind === 'unavailable';
-  const presentationPort = useAgentPresentation();
-  const presentation = conversationPresentation(active.agent, agent, presentationPort);
+  const presentation = actions.presentation;
+  const commandEnabled = (command: 'send' | 'approve' | 'cancel') => active.agent.commands.includes(command) && actions.capabilities[commandFeature(command)!].kind === 'available';
   const view = useConversation(active.store);
   const [editor, setEditor] = useState<DraftEditor>({ kind: 'saved', text: view.draft });
   const editVersion = useRef(0);
@@ -124,12 +124,12 @@ function ConversationViewContent({ contentPalette = palettes, actions, active, e
     : undefined;
   const live = presentation.live;
   const run = live ? view.document.domain.currentRun : null;
-  const responding = conversationResponding(agent, view.document.domain, presentationPort);
+  const responding = conversationResponding(view.document.domain, presentation);
   const retainedCancel = run && view.outbox.some(entry => entry.command.body.kind === 'cancel' && entry.command.body.runId === run.runId);
   const stopping = run?.kind === 'stopping' || Boolean(retainedCancel) ||
     (stopPending?.store === active.store && stopPending.runId === run?.runId);
   function stop(): void {
-    if (!connected || !active.agent.commands.includes('cancel') || run?.kind !== 'running' || stopping ||
+    if (!connected || !commandEnabled('cancel') || run?.kind !== 'running' || stopping ||
       (stopGuard.current?.store === active.store && stopGuard.current.runId === run.runId)) return;
     const target = { store: active.store, runId: run.runId };
     stopGuard.current = target;
@@ -144,7 +144,7 @@ function ConversationViewContent({ contentPalette = palettes, actions, active, e
   function approve(pendingId: string, choiceId: string): void {
     const store = active.store, decision = store.getSnapshot().document.decisions[pendingId];
     const guards = approvalGuards.current.get(store) ?? new Set<string>();
-    if (!connected || !active.agent.commands.includes('approve') || !decision || decision.reserved || guards.has(pendingId)) return;
+    if (!connected || !commandEnabled('approve') || !decision || decision.reserved || guards.has(pendingId)) return;
     guards.add(pendingId);
     approvalGuards.current.set(store, guards);
     setApproving(new Set(guards));
@@ -154,8 +154,8 @@ function ConversationViewContent({ contentPalette = palettes, actions, active, e
     });
   }
   const image = view.image;
-  const acceptsImages = active.agent.imageInput.kind === 'supported' && active.agent.commands.includes('send');
-  const canSend = connected && !concluded && active.agent.commands.includes('send') && !responding && editor.kind === 'saved' &&
+  const acceptsImages = active.agent.imageInput.kind === 'supported' && commandEnabled('send');
+  const canSend = connected && !concluded && commandEnabled('send') && !responding && editor.kind === 'saved' &&
     (image ? image.status === 'ready' && acceptsImages : Boolean(editor.text.trim()));
   const sentImages = view.document.domain.messages.flatMap(message => message.image ? [{ messageId: message.messageId, image: message.image }] : []);
   function imageAction(operation: () => Promise<void>): void {
@@ -296,16 +296,16 @@ function ConversationViewContent({ contentPalette = palettes, actions, active, e
           <h2>Sent images</h2>{sentImages.map(sent => <ImageAttachmentCard key={sent.messageId} attachment={sent.image} read={actions.readImage} />)}
         </section>} />} />
     {Object.keys(view.document.decisions).length > 0 && <div className="conversation-approvals" role="region" aria-label="Pending approvals">{Object.values(view.document.decisions).map(decision => <section className="decision-card" data-openpane-part="approval-panel" key={decision.pendingId} aria-label="Approval required">
-      <h2>Approval required</h2>{!active.agent.commands.includes('approve') && <p role="status">{actions.capabilities.decide.kind !== 'available' ? actions.capabilities.decide.reason : 'Approvals are unavailable for this agent.'}</p>}<p tabIndex={0} role="region" aria-label="Approval request details">{decision.prompt}</p><div className="action-row">
-        {decision.choices.map(choice => <button data-openpane-essential="approval" data-openpane-part="button" data-openpane-role="approval" key={choice} disabled={!connected || !active.agent.commands.includes('approve') || decision.reserved || approving.has(decision.pendingId)} onClick={() => approve(decision.pendingId, choice)}>{decision.choiceLabels?.[choice] ?? presentation.decisionLabels?.[choice] ?? choice}</button>)}
+      <h2>Approval required</h2>{!commandEnabled('approve') && <p role="status">{actions.capabilities.decide.kind !== 'available' ? actions.capabilities.decide.reason : 'Approvals are unavailable for this agent.'}</p>}<p tabIndex={0} role="region" aria-label="Approval request details">{decision.prompt}</p><div className="action-row">
+        {decision.choices.map(choice => <button data-openpane-essential="approval" data-openpane-part="button" data-openpane-role="approval" key={choice} disabled={!connected || !commandEnabled('approve') || decision.reserved || approving.has(decision.pendingId)} onClick={() => approve(decision.pendingId, choice)}>{decision.choiceLabels?.[choice] ?? presentation.decisionLabels?.[choice] ?? choice}</button>)}
       </div>
     </section>)}</div>}
     {permissionState && showPermissions && <ConversationPermissions retained={recovery.retained} state={permissionState} actions={actions} enabled={connected} />}
     <Composer id="message" text={editor.text} onText={value => void edit(value)} placeholder={presentation.placeholder} readOnly={Boolean(storageFailure)}
       canSend={canSend} onSend={() => void actions.submit(() => active.store.send())} textareaRef={composer} centred={empty} drop={drop?.kind}
       above={<>
-        {!active.agent.commands.includes('send') && <p className="composer-note" role="status">{actions.capabilities.send.kind !== 'available' ? actions.capabilities.send.reason : 'This agent does not accept messages.'}</p>}
-        {run && run.kind !== 'ended' && !active.agent.commands.includes('cancel') && <p className="composer-note" role="status">{actions.capabilities.cancel.kind !== 'available' ? actions.capabilities.cancel.reason : 'Stopping is unavailable for this agent.'}</p>}
+        {!commandEnabled('send') && <p className="composer-note" role="status">{actions.capabilities.send.kind !== 'available' ? actions.capabilities.send.reason : 'This agent does not accept messages.'}</p>}
+        {run && run.kind !== 'ended' && !commandEnabled('cancel') && <p className="composer-note" role="status">{actions.capabilities.cancel.kind !== 'available' ? actions.capabilities.cancel.reason : 'Stopping is unavailable for this agent.'}</p>}
         {drop && <p className="composer-drop-hint" aria-hidden="true">{drop.kind === 'reject' ? drop.reason : image ? `Drop to replace ${image.name}` : 'Drop to attach image'}</p>}
         {image && <div className="composer-image" aria-label="Attached image">
           <span>{image.name} · {imageSize(image.byteLength)}</span>
@@ -329,7 +329,7 @@ function ConversationViewContent({ contentPalette = palettes, actions, active, e
           disabled={Boolean(blocked)} onClick={() => imageInput.current?.click()}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg></button>
       </>}
       controls={composerControls?.(enabled && editor.kind === 'saved' && !responding)}
-      actions={run && run.kind !== 'ended' && !concluded && <button data-openpane-part="button" data-openpane-role="stop" type="button" className="composer-setting" disabled={!connected || !active.agent.commands.includes('cancel') || stopping} onClick={stop}>{stopping ? 'Stopping…' : 'Stop'}</button>} />
+      actions={run && run.kind !== 'ended' && !concluded && <button data-openpane-part="button" data-openpane-role="stop" type="button" className="composer-setting" disabled={!connected || !commandEnabled('cancel') || stopping} onClick={stop}>{stopping ? 'Stopping…' : 'Stop'}</button>} />
     <CommandRecovery view={view} actions={actions} enabled={enabled} canRetry={available} retry={id => active.store.retry(id)} />
   </section></ThemeProvider>;
 }

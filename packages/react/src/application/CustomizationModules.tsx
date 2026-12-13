@@ -1,4 +1,3 @@
-import { useAgentPresentation } from './agent-presentation.js';
 import { customizationMessage as message } from './customization-message.js';
 import { BuiltinColors } from './BuiltinColors.js';
 import { Suspense, useSyncExternalStore } from 'react';
@@ -84,17 +83,17 @@ function ConversationModuleView({ module, context, actions, path }: {
   </section>;
 }
 
-function ConversationModules({ owner, active, actions, enabled, agent }: {
+function ConversationModules({ owner, active, actions, enabled }: {
   readonly owner: Extract<NamespaceActivation, { readonly kind: 'ready' }>; readonly active: OpenConversation; readonly actions: ConversationActions;
-  readonly enabled: boolean; readonly agent: string;
+  readonly enabled: boolean;
 }) {
-  const presentation = useAgentPresentation();
+  const presentation = actions.presentation;
   const view = useConversation(active.store);
   const modules = owner.presentation.modules;
   const actionStates = conversationActions(owner.generation, active.store);
   if (modules.length === 0) return null;
   const context: ConversationModuleProps = { conversation: active.scope, activity: view.document, commands: actions.commands, permissions: actions.permissions };
-  const available = enabled && active.agent.availability.kind === 'ready' && active.agent.commands.includes('send') && view.connection.kind === 'connected' && !conversationResponding(agent, view.document.domain, presentation);
+  const available = enabled && active.agent.availability.kind === 'ready' && active.agent.commands.includes('send') && view.connection.kind === 'connected' && !conversationResponding(view.document.domain, presentation);
   return <fieldset disabled={!available} className="customization-modules">
     <legend>Custom tools</legend>
     {!available && <p>Available when this conversation is connected and ready.</p>}
@@ -108,9 +107,9 @@ function ConversationModules({ owner, active, actions, enabled, agent }: {
  */
 export type ModuleSurface = 'status' | 'tools' | 'all';
 
-export function CustomizationModules({ owner, active, actions, enabled, agent, surface }: {
+export function CustomizationModules({ owner, active, actions, enabled, surface }: {
   readonly owner: NamespaceActivation; readonly active: OpenConversation | null;
-  readonly actions: ConversationActions | null; readonly enabled: boolean; readonly agent: string;
+  readonly actions: ConversationActions | null; readonly enabled: boolean;
   readonly surface: ModuleSurface;
 }) {
   const notice = owner.kind === 'loading' || owner.kind === 'failed';
@@ -127,7 +126,7 @@ export function CustomizationModules({ owner, active, actions, enabled, agent, s
     {owner.kind === 'failed' && <BuiltinColors><p role="alert">Custom tools could not load. {owner.message} Use Restore default view to continue without them.</p></BuiltinColors>}
     {owner.kind === 'ready' && active && actions && <Suspense fallback={<BuiltinColors><p data-openpane-part="status" role="status">Loading custom tools…</p></BuiltinColors>}>
       <CustomizationBoundary key={`${owner.lifetime}/${active.viewId}/${active.scope.hostId}/${active.scope.conversationId}`} fail={owner.fail} fallback={null}>
-        <ConversationModules owner={owner} active={active} actions={actions} enabled={enabled} agent={agent} />
+        <ConversationModules owner={owner} active={active} actions={actions} enabled={enabled} />
       </CustomizationBoundary>
     </Suspense>}
   </aside>;

@@ -61,7 +61,7 @@ export function DesktopShell({ onReload, brand, experience, contentPalette, appe
   const showExtensions = extensionsView !== undefined && activeView === 'extensions';
   return <ThemeScope density={experience?.theme.density ?? 'comfortable'} variants={experience?.theme} appearance={appearance} className={`desktop-shell${composed ? ' composed-shell' : ''}`} data-openpane-part="main" data-workspace-view={activeView} data-workspace-open={showExtensions && workspaceOpen ? 'true' : undefined}>
     <header className="shell-header" data-openpane-part="header">
-      <div className="brand" data-openpane-part="caption"><span className="brand-mark" aria-hidden="true">a</span><strong data-openpane-part="caption-title">{brand ?? 'Workspace'}</strong><span className="platform-label">Desktop</span></div>
+      <div className="brand" data-openpane-part="caption"><strong data-openpane-part="caption-title">{brand ?? 'Workspace'}</strong></div>
       <details className="recovery-menu"><summary>View options</summary><nav aria-label="Recovery controls">
         <Button tone="secondary" onClick={() => { onRestore?.(); setView((current) => ({ kind: 'default', revision: current.kind === 'default' ? current.revision + 1 : 1 })); }}>Restore default view</Button>
         {onRestoreAppearance && <Button tone="secondary" onClick={onRestoreAppearance}>Restore default appearance</Button>}

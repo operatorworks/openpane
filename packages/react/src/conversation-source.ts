@@ -40,6 +40,15 @@ export interface ConversationSource {
   displayRead(target: ConversationTarget, signal: CancellationSignal): Promise<CapabilityResult<readonly DisplayPublication[]>>;
   displayAction(target: ConversationTarget, action: Omit<A2uiActionRequest, 'scope'>, signal: CancellationSignal): Promise<CapabilityResult<A2uiActionResult>>;
 }
+export function commandFeature(kind: CommandBody['kind']): 'send' | 'decide' | 'cancel' | null {
+  switch (kind) {
+    case 'send': return 'send';
+    case 'approve': return 'decide';
+    case 'cancel': return 'cancel';
+    case 'revoke-permission': return null; // Retained permission operation, not an approval.
+  }
+}
+
 const available = <T>(value: T): CapabilityResult<T> => ({ kind: 'available', value });
 function checkSignal(signal: CancellationSignal): void { if (signal.aborted) throw new DOMException('Observation or request cancelled', 'AbortError'); }
 /** Adapts an existing service; it never creates a journal or retries a command.
@@ -144,14 +153,6 @@ export function createConversationSource(input: {
         },
       };
     });
-  }
-  function commandFeature(kind: CommandBody['kind']): 'send' | 'decide' | 'cancel' | null {
-    switch (kind) {
-      case 'send': return 'send';
-      case 'approve': return 'decide';
-      case 'cancel': return 'cancel';
-      case 'revoke-permission': return null; // Retained permission operation, not an approval.
-    }
   }
   function admit(body: CommandBody): void {
     const feature = commandFeature(body.kind);

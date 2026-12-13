@@ -94,6 +94,7 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
   readonly windowRecovery?: ReactNode;
   readonly placementNotice?: string | null;
 }) {
+  if (catalogOnly && fixedChat) throw new Error('A fixed chat cannot be catalog-only');
   const { controller, snapshot: app } = useApplication(supplied, managedLifecycle, onReload);
   useDisplayScope(catalogOnly || !app.active || controller.conversationActions(app.active).capabilities.displayRead.kind !== 'available' ? null : app.active.scope);
   // The new-conversation composer's text, and whether it is opening a conversation. While it opens, the new-conversation
@@ -148,7 +149,7 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
   const personalization = usePersonalization();
   const { document: preferences, session: personalizationSession } = personalization;
   const customizationEnabled = personalization.readiness === 'ready' && preferences.ui.enabled;
-  const customizationsOn = children === undefined && customizationEnabled;
+  const customizationsOn = children == null && customizationEnabled;
   const selectedPalette = preferences.palette;
   const paletteResource = selectedPalette.kind === 'imported' ? personalization.saved?.palettes.find(item => item.digest === selectedPalette.digest && item.kind === 'ready') : undefined;
   const uiActions = useUiActions();
@@ -218,7 +219,7 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
   const { agent, presentation } = agentPresentation(runtime, controller.presentation);
   const activeActions = app.active ? controller.conversationActions(app.active) : null;
   const moduleList = (surface: ModuleSurface) => custom.namespaces.map(owner => <CustomizationModules key={owner.namespace} owner={owner}
-    active={app.active} actions={activeActions} enabled={enabled} agent={agent} surface={surface} />);
+    active={app.active} actions={activeActions} enabled={enabled} surface={surface} />);
   // Tools leave the conversation column: it keeps load notices, a claimed layout places everything, Extensions runs the rest.
   const layoutClaimed = custom.contentLayout.kind === 'claimed';
   const modules = moduleList(layoutClaimed || fixedChat ? 'all' : 'status');
@@ -236,7 +237,7 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
   const activeConversation = !catalogOnly && app.active && activeActions
     ? <ConversationView
         key={`${app.active.viewId}/${app.active.scope.hostId}/${app.active.scope.conversationId}`}
-        contentPalette={contentPalette} transcript={slots.transcript} activity={custom.activity} contentLayout={slots.contentLayout} modules={slots.modules} permissionState={app.permissionState} observation={app.observation} continuation={app.continuation} actions={activeActions} active={app.active} enabled={enabled} storageFailure={app.storageFailure} agent={agent} customizationNotices={customizationNotices}
+        contentPalette={contentPalette} transcript={slots.transcript} activity={custom.activity} contentLayout={slots.contentLayout} modules={slots.modules} permissionState={app.permissionState} observation={app.observation} continuation={app.continuation} actions={activeActions} active={app.active} enabled={enabled} storageFailure={app.storageFailure} customizationNotices={customizationNotices}
         composerControls={canSwitch => <AgentControls agents={composerAgents} agent={app.active?.agent ?? null} hasConversation enabled={canSwitch && app.saved.pendingCreation === null} onStartConversation={id => void openFromPane(() => controller.create(id))} {...(fixedChat ? {} : { onSetupAgent: setupAgent })} />}
       />
     : null;
@@ -313,7 +314,7 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
   </div>;
   const directory = <div className="chat-navigation">
       <div className="action-row">
-        <button data-openpane-part="button" disabled={!enabled || opening || app.saved.pendingCreation !== null || selected?.availability.kind !== 'ready'} onClick={() => void (catalogOnly || app.active ? openFromPane(() => controller.create(selected?.id)) : startConversation(selected?.id, false))}>{selected && 'runtime' in selected && selected.runtime.engine === 'openpane-recorded' ? 'New recorded conversation' : 'New conversation'}</button>
+        <button data-openpane-part="button" disabled={!enabled || opening || app.saved.pendingCreation !== null || selected?.availability.kind !== 'ready'} onClick={() => void (catalogOnly || app.active ? openFromPane(() => controller.create(selected?.id)) : startConversation(selected?.id, false))}>{presentation.newConversationLabel ?? 'New conversation'}</button>
       </div>
       <ConversationSearch onOpen={scope => openFromPane(() => controller.open(scope))} controller={controller} connectionKey={searchConnection} enabled={enabled} active={app.active?.scope ?? null}>
       {app.catalog.items.length > 0 && <nav className="conversation-catalog" data-openpane-part="chat-directory" aria-label="Host conversations">

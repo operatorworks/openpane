@@ -29,6 +29,7 @@ export const AGENT_PRESENTATION = {
     settings: 'The local host saves your conversations. Pi provides text chat without tools.',
   },
   recorded: {
+    newConversationLabel: 'New recorded conversation',
     progressLabel: 'Recorded response in progress…', conversationLabel: 'RECORDED CONVERSATION', assistant: 'Recorded assistant', placeholder: 'Write to the recorded assistant…', footer: 'Recorded playback · No live model',
     live: false, hostLabel: 'Browser development · Recorded playback', buildLabel: 'Browser development · Recorded host', settings: savedConversations,
   },
@@ -74,4 +75,4 @@ export function agentPresentation(runtime: NativeRuntimeIdentity | Extract<Agent
     ? { ...presentation, hostLabel: `Codex · ${runtime.version}` } : presentation };
 }
 
-export const localAgentPresentation = { agentPresentation, conversationPresentation, isLive: (agent: string) => AGENT_PRESENTATION[agent as Agent]?.live ?? true };
+export const localAgentPresentation = { agentPresentation, conversationPresentation };

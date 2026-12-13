@@ -103,6 +103,7 @@ export interface ApplicationSnapshot {
   readonly capturedSends: readonly CapturedSend[];
 }
 export interface ConversationActions {
+  readonly presentation: import('./agent-presentation.js').AgentPresentation;
   readonly capabilities: ConversationCapabilities;
   readonly commands: ConversationCommands;
   readonly permissions: ConversationModuleProps['permissions'];
@@ -1414,16 +1415,18 @@ export function createApplicationController(deps: {
     },
     conversationActions(target) {
       const owner = session;
+      const conversationAppearance = presentation.conversationPresentation(target.agent, agentPresentation('runtime' in target.agent ? target.agent.runtime : target.agent, presentation).agent);
       const invoke = (kind: 'send' | 'approve' | 'cancel', operation: () => Promise<SubmitResult>) => submitCommand(owner, target, () => {
         const view = target.store.getSnapshot();
         if (view.connection.kind !== 'connected') throw new Error('Connect the conversation before continuing.');
         if (!target.agent.commands.includes(kind)) throw new Error('This agent does not support that command.');
-        if (kind === 'send' && conversationResponding(agentPresentation('runtime' in target.agent ? target.agent.runtime : target.agent, presentation).agent, view.document.domain, presentation)) {
+        if (kind === 'send' && conversationResponding(view.document.domain, conversationAppearance)) {
           throw new Error('Wait for the current response before sending.');
         }
         return operation();
       });
       return {
+        presentation: conversationAppearance,
         capabilities: owner?.source.capabilities ?? CLOSED_CAPABILITIES,
         async a2uiAction(input) {
           if (!owner || session !== owner) throw new Error('This application has closed.');
