@@ -5,7 +5,7 @@ import { ThemeProvider, useTheme } from '../theme.js';
 import { toCssVariables } from '../primitives/desktop.js';
 import { canRetryObservation } from '@openpane/core';
 import type { ConversationClosure, ObservationStopReason } from '@openpane/core';
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useId, type DragEvent, type ReactNode } from 'react';
 import { useConversation } from '../store/react.js';
 import type { ConversationActions, ConversationContinuation, OpenConversation, ConversationObservation, PermissionState } from './application-controller.js';
 import { ContinuationChoices, ContinuationHistory } from './ContinuationNotice.js';
@@ -66,11 +66,12 @@ function ConversationViewContent({ contentPalette = palettes, actions, active, e
   readonly customizationNotices?: boolean;
   readonly composerControls?: (canSwitch: boolean) => ReactNode;
 }) {
-  const display = useDisplayView(active.scope);
+  const composerId = useId();
   const readable = actions.capabilities.displayRead.kind === 'available';
+  const display = useDisplayView(active.scope, { readable, read: actions.readDisplay });
   const surfaces = !readable || display.view.kind === 'none' ? [] : display.view.publications;
   const displaySubscription = readable && display.view.kind === 'ready' ? display.view.subscriptionId : null;
-  const hasSurfaces = !readable || surfaces.length > 0 || display.view.kind === 'unavailable';
+  const hasSurfaces = readable && (surfaces.length > 0 || display.view.kind === 'unavailable');
   const presentation = actions.presentation;
   const commandEnabled = (command: 'send' | 'approve' | 'cancel') => active.agent.commands.includes(command) && actions.capabilities[commandFeature(command)!].kind === 'available';
   const view = useConversation(active.store);
@@ -283,7 +284,6 @@ function ConversationViewContent({ contentPalette = palettes, actions, active, e
     </div>}
     <CustomizationContent contentPalette={contentPalette} before={continuation && <ContinuationHistory continuation={continuation} actions={actions} enabled={enabled} assistant={presentation.assistant} />}
       after={hasSurfaces && <div className="a2ui-surfaces" role="region" aria-label="Conversation surfaces">
-        {!readable && <p role="status">{actions.capabilities.displayRead.reason}</p>}
         {readable && display.view.kind === 'unavailable' && <div><p role="status">{display.view.reason}</p><button type="button" onClick={display.refresh}>Refresh surfaces</button></div>}
         {surfaces.length > 0 && actions.capabilities.displayAction.kind !== 'available' && <p role="status">{actions.capabilities.displayAction.reason}</p>}
         {surfaces.map(publication => <SurfaceContent key={JSON.stringify([active.scope.hostId, active.scope.conversationId, publication.surfaceId])}
@@ -301,7 +301,7 @@ function ConversationViewContent({ contentPalette = palettes, actions, active, e
       </div>
     </section>)}</div>}
     {permissionState && showPermissions && <ConversationPermissions retained={recovery.retained} state={permissionState} actions={actions} enabled={connected} />}
-    <Composer id="message" text={editor.text} onText={value => void edit(value)} placeholder={presentation.placeholder} readOnly={Boolean(storageFailure)}
+    <Composer id={composerId} text={editor.text} onText={value => void edit(value)} placeholder={presentation.placeholder} readOnly={Boolean(storageFailure)}
       canSend={canSend} onSend={() => void actions.submit(() => active.store.send())} textareaRef={composer} centred={empty} drop={drop?.kind}
       above={<>
         {!commandEnabled('send') && <p className="composer-note" role="status">{actions.capabilities.send.kind !== 'available' ? actions.capabilities.send.reason : 'This agent does not accept messages.'}</p>}

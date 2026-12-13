@@ -84,7 +84,7 @@ export async function verifyReactConsumer({ consumer, root, entryCount }) {
     await page.waitForFunction(() => globalThis.packedConsumer.lifetimes().a.closes === 1);
     assert.equal(await page.evaluate(() => globalThis.packedConsumer.lifetimes().b.closes), 0);
     await page.evaluate(() => globalThis.packedConsumer.deniedDisplay());
-    await page.getByText('Fixture display read denied', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('region', { name: 'Conversation surfaces', exact: true }).count(), 0);
     await page.getByText('Fixture message sending unavailable', { exact: true }).waitFor();
     assert(await page.getByRole('button', { name: 'Send', exact: true }).isDisabled());
     assert.equal(await page.locator('.a2ui-surface').count(), 0);

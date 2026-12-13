@@ -1,7 +1,6 @@
 import { SavedDraftRecovery } from '../application/SavedDraftRecovery.js';
 import { BUILTIN_HOME, homePaneOrder, sameScope, type ConversationOpenResult } from '@openpane/core';
 import { useExperience, useExperienceBootstrap, useExperienceCommitted, useUiActions } from '../application/experience-state.js';
-import { useDisplayScope } from '../application/display-state.js';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type ComponentType } from 'react';
 import { flushSync } from 'react-dom';
 import { ContentBoundary, DesktopShell } from './Shell.js';
@@ -96,7 +95,6 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
 }) {
   if (catalogOnly && fixedChat) throw new Error('A fixed chat cannot be catalog-only');
   const { controller, snapshot: app } = useApplication(supplied, managedLifecycle, onReload);
-  useDisplayScope(catalogOnly || !app.active || controller.conversationActions(app.active).capabilities.displayRead.kind !== 'available' ? null : app.active.scope);
   // The new-conversation composer's text, and whether it is opening a conversation. While it opens, the new-conversation
   // screen stays up; the conversation replaces it in one step once its first message is on its way.
   const [customContentRestored, setCustomContentRestored] = useState(false);
@@ -314,7 +312,7 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
   </div>;
   const directory = <div className="chat-navigation">
       <div className="action-row">
-        <button data-openpane-part="button" disabled={!enabled || opening || app.saved.pendingCreation !== null || selected?.availability.kind !== 'ready'} onClick={() => void (catalogOnly || app.active ? openFromPane(() => controller.create(selected?.id)) : startConversation(selected?.id, false))}>{presentation.newConversationLabel ?? 'New conversation'}</button>
+        <button data-openpane-part="button" disabled={!enabled || opening || app.saved.pendingCreation !== null || selected?.availability.kind !== 'ready'} onClick={() => void (catalogOnly || app.active ? openFromPane(() => controller.create(selected?.id)) : startConversation(selected?.id, false))}>{agentPresentation(selected ? ('runtime' in selected ? selected.runtime : selected) : null, controller.presentation).presentation.newConversationLabel ?? 'New conversation'}</button>
       </div>
       <ConversationSearch onOpen={scope => openFromPane(() => controller.open(scope))} controller={controller} connectionKey={searchConnection} enabled={enabled} active={app.active?.scope ?? null}>
       {app.catalog.items.length > 0 && <nav className="conversation-catalog" data-openpane-part="chat-directory" aria-label="Host conversations">

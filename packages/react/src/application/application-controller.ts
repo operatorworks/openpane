@@ -108,6 +108,7 @@ export interface ConversationActions {
   readonly commands: ConversationCommands;
   readonly permissions: ConversationModuleProps['permissions'];
   submit(operation: () => Promise<SubmitResult>): Promise<void>;
+  readDisplay(signal: AbortSignal): Promise<readonly import('@openpane/core').DisplayPublication[]>;
   a2uiAction(input: Omit<A2uiActionRequest, 'scope'>): Promise<A2uiActionResult>;
   reconcile(id: string): Promise<void>;
   /** Stops waiting on an unconfirmed send so the conversation can take new work. Says nothing about whether it ran. */
@@ -1436,6 +1437,13 @@ export function createApplicationController(deps: {
       return {
         presentation: conversationAppearance,
         capabilities: owner?.source.capabilities ?? CLOSED_CAPABILITIES,
+        async readDisplay(signal) {
+          if (!owner || session !== owner) throw new Error('This application has closed.');
+          requireTarget(owner, target);
+          const result = await current(owner, owner.source.displayRead({ scope: target.scope, authority: owner.source.authority }, signal));
+          if (result.kind !== 'available') throw new ConversationUnavailable('displayRead', result.reason);
+          return result.value;
+        },
         async a2uiAction(input) {
           if (!owner || session !== owner) throw new Error('This application has closed.');
           if (state.busy) throw new ServiceError('unavailable', 'Another operation is in progress.');
