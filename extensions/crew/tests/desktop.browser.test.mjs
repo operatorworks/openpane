@@ -65,7 +65,7 @@ for (const colorScheme of ['light', 'dark']) {
 
     await f.page.getByRole('button', { name: 'Start conversation' }).click();
     const workspace = f.page.locator('[data-extension-workspace="crew"]');
-    await workspace.locator('#message').fill('Hello crew member');
+    await workspace.locator('textarea:is([aria-label=Conversation] textarea)').fill('Hello crew member');
     await wait(async () => await workspace.getByRole('button', { name: 'Send', exact: true }).isEnabled(), 'send enabled');
     await workspace.getByRole('button', { name: 'Send', exact: true }).click();
     await wait(() => f.remote.receipts.size === 1, 'Crew request');
@@ -227,13 +227,13 @@ test('a conversation started from the composer agent control shows its member ev
   await sidebar.getByRole('button', { name: /pi · research/ }).click();
   await wait(async () => (await current.textContent()).includes('pi · research'), 'second member chosen');
   await workspace.getByRole('button', { name: 'Start conversation' }).click();
-  await workspace.locator('#message').waitFor();
+  await workspace.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
   await workspace.getByRole('button', { name: /^Model,/ }).click();
   await workspace.getByRole('button', { name: /^Start new chat with .*codex · test/ }).click();
   await wait(async () => (await current.textContent()).includes('codex · test'), 'the new conversation\'s member is current');
-  await workspace.locator('#message').waitFor();
+  await workspace.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
   assert.equal(await workspace.locator('.crew-empty-state').count(), 0, 'the new conversation is shown, not an empty state');
-  assert.equal(await f.page.locator('#message').count(), 1);
+  assert.equal(await f.page.locator('textarea:is([aria-label=Conversation] textarea)').count(), 1);
   assert.deepEqual(f.violations, []);
 });
 
@@ -270,7 +270,7 @@ async function twoInstallations(t, { shared = false, prepare, state = 'Ready' } 
 /** Starts a conversation in the shown installation, then one with `label` from the composer's agent control. */
 async function startFromComposer(workspace, label) {
   await workspace.getByRole('button', { name: 'Start conversation' }).click();
-  await workspace.locator('#message').waitFor();
+  await workspace.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
   await workspace.getByRole('button', { name: /^Model,/ }).click();
   await workspace.getByRole('button', { name: new RegExp(`^Start new chat with .*${label}`) }).click();
 }
@@ -283,7 +283,7 @@ test('with two Crew installations the workspace shows the first available one, o
 
   // The composer offers every agent of the namespace; a conversation with the second installation's member shows there.
   await workspace.getByRole('button', { name: 'Start conversation' }).click();
-  await workspace.locator('#message').waitFor();
+  await workspace.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
   // A member clicked in the first installation must not leave a frame of the second without its member.
   await sidebar.getByRole('button', { name: /codex · test/ }).click();
   await page.evaluate(() => {
@@ -295,9 +295,9 @@ test('with two Crew installations the workspace shows the first available one, o
   await workspace.getByRole('button', { name: /^Start new chat with .*claude · other/ }).click();
   await wait(async () => (await sidebar.locator('header strong').textContent()) === 'second', 'the second installation is shown');
   await wait(async () => (await sidebar.locator('.crew-member-row[aria-current="true"]').textContent()).includes('claude · other'), 'its member is current');
-  await workspace.locator('#message').waitFor();
+  await workspace.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
   assert.equal(await workspace.locator('.crew-empty-state').count(), 0, 'the new conversation is shown, not an empty state');
-  assert.equal(await page.locator('#message').count(), 1);
+  assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').count(), 1);
   assert.equal(await page.evaluate(() => window.sawNoMembers), false, 'no frame showed the second installation without its member');
 });
 
@@ -404,6 +404,6 @@ test('without a Crew installation the workspace shows setup guidance and calls n
   await f.page.getByRole('button', { name: 'Open Crew' }).click();
   await f.page.getByRole('navigation', { name: 'Crew members' }).getByText('codex · test').waitFor();
   await f.page.getByRole('button', { name: 'Start conversation' }).click();
-  await f.page.locator('[data-extension-workspace="crew"] #message').waitFor();
+  await f.page.locator('[data-extension-workspace="crew"] textarea:is([aria-label=Conversation] textarea)').waitFor();
   await qualifySurfaceUpdate(f.host, f.page);
 });

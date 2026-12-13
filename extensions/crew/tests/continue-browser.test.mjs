@@ -47,7 +47,7 @@ const notice = (page, cause = 'it was stopped') => page.getByRole('status').filt
 const showing = (page, conversationId, timeout = 10_000) =>
   page.waitForFunction(id => document.querySelector('.scope-label')?.textContent === id, conversationId, { timeout });
 const buttons = locator => locator.getByRole('button').allTextContents();
-const composerFocused = page => page.waitForFunction(() => document.activeElement?.id === 'message');
+const composerFocused = page => page.waitForFunction(() => document.activeElement?.matches('textarea:is([aria-label=Conversation] textarea)'));
 const announced = (page, text) => page.waitForFunction(value => document.getElementById('continuation-status')?.textContent === value, text);
 
 test('browser stops a Crew chat, continues it on one click, shows the boundary counts, moves the draft and loads the earlier segment', { timeout: 40_000 }, async t => {
@@ -88,7 +88,7 @@ test('browser stops a Crew chat, continues it on one click, shows the boundary c
   await announced(page, boundaryText);
   await page.getByText(acknowledgement, { exact: true }).waitFor();
   assert.equal(await page.getByText('BirbCrew conversation handoff v1').count(), 0);
-  await page.waitForFunction(() => document.querySelector('textarea#message')?.value === 'Ask about watering next');
+  await page.waitForFunction(() => document.querySelector('textarea:is([aria-label=Conversation] textarea)')?.value === 'Ask about watering next');
   assert.equal(await page.getByText('This conversation ended').count(), 0);
   assert.equal(handoffPosts(remote).length, 1);
   assert.equal(remote.calls.filter(call => call.method === 'POST' && call.path.endsWith('/requests')).length, 1);
@@ -198,7 +198,7 @@ test('each Crew refusal shows its own text and buttons; Try again and Start a ne
   assert.equal(JSON.parse(fresh.original).intent.from, undefined);
   await showing(page, fresh.conversation);
   await composerFocused(page);
-  await page.waitForFunction(() => document.querySelector('textarea#message')?.value === 'Context I add myself');
+  await page.waitForFunction(() => document.querySelector('textarea:is([aria-label=Conversation] textarea)')?.value === 'Context I add myself');
   assert.equal(await page.getByRole('note').filter({ hasText: 'Continued in a new provider conversation' }).count(), 0);
   assert.equal(remote.calls.filter(call => call.method === 'POST' && call.path === '/v1/conversations').length, creations + 1);
   assert.equal(handoffPosts(remote).length, 4);
