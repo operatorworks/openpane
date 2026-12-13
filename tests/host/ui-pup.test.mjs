@@ -302,6 +302,7 @@ for (const boundary of ['running', 'before-launch']) test(`guardian death at ${b
   assert.ok(Number.isSafeInteger(observed.guardian?.pid) && observed.guardian.pid > 0);
   observed.guardian.kill('SIGKILL');
   assert.deepEqual(await running, { kind: 'failed', reason: 'pup-failed' });
+  if (boundary === 'running') assert.equal(await isRunning(pupPid), false, 'runPup resolves only after the owned process stops');
   await observed.drained();
   if (boundary === 'before-launch') {
     await new Promise(resolve=>setTimeout(resolve,100));

@@ -96,11 +96,11 @@ export async function runPup(executable: string, args: readonly string[], option
     guardian.once('close', async (code, killedBy) => {
       options.signal.removeEventListener('abort', abort);
       clearTimeout(executionDeadline); clearTimeout(cancellationDeadline);
-      if (processGroup !== null && (killedBy !== null || code === null || ![0, 10, 11, 12, 13, 14].includes(code))) {
+      const failures: Readonly<Record<number, DisplayQueryFailure>> = { 10: 'pup-unavailable', 11: 'pup-failed', 12: 'pup-timeout', 13: 'pup-output-limit', 14: 'cancelled' };
+      if (processGroup !== null && (killedBy !== null || code === null || code !== 0 && !Object.hasOwn(failures, code))) {
         try { process.kill(process.platform === 'win32' ? processGroup : -processGroup, 'SIGKILL'); } catch {}
         await drainKilledGroup(processGroup).catch(() => {});
       }
-      const failures: Readonly<Record<number, DisplayQueryFailure>> = { 10: 'pup-unavailable', 11: 'pup-failed', 12: 'pup-timeout', 13: 'pup-output-limit', 14: 'cancelled' };
       failure ??= code === 0 && killedBy === null ? null : code === null ? 'pup-failed' : failures[code] ?? 'pup-failed';
       if (failure) { resolve({ kind: 'failed', reason: failure }); return; }
       try { resolve({ kind: 'completed', stdout: new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)) }); }
