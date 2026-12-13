@@ -78,10 +78,11 @@ export function createConversationSource(input: {
     if (result.kind !== 'available') throw new ConversationUnavailable(feature, result.reason);
     return result.value;
   }
-  async function catalog(hostId: string | null, after: string | null, limit: number, filter?: CatalogFilter) {
+  async function catalog(hostId: string | null, after: string | null, limit: number, filter?: CatalogFilter, signal?: CancellationSignal) {
     return enabledAsync('list', async () => {
       const metadata = await connection.metadata();
       if (hostId !== null && metadata.hostId !== hostId) throw new Error('Catalog host mismatch');
+      if (signal) checkSignal(signal);
       const entries = await connection.catalog(after, limit, filter);
       if (entries.some(entry => entry.scope.hostId !== metadata.hostId)) throw new Error('Catalog scope mismatch');
       return entries;
@@ -140,8 +141,8 @@ export function createConversationSource(input: {
           checkSignal(signal);
           const capability = capabilities.observe;
           if (capability.kind !== 'available') throw new ConversationUnavailable('observe', capability.reason);
-          const feed = port.watch(request, receive);
           let closed = false;
+          const feed = port.watch(request, item => closed || signal.aborted ? Promise.resolve() : receive(item));
           const close = () => {
             if (closed) return;
             closed = true; signal.removeEventListener('abort', close); feed.close();
@@ -181,7 +182,8 @@ export function createConversationSource(input: {
     if (capability.kind !== 'available') return capability;
     const opened = open(target, signal);
     if (opened.kind !== 'available') return opened;
-    return available(await wait(signal, () => opened.value.submit(command)));
+    // Once dispatched, cancellation cannot hide the admitted command outcome.
+    return available(await opened.value.submit(command));
   }
   async function status(target: ConversationTarget, id: string, signal: CancellationSignal): Promise<CapabilityResult<Receipt | null>> {
     check(target, signal); const scope = Object.freeze(parseScope(target.scope));
@@ -196,7 +198,7 @@ export function createConversationSource(input: {
     session(expected) { checkAuthority(expected); return session; },
     async list(target, after, signal, filter) {
       checkAuthority(target.authority); checkSignal(signal);
-      const listed = await wait(signal, () => catalog(target.hostId, after, SERVICE_CATALOG_PAGE, filter));
+      const listed = await wait(signal, () => catalog(target.hostId, after, SERVICE_CATALOG_PAGE, filter, signal));
       if (listed.kind !== 'available') return listed;
       const entries = listed.value;
       return available({ entries, after: entries.length === SERVICE_CATALOG_PAGE ? entries.at(-1)?.scope.conversationId ?? null : null });

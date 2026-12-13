@@ -264,3 +264,26 @@ test('explicit commands preserve every opening refusal as a capability result', 
     assert.equal(f.commands.length, 0);
   }
 });
+
+test('cancellation stops undispatched catalog work and queued observation callbacks', async () => {
+  const f = fixture(), abort = new AbortController(); let finish, catalogs = 0, callbacks = 0;
+  f.connection.metadata = () => new Promise(resolve => { finish = resolve; });
+  f.connection.catalog = async () => { catalogs++; return []; };
+  const listed = f.source.list({ hostId: 'host', authority }, null, abort.signal);
+  abort.abort(); await assert.rejects(listed, { name: 'AbortError' });
+  finish({ hostId: 'host', agents: [] }); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(catalogs, 0);
+  const observation = new AbortController();
+  f.connection.conversation = () => ({ scope, watch(_request, receive) { queueMicrotask(() => receive({ kind: 'snapshot' })); return { close() {}, ended: Promise.resolve({ kind: 'closed' }) }; } });
+  f.source.open(target, observation.signal).value.watch({}, async () => { callbacks++; });
+  observation.abort(); await Promise.resolve(); assert.equal(callbacks, 0);
+});
+
+test('cancelling after command dispatch retains its admission result', async () => {
+  const f = fixture(), abort = new AbortController(); let finish;
+  const expected = { kind: 'rejected', reason: 'Exact reply' };
+  f.connection.conversation = () => ({ scope, submit: () => new Promise(resolve => { finish = resolve; }) });
+  const submitted = f.source.send(target, { scope, body: { kind: 'send' } }, abort.signal);
+  abort.abort(); finish(expected);
+  assert.deepEqual(await submitted, { kind: 'available', value: expected });
+});
