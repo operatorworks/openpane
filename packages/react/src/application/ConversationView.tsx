@@ -52,7 +52,8 @@ export function ConversationStatus({ active }: { readonly active: OpenConversati
   return <span data-openpane-part="status" role="status">Conversation {view.connection.kind}{'reason' in view.connection ? ` · ${view.connection.reason}` : ''}</span>;
 }
 
-function ConversationViewContent({ contentPalette = palettes, actions, active, enabled, storageFailure, observation = null, continuation = null, permissionState, composerControls, transcript = { kind: 'default' }, activity = { kind: 'default' }, contentLayout = { kind: 'default' }, modules = null, customizationNotices = false }: {
+function ConversationViewContent({ composerId: suppliedComposerId, contentPalette = palettes, actions, active, enabled, storageFailure, observation = null, continuation = null, permissionState, composerControls, transcript = { kind: 'default' }, activity = { kind: 'default' }, contentLayout = { kind: 'default' }, modules = null, customizationNotices = false }: {
+  readonly composerId?: string;
   readonly contentPalette?: Readonly<Record<Appearance, ThemeColors>>;
   readonly actions: ConversationActions; readonly active: OpenConversation; readonly enabled: boolean; readonly storageFailure: string;
   readonly permissionState?: PermissionState;
@@ -66,7 +67,8 @@ function ConversationViewContent({ contentPalette = palettes, actions, active, e
   readonly customizationNotices?: boolean;
   readonly composerControls?: (canSwitch: boolean) => ReactNode;
 }) {
-  const composerId = useId();
+  const generatedComposerId = useId();
+  const composerId = suppliedComposerId ?? generatedComposerId;
   const readable = actions.capabilities.displayRead.kind === 'available';
   const display = useDisplayView(active.scope, { readable, read: actions.readDisplay });
   const surfaces = !readable || display.view.kind === 'none' ? [] : display.view.publications;

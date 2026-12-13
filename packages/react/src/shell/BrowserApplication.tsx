@@ -233,7 +233,7 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
   const activeAgent = app.active?.agent;
   const composerAgents = fixedChat && activeAgent ? slots.composerAgents.filter(choice => ('kind' in choice ? choice.namespace : null) === ('kind' in activeAgent ? activeAgent.namespace : null)) : slots.composerAgents;
   const activeConversation = !catalogOnly && app.active && activeActions
-    ? <ConversationView
+    ? <ConversationView composerId="message"
         key={`${app.active.viewId}/${app.active.scope.hostId}/${app.active.scope.conversationId}`}
         contentPalette={contentPalette} transcript={slots.transcript} activity={custom.activity} contentLayout={slots.contentLayout} modules={slots.modules} permissionState={app.permissionState} observation={app.observation} continuation={app.continuation} actions={activeActions} active={app.active} enabled={enabled} storageFailure={app.storageFailure} customizationNotices={customizationNotices}
         composerControls={canSwitch => <AgentControls agents={composerAgents} agent={app.active?.agent ?? null} hasConversation enabled={canSwitch && app.saved.pendingCreation === null} onStartConversation={id => void openFromPane(() => controller.create(id))} {...(fixedChat ? {} : { onSetupAgent: setupAgent })} />}

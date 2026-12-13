@@ -3,7 +3,7 @@ import React from 'react';
 import { ConversationView as View } from '@openpane/react/application/ConversationView';
 import { localAgentPresentation } from '../../apps/desktop/dist/application/agent-presentation.js';
 export function ConversationView(props) {
-  return <View {...props} actions={{ presentation: localAgentPresentation.conversationPresentation(props.active.agent, props.agent ?? 'recorded'), ...props.actions }} />;
+  return <View composerId="message" {...props} actions={{ presentation: localAgentPresentation.conversationPresentation(props.active.agent, props.agent ?? 'recorded'), ...props.actions }} />;
 }
 
 export const fixtureCapabilities = Object.freeze(Object.fromEntries(CONVERSATION_FEATURES.map(feature => [feature,

@@ -21,3 +21,22 @@ test('standalone display reads use the source and denied reads never select a tr
   await page.evaluate(() => deny()); await page.waitForFunction(() => selected.length > 0);
   assert.ok((await page.evaluate(() => selected)).every(scope => scope === null)); assert.equal(await page.evaluate(() => reads), 1);
 });
+
+test('standalone conversations allocate distinct accessible composer labels', async t => {
+  const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
+    import React from 'react'; import {createRoot} from 'react-dom/client';
+    import {ConversationView} from './packages/react/src/application/ConversationView.tsx';
+    import {fixtureCapabilities,fixturePresentation} from './tests/application/reference-conversation.jsx';
+    const view={draft:'',outbox:[],submitting:[],connection:{kind:'connected'},document:{receipts:{},decisions:{},domain:{messages:[],currentRun:null}}};
+    const store=()=>({getSnapshot:()=>view,subscribe:()=>()=>{},setDraft:async()=>{}});
+    const actions={capabilities:fixtureCapabilities,presentation:fixturePresentation(),commands:{}};
+    const active=id=>({scope:{hostId:'host',conversationId:id},viewId:id,store:store(),agent:{commands:['send'],label:'Fixture',availability:{kind:'ready'},imageInput:{kind:'unsupported',reason:'No images'}}});
+    createRoot(document.getElementById('root')).render(<><ConversationView active={active('one')} actions={actions} enabled storageFailure=""/><ConversationView active={active('two')} actions={actions} enabled storageFailure=""/></>);
+  ` }, bundle: true, write: false, outfile: 'labels.js' });
+  const browser=await chromium.launch();t.after(()=>browser.close());const page=await browser.newPage();
+  await page.route('http://localhost/**', route=>route.fulfill({contentType:'text/html',body:'<div id="root"></div>'}));
+  await page.goto('http://localhost/');await page.addScriptTag({content:bundle.outputFiles.find(file=>file.path.endsWith('.js')).text});
+  await page.getByRole('textbox',{name:'Message',exact:true}).nth(1).waitFor();
+  const ids=await page.locator('textarea').evaluateAll(nodes=>nodes.map(node=>node.id));
+  assert.equal(new Set(ids).size,2); assert.ok(ids.every(Boolean));
+});
