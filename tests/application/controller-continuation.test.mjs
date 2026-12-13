@@ -647,3 +647,15 @@ for (const placement of ['detached', 'pending']) test(`restored source history r
   assert.deepEqual(f.app.getSnapshot().continuation.earlier, [{ scope: predecessor, messages, boundary: null }]);
   assert.deepEqual(f.submitted, []);
 });
+
+test('disposal closes and settles an earlier-segment watch awaiting its first snapshot', async t => {
+  const f = opened(fixture()); t.after(() => f.app.dispose());
+  f.behavior.continuation = async input => input.scope.conversationId === scope.conversationId ? { ...none, predecessor: segment('previous'), carried } : none;
+  await f.app.start(); await eventually(() => f.app.getSnapshot().continuation?.more);
+  let settled = false;
+  const loading = f.app.conversationActions(f.app.getSnapshot().active).loadEarlierSegment().then(() => { settled = true; });
+  await eventually(() => f.feeds.some(feed => feed.scope.conversationId === 'previous'));
+  const closes = f.feedCloses(); await f.app.dispose(); await turn();
+  assert.ok(f.feedCloses() >= closes + 2, 'active and earlier watches close');
+  assert.equal(settled, true); await loading;
+});

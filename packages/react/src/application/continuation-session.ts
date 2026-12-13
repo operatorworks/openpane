@@ -67,7 +67,10 @@ function stalled<Owner extends ContinuationOwner>(record: ContinuationRecord<Own
 /** Continuation polling, draft moves, and earlier segments. The application controller keeps catalog, route, and install order. */
 export function createContinuationSession<Owner extends ContinuationOwner>(port: ContinuationPort<Owner>) {
   let continuation: ContinuationRecord<Owner> | null = null;
+  const segmentReads = new Set<() => void>();
   function stop(): void {
+    for (const cancel of segmentReads) cancel();
+    segmentReads.clear();
     if (continuation) { continuation.stopped = true; clearTimeout(continuation.timer); }
     continuation = null;
   }
@@ -330,9 +333,12 @@ export function createContinuationSession<Owner extends ContinuationOwner>(port:
     const feed = owner.connection.conversation(scope).watch({ after: null, projectionVersion: transcriptProjection.version }, async item => {
       if (item.kind === 'snapshot') resolve(item.snapshot.document.domain);
     });
+    let cancel = () => {};
+    const cancelled = new Promise<never>((_resolve, reject) => { cancel = () => { feed.close(); reject(new Error('Earlier segment load cancelled')); }; });
+    segmentReads.add(cancel);
     try {
-      return await port.current(owner, Promise.race([snapshot, feed.ended.then(end => { throw new Error(end.reason); })]));
-    } finally { feed.close(); }
+      return await port.current(owner, Promise.race([snapshot, cancelled, feed.ended.then(end => { throw new Error(end.reason); })]));
+    } finally { if (segmentReads.delete(cancel)) feed.close(); }
   }
   async function readEarlier(owner: Owner, target: OpenConversation): Promise<void> {
     const record = continuation;
