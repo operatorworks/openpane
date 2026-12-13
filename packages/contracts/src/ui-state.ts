@@ -1,6 +1,6 @@
 import { parseExperience } from './experience.js';
 import type { ConversationScope } from './index.js';
-import type { MetricsCardV1, METRICS_EVENT_NAME } from './metrics-card.js';
+import type { Json } from './durable.js';
 import { boundedText, count, hex, identifier, record } from './decode.js';
 import { parseScope } from './durable.js';
 import { parsePlacementTransition } from './ui-receipt.js';
@@ -58,32 +58,25 @@ export interface ApplyReceipt extends DeliveryEnvelope {
   readonly requestDigest: string;
   readonly participants: readonly { readonly slot: CohortSlot; readonly visual: VisualOutcome; readonly placement: PlacementOutcome }[];
 }
+export interface DisplayActivity {
+  readonly type: 'ACTIVITY_SNAPSHOT';
+  readonly activityType: 'a2ui-surface';
+  readonly replace: true;
+  readonly messageId: string;
+  readonly content: { readonly a2ui_operations: Json };
+}
 export interface DisplayPublication {
   readonly scope: ConversationScope;
   readonly publicationId: string;
+  readonly surfaceId: string;
+  readonly revision: number;
+  readonly position: number;
   readonly sequence: number;
   readonly publishedAtMs: number;
   readonly digest: string;
-  readonly event: { readonly type: 'CUSTOM'; readonly name: typeof METRICS_EVENT_NAME; readonly value: MetricsCardV1 };
+  readonly event: DisplayActivity;
 }
-export type DisplayChange =
-  | { readonly kind: 'published'; readonly publication: DisplayPublication }
-  | { readonly kind: 'removed'; readonly publicationId: string; readonly sequence: number };
-export type QueryReservation = {
-  readonly scope: ConversationScope;
-  readonly publicationId: string;
-  readonly attempt: number;
-  readonly query: string;
-  readonly fromSeconds: number;
-  readonly toSeconds: number;
-  readonly executable: string;
-  readonly version: string;
-  readonly site: string;
-} & (
-  | { readonly kind: 'reserved' | 'running' | 'abandoned' }
-  | { readonly kind: 'interrupted' | 'failed'; readonly reason: string }
-  | { readonly kind: 'published' | 'removed'; readonly sequence: number; readonly digest: string }
-);
+export type DisplayChange = { readonly kind: 'published'; readonly publication: DisplayPublication };
 export function parseUiAppearance(value: unknown): UiAppearance {
   const input = record(value);
   if (input.kind === 'builtin') { record(input, ['kind']); return { kind: 'builtin' }; }
@@ -147,7 +140,7 @@ export function parseUiContext(value: unknown): UiContextV1 {
     revision: count(input.revision), selection: parseUiSelection(input.selection), capabilities: input.capabilities.map(value => identifier(value, 100)), fault: input.fault === null ? null : boundedText(input.fault, 500) };
 }
 
-export function parseUiClientSnapshot(value: unknown): UiClientSnapshot {
+export function parseUiClientSnapshot(value: unknown, parseDisplay = parseDisplayDelivery): UiClientSnapshot {
   const input = record(value, ['version', 'change', 'selection', 'bundle', 'envelope', 'fault', 'transitions', 'display']);
   if (input.version !== 1 || (input.fault !== null && typeof input.fault !== 'string')) throw new Error('Unsupported UI snapshot');
   const selection = parseUiSelection(input.selection);
@@ -159,5 +152,5 @@ export function parseUiClientSnapshot(value: unknown): UiClientSnapshot {
   if (!Array.isArray(input.transitions) || input.transitions.length > 32) throw new Error('Invalid placement transition list');
   const transitions = input.transitions.map(parsePlacementTransition);
   if (transitions.some(item => item.envelope.deliveryGeneration !== selection.deliveryGeneration || item.envelope.selectionRevision !== selection.revision || item.envelope.digest !== (bundle?.digest ?? null))) throw new Error('Placement transition generation mismatch');
-  return { version: 1, change: count(input.change), selection, bundle, envelope, fault: input.fault === null ? null : boundedText(input.fault, 500), transitions, display: input.display === null ? null : parseDisplayDelivery(input.display) };
+  return { version: 1, change: count(input.change), selection, bundle, envelope, fault: input.fault === null ? null : boundedText(input.fault, 500), transitions, display: input.display === null ? null : parseDisplay(input.display) };
 }

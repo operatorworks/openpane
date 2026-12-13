@@ -1,0 +1,474 @@
+{
+  "id": "catalog",
+  "checkpoints": [
+    {
+      "id": "initial",
+      "operations": [
+        {
+          "version": "1.0",
+          "createSurface": {
+            "surfaceId": "conformance",
+            "catalogId": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json",
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": [
+                  "heading",
+                  "panel",
+                  "controls",
+                  "image"
+                ]
+              },
+              {
+                "id": "heading",
+                "component": "Text",
+                "text": {
+                  "@path": "/heading"
+                },
+                "variant": "heading"
+              },
+              {
+                "id": "panel",
+                "component": "Panel",
+                "child": "card"
+              },
+              {
+                "id": "card",
+                "component": "Card",
+                "title": "Options",
+                "child": "list"
+              },
+              {
+                "id": "list",
+                "component": "List",
+                "children": [
+                  "entry"
+                ]
+              },
+              {
+                "id": "entry",
+                "component": "ListItem",
+                "child": "item"
+              },
+              {
+                "id": "item",
+                "component": "Text",
+                "text": "First option",
+                "variant": "muted"
+              },
+              {
+                "id": "controls",
+                "component": "Row",
+                "children": [
+                  "field",
+                  "submit",
+                  "select"
+                ]
+              },
+              {
+                "id": "field",
+                "component": "TextField",
+                "label": "Search",
+                "value": {
+                  "@path": "/form/query"
+                },
+                "placeholder": "Type here"
+              },
+              {
+                "id": "submit",
+                "component": "Button",
+                "label": "Submit",
+                "action": {
+                  "event": {
+                    "name": "submit",
+                    "context": {
+                      "value": {
+                        "@path": "/form/query"
+                      }
+                    }
+                  }
+                },
+                "disabled": {
+                  "@path": "/locked"
+                }
+              },
+              {
+                "id": "select",
+                "component": "Button",
+                "label": "Select first",
+                "tone": "secondary",
+                "action": {
+                  "event": {
+                    "name": "select",
+                    "context": {
+                      "itemId": "first"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "image",
+                "component": "Image",
+                "assetId": "openpane-mark",
+                "alt": "OpenPane mark"
+              }
+            ],
+            "dataModel": {
+              "heading": "Choose an option",
+              "form": {
+                "query": ""
+              },
+              "locked": false,
+              "obsolete": "remove"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "kind": "live",
+        "order": [
+          "root",
+          "heading",
+          "panel",
+          "card",
+          "list",
+          "entry",
+          "item",
+          "controls",
+          "field",
+          "submit",
+          "select",
+          "image"
+        ],
+        "dataModel": {
+          "heading": "Choose an option",
+          "form": {
+            "query": ""
+          },
+          "locked": false,
+          "obsolete": "remove"
+        },
+        "visible": [
+          "Choose an option",
+          "Options",
+          "First option",
+          "Search",
+          "Submit",
+          "Select first"
+        ],
+        "accessibility": [
+          {
+            "role": "heading",
+            "name": "Choose an option"
+          },
+          {
+            "role": "heading",
+            "name": "Options"
+          },
+          {
+            "role": "list",
+            "name": ""
+          },
+          {
+            "role": "listitem",
+            "name": ""
+          },
+          {
+            "role": "textbox",
+            "name": "Search"
+          },
+          {
+            "role": "button",
+            "name": "Submit"
+          },
+          {
+            "role": "button",
+            "name": "Select first"
+          },
+          {
+            "role": "img",
+            "name": "OpenPane mark"
+          }
+        ],
+        "actions": [
+          {
+            "sourceComponentId": "submit",
+            "name": "submit",
+            "context": {
+              "value": "Example input"
+            }
+          },
+          {
+            "sourceComponentId": "select",
+            "name": "select",
+            "context": {
+              "itemId": "first"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "model-update",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateDataModel": {
+            "surfaceId": "conformance",
+            "path": "/heading",
+            "value": "Updated options"
+          }
+        },
+        {
+          "version": "1.0",
+          "updateDataModel": {
+            "surfaceId": "conformance",
+            "path": "/obsolete",
+            "value": null
+          }
+        }
+      ],
+      "expect": {
+        "kind": "live",
+        "order": [
+          "root",
+          "heading",
+          "panel",
+          "card",
+          "list",
+          "entry",
+          "item",
+          "controls",
+          "field",
+          "submit",
+          "select",
+          "image"
+        ],
+        "dataModel": {
+          "heading": "Updated options",
+          "form": {
+            "query": ""
+          },
+          "locked": false
+        }
+      }
+    },
+    {
+      "id": "prune",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "conformance",
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": [
+                  "heading"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "kind": "live",
+        "order": [
+          "root",
+          "heading"
+        ]
+      }
+    },
+    {
+      "id": "missing-pruned-child",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "conformance",
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": [
+                  "panel"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "error": "bad-tree",
+        "order": [
+          "root",
+          "heading"
+        ]
+      }
+    },
+    {
+      "id": "restore",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "conformance",
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": [
+                  "heading",
+                  "panel",
+                  "controls",
+                  "image"
+                ]
+              },
+              {
+                "id": "heading",
+                "component": "Text",
+                "text": {
+                  "@path": "/heading"
+                },
+                "variant": "heading"
+              },
+              {
+                "id": "panel",
+                "component": "Panel",
+                "child": "card"
+              },
+              {
+                "id": "card",
+                "component": "Card",
+                "title": "Options",
+                "child": "list"
+              },
+              {
+                "id": "list",
+                "component": "List",
+                "children": [
+                  "entry"
+                ]
+              },
+              {
+                "id": "entry",
+                "component": "ListItem",
+                "child": "item"
+              },
+              {
+                "id": "item",
+                "component": "Text",
+                "text": "First option",
+                "variant": "muted"
+              },
+              {
+                "id": "controls",
+                "component": "Row",
+                "children": [
+                  "field",
+                  "submit",
+                  "select"
+                ]
+              },
+              {
+                "id": "field",
+                "component": "TextField",
+                "label": "Search",
+                "value": {
+                  "@path": "/form/query"
+                },
+                "placeholder": "Type here"
+              },
+              {
+                "id": "submit",
+                "component": "Button",
+                "label": "Submit",
+                "action": {
+                  "event": {
+                    "name": "submit",
+                    "context": {
+                      "value": {
+                        "@path": "/form/query"
+                      }
+                    }
+                  }
+                },
+                "disabled": {
+                  "@path": "/locked"
+                }
+              },
+              {
+                "id": "select",
+                "component": "Button",
+                "label": "Select first",
+                "tone": "secondary",
+                "action": {
+                  "event": {
+                    "name": "select",
+                    "context": {
+                      "itemId": "first"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "image",
+                "component": "Image",
+                "assetId": "openpane-mark",
+                "alt": "OpenPane mark"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "kind": "live",
+        "order": [
+          "root",
+          "heading",
+          "panel",
+          "card",
+          "list",
+          "entry",
+          "item",
+          "controls",
+          "field",
+          "submit",
+          "select",
+          "image"
+        ]
+      }
+    },
+    {
+      "id": "delete",
+      "operations": [
+        {
+          "version": "1.0",
+          "deleteSurface": {
+            "surfaceId": "conformance"
+          }
+        }
+      ],
+      "expect": {
+        "kind": "deleted"
+      }
+    },
+    {
+      "id": "reuse-deleted",
+      "operations": [
+        {
+          "version": "1.0",
+          "createSurface": {
+            "surfaceId": "conformance",
+            "catalogId": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json"
+          }
+        }
+      ],
+      "expect": {
+        "error": "bad-lifecycle"
+      }
+    }
+  ]
+}

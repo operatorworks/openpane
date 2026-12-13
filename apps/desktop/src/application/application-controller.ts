@@ -11,7 +11,7 @@ import type { ConversationScope, SubmitResult, ProviderObservationStatus, Conver
 import type { ImageId } from '@openpane/contracts/image';
 import { conversationPreview, transcriptProjection } from '@openpane/contracts/conversation';
 import type { Transcript } from '@openpane/contracts/conversation';
-import type { AgentDescriptor, ContinuationView, ConversationCatalogEntry, ConversationSearchPage, ExtensionCallRequest, ExtensionCallValue, ServiceConnection, ServiceMetadata } from '@openpane/contracts/service';
+import type { A2uiActionRequest, A2uiActionResult, AgentDescriptor, ContinuationView, ConversationCatalogEntry, ConversationSearchPage, ExtensionCallRequest, ExtensionCallValue, ServiceConnection, ServiceMetadata } from '@openpane/contracts/service';
 import type { ConversationCommands, ConversationModuleProps } from '@openpane/sdk/react';
 import { IndependentDraftsError } from './view-state.js';
 import type { OwnedViewStorage, SavedDraftRecovery, SavedView, ViewStorageFactory } from './view-state.js';
@@ -103,6 +103,7 @@ export interface ConversationActions {
   readonly commands: ConversationCommands;
   readonly permissions: ConversationModuleProps['permissions'];
   submit(operation: () => Promise<SubmitResult>): Promise<void>;
+  a2uiAction(input: Omit<A2uiActionRequest, 'scope'>): Promise<A2uiActionResult>;
   reconcile(id: string): Promise<void>;
   /** Stops waiting on an unconfirmed send so the conversation can take new work. Says nothing about whether it ran. */
   abandon(id: string): Promise<void>;
@@ -1397,6 +1398,14 @@ export function createApplicationController(deps: {
         return operation();
       });
       return {
+        async a2uiAction(input) {
+          if (!owner || session !== owner) throw new Error('This application has closed.');
+          if (state.busy) throw new ServiceError('unavailable', 'Another operation is in progress.');
+          requireTarget(owner, target);
+          if (target.store.getSnapshot().connection.kind !== 'connected') throw new ServiceError('unavailable', 'Connect the conversation before continuing.');
+          if (target.agent.availability.kind !== 'ready') throw new Error(target.agent.availability.reason);
+          return current(owner, owner.connection.a2uiAction({ ...input, scope: target.scope }));
+        },
         async readImage(imageId) {
           if (!owner || session !== owner) throw new Error('This application has closed.');
           requireTarget(owner, target);

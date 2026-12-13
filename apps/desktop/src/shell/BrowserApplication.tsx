@@ -22,7 +22,7 @@ import { NewConversation } from '../application/NewConversation.js';
 import { continuationAnnouncement } from '../application/continuation-copy.js';
 import { ExtensionsList, ExtensionWorkspace, conversationSlots, extensionRows, openableRow } from '../application/ExtensionsView.js';
 import { ThemeScope } from '@openpane/ui-primitives/desktop';
-import { palettes } from '@openpane/theme';
+import { paletteColors, palettes } from '@openpane/theme';
 import { usePersonalization } from '../application/use-personalization.js';
 import { PersonalizationSettings } from '../application/PersonalizationSettings.js';
 import { conversationLabel } from '@openpane/contracts/conversation';
@@ -145,7 +145,7 @@ export function BrowserApplication({ children, artifact, controller: supplied, c
   const selectedPalette = preferences.palette;
   const paletteResource = selectedPalette.kind === 'imported' ? personalization.saved?.palettes.find(item => item.digest === selectedPalette.digest && item.kind === 'ready') : undefined;
   const uiActions = useUiActions();
-  const contentPalette = experience ? { light: { ...palettes.light, ...experience.manifest.theme.light.colors }, dark: { ...palettes.dark, ...experience.manifest.theme.dark.colors } } : paletteResource?.kind === 'ready' ? paletteResource.document.colors : palettes;
+  const contentPalette = experience ? { light: { ...palettes.light, ...experience.manifest.theme.light.colors }, dark: { ...palettes.dark, ...experience.manifest.theme.dark.colors } } : paletteResource?.kind === 'ready' ? paletteColors(paletteResource.document) : palettes;
   const custom = useDesktopCustomizations({ customizations: customization, sink: controller.frontendGenerations, enabled: customizationsOn,
     disabledNamespaces: preferences.ui.disabledNamespaces, slots: preferences.ui.slots, loading: personalization.readiness === 'loading' });
   const [recoveryChoice, setRecoveryChoice] = useState<{ scopeKey: string; agentId: string } | null>(null);

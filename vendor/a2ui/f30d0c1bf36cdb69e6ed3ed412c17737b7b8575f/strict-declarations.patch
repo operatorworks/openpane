@@ -1,0 +1,39 @@
+--- a/typescript/core/web_core/src/errors.ts
++++ b/typescript/core/web_core/src/errors.ts
+@@ -284,13 +284,13 @@
+   constructor(
+     message: string,
+     code: RpcErrorCode | string = RpcErrorCode.UNKNOWN_ERROR,
+-    /** Identifier of the failed function call, if available. */
+-    public override readonly functionCallId?: string,
++    functionCallId?: string,
+     /** Structured error details or original error cause, if available. */
+     public readonly details?: unknown,
+   ) {
+     const resolvedCode = code || RpcErrorCode.UNKNOWN_ERROR;
+-    super(`[${resolvedCode}] ${message}`, resolvedCode);
++    super(`[${resolvedCode}] ${message}`, resolvedCode,
++      functionCallId === undefined ? undefined : {functionCallId});
+     this.name = 'A2uiRpcError';
+     this.rawMessage = message;
+   }
+--- a/typescript/core/web_core/src/v0_8/types/types.ts
++++ b/typescript/core/web_core/src/v0_8/types/types.ts
+@@ -40,7 +40,7 @@
+   Text,
+   TextField,
+   Video,
+-} from './components';
++} from './components.js';
+
+ import type {z} from 'zod';
+ import type {
+@@ -57,7 +57,7 @@
+   ComponentArrayReferenceSchema,
+   ComponentArrayTemplateSchema,
+ } from '../schema/common-types.js';
+-import {StringValue, NumberValue, BooleanValue} from './primitives';
++import {StringValue, NumberValue, BooleanValue} from './primitives.js';
+ export type {StringValue, NumberValue, BooleanValue};
+
+ export type MessageProcessor = {

@@ -30,7 +30,10 @@
     "@openpane/ui-primitives": "0.0.0",
     "@openpane/client": "0.0.0",
     "react-markdown": "10.1.0",
-    "@openpane/theme": "0.0.0"
+    "@openpane/theme": "0.0.0",
+    "@a2ui/react": "0.17.0",
+    "@a2ui/web_core": "file:../../vendor/a2ui/f30d0c1bf36cdb69e6ed3ed412c17737b7b8575f/a2ui-web_core-0.17.0.tgz",
+    "zod": "3.25.76"
   },
   "devDependencies": {
     "@types/react": "19.3.0",

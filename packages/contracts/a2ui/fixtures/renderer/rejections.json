@@ -1,0 +1,477 @@
+{
+  "id": "rejections",
+  "checkpoints": [
+    {
+      "id": "last-good",
+      "operations": [
+        {
+          "version": "1.0",
+          "createSurface": {
+            "surfaceId": "conformance",
+            "catalogId": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json",
+            "components": [
+              {
+                "id": "root",
+                "component": "Text",
+                "text": "Last good text"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "kind": "live",
+        "order": [
+          "root"
+        ],
+        "visible": [
+          "Last good text"
+        ]
+      }
+    },
+    {
+      "id": "unknown-component",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "conformance",
+            "components": [
+              {
+                "id": "root",
+                "component": "Markdown",
+                "text": "Refused"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "error": "bad-message",
+        "order": [
+          "root"
+        ],
+        "visible": [
+          "Last good text"
+        ]
+      }
+    },
+    {
+      "id": "unknown-prop",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "conformance",
+            "components": [
+              {
+                "id": "root",
+                "component": "Text",
+                "text": "Refused",
+                "style": "color:red"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "error": "bad-message",
+        "order": [
+          "root"
+        ],
+        "visible": [
+          "Last good text"
+        ]
+      }
+    },
+    {
+      "id": "foreign-catalog",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "conformance",
+            "components": [
+              {
+                "id": "root",
+                "component": "Text",
+                "text": "Refused",
+                "@catalogId": "other"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "error": "bad-message",
+        "order": [
+          "root"
+        ],
+        "visible": [
+          "Last good text"
+        ]
+      }
+    },
+    {
+      "id": "relative-path",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "conformance",
+            "components": [
+              {
+                "id": "root",
+                "component": "Text",
+                "text": {
+                  "@path": "relative"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "error": "bad-message",
+        "order": [
+          "root"
+        ],
+        "visible": [
+          "Last good text"
+        ]
+      }
+    },
+    {
+      "id": "invalid-escape",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateDataModel": {
+            "surfaceId": "conformance",
+            "path": "/bad~2escape",
+            "value": "Refused"
+          }
+        }
+      ],
+      "expect": {
+        "error": "bad-path",
+        "order": [
+          "root"
+        ],
+        "visible": [
+          "Last good text"
+        ]
+      }
+    },
+    {
+      "id": "prototype-path",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateDataModel": {
+            "surfaceId": "conformance",
+            "path": "/form/constructor",
+            "value": "Refused"
+          }
+        }
+      ],
+      "expect": {
+        "error": "bad-path",
+        "order": [
+          "root"
+        ],
+        "visible": [
+          "Last good text"
+        ]
+      }
+    },
+    {
+      "id": "cycle",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "conformance",
+            "components": [
+              {
+                "id": "root",
+                "component": "Panel",
+                "child": "root"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "error": "bad-tree",
+        "order": [
+          "root"
+        ],
+        "visible": [
+          "Last good text"
+        ]
+      }
+    },
+    {
+      "id": "dangling",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "conformance",
+            "components": [
+              {
+                "id": "root",
+                "component": "Panel",
+                "child": "missing"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "error": "bad-tree",
+        "order": [
+          "root"
+        ],
+        "visible": [
+          "Last good text"
+        ]
+      }
+    },
+    {
+      "id": "multiple-parents",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "conformance",
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": [
+                  "child",
+                  "child"
+                ]
+              },
+              {
+                "id": "child",
+                "component": "Text",
+                "text": "Repeated"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "error": "bad-tree",
+        "order": [
+          "root"
+        ],
+        "visible": [
+          "Last good text"
+        ]
+      }
+    },
+    {
+      "id": "wrong-list-child",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "conformance",
+            "components": [
+              {
+                "id": "root",
+                "component": "List",
+                "children": [
+                  "child"
+                ]
+              },
+              {
+                "id": "child",
+                "component": "Text",
+                "text": "Wrong kind"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "error": "bad-tree",
+        "order": [
+          "root"
+        ],
+        "visible": [
+          "Last good text"
+        ]
+      }
+    },
+    {
+      "id": "wrong-binding-type",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "conformance",
+            "components": [
+              {
+                "id": "root",
+                "component": "Text",
+                "text": {
+                  "@path": "/absent"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "error": "bad-value",
+        "order": [
+          "root"
+        ],
+        "visible": [
+          "Last good text"
+        ]
+      }
+    },
+    {
+      "id": "unknown-action",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "conformance",
+            "components": [
+              {
+                "id": "root",
+                "component": "Button",
+                "label": "Do it",
+                "action": {
+                  "event": {
+                    "name": "run",
+                    "context": {
+                      "itemId": "test"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "error": "bad-message",
+        "order": [
+          "root"
+        ],
+        "visible": [
+          "Last good text"
+        ]
+      }
+    },
+    {
+      "id": "undeclared-field",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "conformance",
+            "components": [
+              {
+                "id": "root",
+                "component": "Button",
+                "label": "Submit",
+                "action": {
+                  "event": {
+                    "name": "submit",
+                    "context": {
+                      "value": {
+                        "@path": "/form/other"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "error": "bad-action",
+        "order": [
+          "root"
+        ],
+        "visible": [
+          "Last good text"
+        ]
+      }
+    },
+    {
+      "id": "invalid-action-context",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "conformance",
+            "components": [
+              {
+                "id": "root",
+                "component": "Button",
+                "label": "Select",
+                "action": {
+                  "event": {
+                    "name": "select",
+                    "context": {
+                      "itemId": "first",
+                      "value": "Refused"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "error": "bad-message",
+        "order": [
+          "root"
+        ],
+        "visible": [
+          "Last good text"
+        ]
+      }
+    },
+    {
+      "id": "remote-asset",
+      "operations": [
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "conformance",
+            "components": [
+              {
+                "id": "root",
+                "component": "Image",
+                "assetId": "https://example.test/image.png",
+                "alt": "Refused"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "error": "bad-message",
+        "order": [
+          "root"
+        ],
+        "visible": [
+          "Last good text"
+        ]
+      }
+    }
+  ]
+}

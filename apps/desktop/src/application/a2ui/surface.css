@@ -1,0 +1,17 @@
+.a2ui-surface {
+  background: var(--aui-color-surface);
+  color: var(--aui-color-text);
+  border: 1px solid var(--aui-color-border);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.a2ui-surface > h2 { font-size: 1rem; margin: 0 0 0.75rem; }
+.a2ui-column, .a2ui-row, .a2ui-surfaces { display: flex; gap: 0.75rem; }
+.a2ui-column, .a2ui-surfaces { flex-direction: column; }
+.a2ui-row { flex-wrap: wrap; align-items: end; }
+.a2ui-surface input, .a2ui-surface button { min-block-size: 44px; min-inline-size: 44px; }
+.a2ui-surface :focus-visible { outline: 2px solid var(--aui-color-focus); outline-offset: 2px; }
+.a2ui-surface ul { padding-inline-start: 1.5rem; margin-block: 0.5rem; }
+.a2ui-surface p { margin-block: 0.25rem; }

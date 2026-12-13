@@ -147,7 +147,9 @@ test('one main relay registers children, preserves fixed paint cohorts and filte
   const relay = (children, departed = []) => f.store.execute({ op: 'relay', main, children, departed });
   const present = (context, sequence, visible = true) => ({ context, presenceSequence: sequence, visible });
   await relay([present(one, 1), present(hidden, 1, false)]);
-  const selected = await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 0, bundle: bundle('relay') });
+  const context = f.store.context();
+  const selected = await f.store.execute({ op: 'restore', requestId: `recovery:${context.recoveryGeneration}:${randomUUID()}`,
+    expectedRevision: context.revision, expectedRecoveryGeneration: context.recoveryGeneration });
   assert.equal(selected.receipt.participants.length, 3);
   const late = child('late'), delivered = await relay([present(one, 2), present(hidden, 2, false), present(late, 1)]);
   assert.deepEqual(delivered.children.map(child => child.envelope?.requestId ?? null), [selected.receipt.requestId, selected.receipt.requestId, null]);
@@ -439,7 +441,11 @@ test('unsupported selected and healthy bundles recover once and allow a fresh v2
     const context = f.store.context();
     assert.equal(context.revision, mode === 'selected' ? 2 : 1);
     assert.equal(context.selection.selected.kind, mode === 'healthy' ? 'experience' : 'builtin');
-    if (mode === 'healthy') assert.equal(context.selection.selected.digest, valid.digest);
+    if (mode === 'healthy') {
+      assert.equal(context.selection.selected.digest, valid.digest);
+      assert.match(context.fault, /selected appearance is unchanged/);
+      assert.doesNotMatch(context.fault, /was restored to builtin/);
+    }
     assert.equal(context.selection.previousHealthy.kind, 'builtin'); assert.match(context.fault, /unsupported|unavailable/);
     assert.throws(() => f.store.bundle(old.digest), error => error.code === 'unavailable');
     assert.equal(f.store.context().revision, context.revision); f.restart(); assert.equal(f.store.context().revision, context.revision);
@@ -473,7 +479,7 @@ test('a superseded reservation is an authoritative no-op so an already transferr
   assert.equal(current.outcome, 'pending');
 });
 
-test('restore context guards host and profile before replay without changing legacy operation identity', async t => {
+test('restore context guards host and profile before replay of the same durable operation', async t => {
   const f = await fixture(t), context = f.store.context(), request = { op: 'restore', requestId: `recovery:${context.recoveryGeneration}:${randomUUID()}`, expectedRevision: context.revision, expectedRecoveryGeneration: context.recoveryGeneration };
   const { parseUiRequest } = await import('../../apps/host/build/tsc/ui-protocol.js');
   const expectedContext = { hostId: 'host', profileId: context.profileId };
@@ -524,4 +530,102 @@ test('display reads do not persist appearance state', async t => {
   const subscription = { scope: { hostId: 'host', conversationId: 'read-only-cards' }, subscriptionId: randomUUID(), cursor: null };
   for (let n = 0; n < 2; n++) assert.equal(f.store.readDisplay(subscription).kind, 'snapshot');
   assert.equal(f.store.db.prepare('SELECT count(*) AS count FROM appearance_writes').get().count, 0);
+});
+
+test('appearance deliveries and restart preserve the surface revision and an admitted action after a lost response', async t => {
+  const { create, scope } = await import('../a2ui/transport-fixture.mjs');
+  const f = await fixture(t, { checkScope: target => target.hostId === scope.hostId && target.conversationId === scope.conversationId }), window = f.window();
+  const subscription = { scope, subscriptionId: 'coexist', cursor: null };
+  const present = () => f.store.execute({ op: 'state', context: window, visible: true, presenceSequence: 1, after: null, waitMs: 0, display: subscription });
+  await f.store.execute({ op: 'display-publish', scope, publicationId: f.id(), expectedRevision: 0, operations: [create()] });
+  await present();
+  const action = { op: 'a2ui-action', scope, windowId: window.documentIncarnation, subscriptionId: subscription.subscriptionId,
+    surfaceId: 'survey', componentId: 'submit', revision: 1, requestId: randomUUID(), value: 'Edited' };
+  let dispatches = 0, receipt = null;
+  const port = () => ({ async receipt() { return receipt; }, async submit(command) {
+    dispatches++;
+    receipt = { scope, clientCommandId: command.clientCommandId, hostOperationId: 'turn', sequence: 1, state: { kind: 'pending' } };
+    throw new Error('lost submit response');
+  } });
+  await assert.rejects(f.store.displayAction(action, 'owner', port), /lost submit response/);
+  const apply = { op: 'apply', requestId: f.id(), expectedRevision: 0, bundle: bundle('coexist') };
+  await f.store.execute(apply); // Deliberately discard this acknowledgement too.
+  const applied = await f.store.execute({ op: 'status', requestId: apply.requestId });
+  assert.deepEqual((await f.store.execute(apply)).receipt, applied.receipt);
+  await assert.rejects(f.store.execute({ ...apply, bundle: bundle('conflict') }), { code: 'conflict' });
+  await assert.rejects(f.store.execute({ ...apply, requestId: f.id() }), { code: 'stale-revision' });
+  await f.store.execute({ op: 'refresh', requestId: f.id(), expectedRevision: 1 });
+  const context = f.store.context();
+  await f.store.execute({ op: 'restore', requestId: `recovery:${context.recoveryGeneration}:${randomUUID()}`, expectedRevision: 1, expectedRecoveryGeneration: context.recoveryGeneration });
+  await f.store.execute({ op: 'prune', requestId: f.id(), keep: 0 });
+  f.restart(); await present();
+  const recovered = await f.store.displayAction({ ...action, requestId: randomUUID() }, 'owner', port);
+  assert.equal(recovered.kind, 'prior'); assert.equal(recovered.requestId, action.requestId);
+  assert.equal((await f.store.displayAction(action, 'owner', port)).kind, 'receipt');
+  assert.equal(dispatches, 1);
+  assert.equal(f.store.readDisplay(subscription).publications[0].revision, 1);
+  assert.equal((await f.store.execute({ op: 'status', requestId: apply.requestId })).receipt.digest, apply.bundle.digest);
+});
+
+
+test('prune protects every possibly visible delivery across supersession, restart and compaction until replacement paint', async t => {
+  const f = await fixture(t), window = f.window(); let sequence = 0;
+  const read = () => f.state(window, true, ++sequence);
+  await read();
+  const a = await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 0, bundle: bundle('confirmed-a') });
+  await read(); await paint(f.store, window, a.receipt);
+  await f.store.execute({ op: 'ack', session: window.documentIncarnation, envelope: envelope(a.receipt), result: { kind: 'rendered' } });
+  const b = bundle('visible-unconfirmed-b');
+  await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 1, bundle: b }); await read();
+  const c = await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 2, bundle: bundle('deferred-c') }); await read();
+  const prune = async () => f.store.execute({ op: 'prune', requestId: f.id(), keep: 0 });
+  assert.ok(!(await prune()).removed.includes(b.digest));
+  f.restart(); await read();
+  await f.store.execute({ op: 'compact', expectedEpoch: f.store.context().requestEpoch, abandonWaits: true });
+  assert.ok(!(await prune()).removed.includes(b.digest));
+  assert.equal(f.store.bundle(b.digest).digest, b.digest);
+  await paint(f.store, window, c.receipt);
+  assert.ok((await prune()).removed.includes(b.digest));
+});
+
+test('an expired document releases its unconfirmed appearance assets', async t => {
+  const f = await fixture(t), window = f.window(); let now = Date.now(); t.mock.method(Date, 'now', () => now);
+  await f.state(window);
+  const old = bundle('departed-candidate');
+  await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 0, bundle: old }); await f.state(window, true, 2);
+  await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 1, bundle: bundle('current-selection') });
+  now += 16000;
+  assert.ok((await f.store.execute({ op: 'prune', requestId: f.id(), keep: 0 })).removed.includes(old.digest));
+});
+
+
+test('paint pins assets even when no intervening state read staged the selected digest', async t => {
+  const f = await fixture(t), window = f.window(); await f.state(window);
+  const a = bundle('paint-without-stage'), first = await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 0, bundle: a });
+  await paint(f.store, window, first.receipt);
+  const second = await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 1, bundle: bundle('replace-direct-paint') });
+  const prune = () => f.store.execute({ op: 'prune', requestId: f.id(), keep: 0 });
+  assert.ok(!(await prune()).removed.includes(a.digest));
+  await paint(f.store, window, second.receipt);
+  assert.ok((await prune()).removed.includes(a.digest));
+});
+
+test('reserved builtin recovery frees conservative failed-delivery references at full bundle capacity', async t => {
+  const f = await fixture(t), window = f.window(); await f.state(window);
+  const good = await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 0, bundle: bundle('working-frame') });
+  await f.state(window, true, 2); await paint(f.store, window, good.receipt);
+  await f.store.execute({ op: 'ack', session: window.documentIncarnation, envelope: envelope(good.receipt), result: { kind: 'rendered' } });
+  for (let i = 0; i < 15; i++) {
+    const failed = await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: i + 1, bundle: bundle(`rejected-${i}`) });
+    await f.state(window, true, i + 3);
+    await f.store.execute({ op: 'ack', session: window.documentIncarnation, envelope: envelope(failed.receipt), result: { kind: 'failed', reason: 'Stylesheet unavailable' } });
+  }
+  assert.deepEqual((await f.store.execute({ op: 'prune', requestId: f.id(), keep: 0 })).removed, []);
+  const corrected = bundle('corrected-frame');
+  await assert.rejects(f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 16, bundle: corrected }), error => error.code === 'capacity');
+  const context = f.store.context(), restore = await f.store.execute({ op: 'restore', requestId: `recovery:${context.recoveryGeneration}:${randomUUID()}`, expectedRevision: 16, expectedRecoveryGeneration: context.recoveryGeneration });
+  await paint(f.store, window, restore.receipt);
+  await f.store.execute({ op: 'ack', session: window.documentIncarnation, envelope: envelope(restore.receipt), result: { kind: 'rendered' } });
+  assert.equal((await f.store.execute({ op: 'prune', requestId: f.id(), keep: 0 })).removed.length, 15);
+  assert.equal((await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 17, bundle: corrected })).receipt.digest, corrected.digest);
 });

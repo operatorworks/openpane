@@ -272,6 +272,21 @@ enum Request {
     ConversationAgent {
         scope: Scope,
     },
+    A2uiAction {
+        scope: Scope,
+        window_id: Id,
+        subscription_id: Id,
+        surface_id: Id,
+        component_id: Id,
+        revision: Count,
+        request_id: Id,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "present"
+        )]
+        value: Option<String>,
+    },
     Submit {
         command: Command,
     },
@@ -342,11 +357,9 @@ fn output_id(value: &str) -> bool {
                 .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
     })
 }
-fn image_id(value: &str) -> bool {
+fn lowercase_uuid(value: &str) -> bool {
     let bytes = value.as_bytes();
     bytes.len() == 36
-        && bytes[14] == b'4'
-        && matches!(bytes[19], b'8' | b'9' | b'a' | b'b')
         && bytes.iter().enumerate().all(|(index, byte)| {
             if matches!(index, 8 | 13 | 18 | 23) {
                 *byte == b'-'
@@ -354,6 +367,11 @@ fn image_id(value: &str) -> bool {
                 byte.is_ascii_digit() || matches!(byte, b'a'..=b'f')
             }
         })
+}
+fn image_id(value: &str) -> bool {
+    lowercase_uuid(value)
+        && value.as_bytes()[14] == b'4'
+        && matches!(value.as_bytes()[19], b'8' | b'9' | b'a' | b'b')
 }
 fn image_name(value: &str) -> bool {
     value.len() <= 160
@@ -448,6 +466,35 @@ pub fn request(value: Value, host_id: &str) -> Result<Value, &'static str> {
             ..
         } => {
             if projection_version.0 == 0 {
+                return Err(INVALID);
+            }
+            Some(scope)
+        }
+        Request::A2uiAction {
+            scope,
+            window_id,
+            subscription_id,
+            surface_id,
+            component_id,
+            revision,
+            request_id,
+            value,
+        } => {
+            let valid_component = |id: &Id| {
+                id.0.len() <= 64
+                    && id
+                        .0
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+            };
+            if window_id.0.encode_utf16().count() > 200
+                || subscription_id.0.encode_utf16().count() > 128
+                || !valid_component(surface_id)
+                || !valid_component(component_id)
+                || revision.0 == 0
+                || !lowercase_uuid(&request_id.0)
+                || value.as_ref().is_some_and(|value| value.len() > 2048)
+            {
                 return Err(INVALID);
             }
             Some(scope)
@@ -609,6 +656,37 @@ mod tests {
                 assert_eq!(output, input, "{}", case["name"]);
             }
         }
+    }
+
+    #[test]
+    fn a2ui_action_carries_only_scoped_control_input() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../tests/client/fixtures/a2ui-action-requests.json"
+        ))
+        .unwrap();
+        let action = fixture["request"].clone();
+        valid(action.clone());
+        assert!(!image_id(action["requestId"].as_str().unwrap()));
+        for fields in fixture["invalidFields"].as_array().unwrap() {
+            let mut changed = action.clone();
+            changed[fields[0].as_str().unwrap()] = fields[1].clone();
+            invalid(changed);
+        }
+        for case in fixture["valueCases"].as_array().unwrap() {
+            let mut changed = action.clone();
+            changed["value"] = json!(case["text"]
+                .as_str()
+                .unwrap()
+                .repeat(usize::try_from(case["repeat"].as_u64().unwrap()).unwrap()));
+            if case["valid"] == true {
+                valid(changed);
+            } else {
+                invalid(changed);
+            }
+        }
+        let mut foreign = action;
+        foreign["scope"]["hostId"] = fixture["foreignHostId"].clone();
+        invalid(foreign);
     }
 
     #[test]

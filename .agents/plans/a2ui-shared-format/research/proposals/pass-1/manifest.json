@@ -1,0 +1,95 @@
+[
+  {
+    "seat": "opus",
+    "requested_model": "opus",
+    "status": "complete",
+    "started_at": "2026-12-11T05:03:20.277017+00:00",
+    "prompt_sha256": "88c1fc5a2cd38fb528fa1a6207716171221416b4b519c3fa0a4a26048bea0d90",
+    "reported_model": "claude-opus-5-5",
+    "command": [
+      "/home/box/.local/bin/claude",
+      "--safe-mode",
+      "--print",
+      "--model",
+      "opus",
+      "--effort",
+      "high",
+      "--tools",
+      "",
+      "--no-session-persistence",
+      "--verbose",
+      "--output-format",
+      "json"
+    ],
+    "exit_code": 0,
+    "usage_models": [
+      "claude-opus-5-5"
+    ],
+    "duration_seconds": 220.0
+  },
+  {
+    "seat": "sol",
+    "requested_model": "gpt-6.1-sol",
+    "status": "complete",
+    "started_at": "2026-12-11T05:03:20.277374+00:00",
+    "prompt_sha256": "88c1fc5a2cd38fb528fa1a6207716171221416b4b519c3fa0a4a26048bea0d90",
+    "reported_model": null,
+    "command": [
+      "/home/box/.local/bin/codex",
+      "--ask-for-approval",
+      "never",
+      "exec",
+      "--ignore-user-config",
+      "--skip-git-repo-check",
+      "--ephemeral",
+      "--sandbox",
+      "read-only",
+      "--model",
+      "gpt-6.1-sol",
+      "-c",
+      "model_reasoning_effort=\"high\"",
+      "--json",
+      "--output-last-message",
+      "/tmp/plan-sol-uru8kqfz/response.md",
+      "-"
+    ],
+    "exit_code": 0,
+    "usage_models": [],
+    "duration_seconds": 235.18
+  },
+  {
+    "seat": "grok",
+    "requested_model": "grok-4.7",
+    "status": "complete",
+    "started_at": "2026-12-11T05:03:20.277682+00:00",
+    "prompt_sha256": "88c1fc5a2cd38fb528fa1a6207716171221416b4b519c3fa0a4a26048bea0d90",
+    "reported_model": "grok-4.7",
+    "command": [
+      "/home/box/.local/bin/grok",
+      "--prompt-file",
+      "/tmp/plan-grok-1t_j3odh/request.txt",
+      "--output-format",
+      "json",
+      "--model",
+      "grok-4.7",
+      "--reasoning-effort",
+      "high",
+      "--tools",
+      "",
+      "--deny",
+      "MCPTool",
+      "--permission-mode",
+      "dontAsk",
+      "--sandbox",
+      "enabled",
+      "--no-subagents",
+      "--no-memory",
+      "--disable-web-search"
+    ],
+    "exit_code": 0,
+    "usage_models": [
+      "grok-4.7"
+    ],
+    "duration_seconds": 372.72
+  }
+]

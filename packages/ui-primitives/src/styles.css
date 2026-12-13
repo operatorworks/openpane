@@ -1,3 +1,5 @@
+@import "./generated/default-colors.css";
+
 .aui-theme {
   color-scheme: light;
   color: var(--aui-color-text);

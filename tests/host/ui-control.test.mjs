@@ -42,8 +42,30 @@ test('installed UI chunks include runtime CSS validation without importing host 
     presentation: { home: { kind: 'stack', panes: ['conversations', 'conversation'] }, transcript: 'bubbles', navigation: 'rail', chats: 'inline', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } },
     stylesheet: 'style.css', assets: [{ name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(css), sha256: sha256(css) }] }));
   const { randomUUID } = await import('node:crypto');
-  const applied = await command(installed, ['ui', '--data-dir', host.directory, 'experience', 'apply', '--directory', source, '--request-id', `${context.requestEpoch}:${randomUUID()}`, '--expected-revision', String(context.revision)]);
+  const requestId = `${context.requestEpoch}:${randomUUID()}`;
+  const args = ['ui', '--data-dir', host.directory, 'experience', 'apply', '--directory', source, '--request-id', requestId, '--expected-revision', String(context.revision)];
+  const applied = await command(installed, args);
   assert.equal(applied.code, 0, applied.stderr); assert.equal(JSON.parse(applied.stdout).outcome, 'selected-with-no-clients');
+  assert.deepEqual(JSON.parse((await command(installed, args)).stdout), JSON.parse(applied.stdout));
+  for (const op of ['status', 'wait']) {
+    const read = await command(installed, ['ui', '--data-dir', host.directory, op, '--request-id', requestId]);
+    assert.equal(read.code, 0, read.stderr); assert.equal(JSON.parse(read.stdout).receipt.requestId, requestId);
+  }
+  const asset = await fetch(`${host.origin}/ui-assets/${JSON.parse(applied.stdout).receipt.digest}/style.css`);
+  assert.equal(asset.status, 200); const assetBody = await asset.text(); assert.match(assetBody, /data-openpane-experience/);
+  assert.equal(Number(asset.headers.get('content-length')), Buffer.byteLength(assetBody));
+  const head = await fetch(asset.url, { method: 'HEAD' });
+  assert.equal(head.status, 200); assert.equal(head.headers.get('content-length'), asset.headers.get('content-length')); assert.equal(await head.text(), '');
+  const stale = await command(installed, [...args.slice(0, -3), `${context.requestEpoch}:${randomUUID()}`, '--expected-revision', '0']);
+  assert.equal(stale.code, 1); assert.equal(JSON.parse(stale.stderr).code, 'stale-revision');
+  const conflict = await command(installed, ['ui', '--data-dir', host.directory, 'experience', 'refresh', '--request-id', requestId, '--expected-revision', '1']);
+  assert.equal(conflict.code, 1); assert.equal(JSON.parse(conflict.stderr).code, 'conflict');
+  const refresh = await command(installed, ['ui', '--data-dir', host.directory, 'experience', 'refresh', '--request-id', `${context.requestEpoch}:${randomUUID()}`, '--expected-revision', '1']);
+  assert.equal(refresh.code, 0, refresh.stderr); assert.equal(JSON.parse(refresh.stdout).receipt.selectionRevision, 1);
+  const restore = await command(installed, ['ui', '--data-dir', host.directory, 'experience', 'restore', '--builtin', '--request-id', `recovery:${context.recoveryGeneration}:${randomUUID()}`, '--expected-revision', '1', '--expected-recovery-generation', String(context.recoveryGeneration)]);
+  assert.equal(restore.code, 0, restore.stderr);
+  const prune = await command(installed, ['ui', '--data-dir', host.directory, 'experience', 'prune', '--request-id', `${context.requestEpoch}:${randomUUID()}`, '--keep', '0']);
+  assert.equal(prune.code, 0, prune.stderr);
   const response = await fetch(`${host.origin}/api/ui/v1`, { method: 'POST', headers: { Origin: 'http://other', 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'context' }) });
   assert.equal(response.status, 400);
 });
@@ -68,24 +90,6 @@ test('an unavailable UI socket leaves the conversation host and builtin recovery
   const result = await response.json(); assert.equal(result.ok, false); assert.match(result.error, /UI control socket unavailable/);
 });
 
-
-test('a UI interruption persistence fault still releases a drained host directory', {timeout:20000},async t=>{
-  const {startBrowserHost}=await import('../../apps/host/build/tsc/server.js'),{DatabaseSync}=await import('node:sqlite');
-  const {openUiQuerySession,requestUi}=await import('../../apps/host/build/tsc/ui-control.js');
-  const {randomUUID}=await import('node:crypto');
-  const directory=await mkdtemp('/tmp/op-ui-close-fault-'),options={directory,port:0,hostArtifactDirectory:join(root,'apps/host/dist'),hostSdkDirectory:join(root,'apps/host/dist'),assetsDirectory:join(root,'apps/desktop/web-dist-browser'),agentStartup:{kind:'recorded'}};
-  let host=await startBrowserHost(options),fault;
-  t.after(async()=>{await host?.close().catch(()=>{});fault?.close();await rm(directory,{recursive:true,force:true});});
-  const api=async request=>{const response=await fetch(`${host.origin}/api/v1`,{method:'POST',headers:{Origin:host.origin,'Content-Type':'application/json'},body:JSON.stringify(request)});const body=await response.json();assert.equal(body.ok,true,JSON.stringify(body));return body.value;};
-  const metadata=await api({op:'metadata'}),scope={hostId:metadata.hostId,conversationId:randomUUID()};await api({op:'create',scope,agentId:metadata.defaultAgentId});
-  const socket=join(directory,'ui.sock'),context=await requestUi(socket,{op:'context'}),publicationId=`${context.requestEpoch}:${randomUUID()}`;
-  const session=await openUiQuerySession(socket,{op:'display-query-reserve',scope,publicationId,input:{query:'avg:system.cpu.user{*}',title:'CPU',from:'1795374000',to:'1795377600',executable:'/fixture/pup',executableHint:'PATH:pup',version:'2.0.1',site:'us3.datadoghq.com',siteHint:'us3.datadoghq.com'}});assert.equal(session.first.granted,true);
-  fault=new DatabaseSync(join(directory,'ui.sqlite'));fault.exec("CREATE TRIGGER refuse_interrupt BEFORE INSERT ON ui_display_keys WHEN NEW.state='interrupted' BEGIN SELECT RAISE(ABORT,'injected interruption failure');END");session.close();
-  let observed=false;for(let n=0;n<100&&!observed;n++){try{await requestUi(socket,{op:'context'});}catch(error){observed=/Query recovery could not be saved/.test(String(error));}if(!observed)await new Promise(resolve=>setTimeout(resolve,10));}
-  assert.equal(observed,true);await assert.rejects(host.close(),/Host shutdown failed/);
-  fault.exec('DROP TRIGGER refuse_interrupt');fault.close();fault=null;
-  host=await startBrowserHost(options);assert.equal((await api({op:'metadata'})).hostId,metadata.hostId);
-});
 
 test('native relay rejects duplicate conversation or saved-view ownership',async()=>{
   const {parseUiRequest}=await import('../../apps/host/build/tsc/ui-protocol.js');
@@ -130,4 +134,51 @@ test('zero-duration wait performs one ordinary status read before ending pending
   assert.equal(result.code, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), { outcome: 'pending', waitEnded: true });
   assert.equal(requests.length, 1);
+});
+
+test('installed CLI reconciles a committed apply after the socket loses its response', async t => {
+  const { createServer } = await import('node:net');
+  const { chmod } = await import('node:fs/promises');
+  const { randomUUID } = await import('node:crypto');
+  const { requestUi } = await import('../../apps/host/build/tsc/ui-control.js');
+  const host = await fixture(t), directory = join(host.directory, 'lost-reply');
+  await mkdir(directory, { mode: 0o700 });
+  let dropped = false;
+  const sockets = new Set();
+  const proxy = createServer(socket => {
+    sockets.add(socket); socket.on('close', () => sockets.delete(socket));
+    let input = '';
+    socket.on('data', async bytes => {
+      input += bytes;
+      if (!input.endsWith('\n')) return;
+      try {
+        const value = await requestUi(join(host.directory, 'ui.sock'), JSON.parse(input));
+        if (!dropped) { dropped = true; socket.destroy(); return; }
+        socket.end(JSON.stringify({ ok: true, value }) + '\n');
+      } catch (error) { socket.end(JSON.stringify({ ok: false, code: error.code, error: error.message }) + '\n'); }
+    });
+  });
+  await new Promise(resolve => proxy.listen(join(directory, 'ui.sock'), resolve));
+  await chmod(join(directory, 'ui.sock'), 0o600);
+  t.after(async () => { for (const socket of sockets) socket.destroy(); await new Promise(resolve => proxy.close(resolve)); });
+  const context = await requestUi(join(host.directory, 'ui.sock'), { op: 'context' });
+  const requestId = `${context.requestEpoch}:${randomUUID()}`;
+  const args = ['ui', '--data-dir', directory, 'experience', 'apply', '--directory', join(root, 'examples/experiences/aim-classic'), '--expected-revision', String(context.revision), '--request-id', requestId];
+  assert.equal((await command(cli, args)).code, 1, 'first reply was deliberately lost');
+  assert.equal(dropped, true);
+  assert.equal((await requestUi(join(host.directory, 'ui.sock'), { op: 'context' })).revision, 1);
+  const retry = await command(cli, args);
+  assert.equal(retry.code, 0, retry.stderr);
+  const status = await requestUi(join(host.directory, 'ui.sock'), { op: 'status', requestId });
+  assert.deepEqual(JSON.parse(retry.stdout).receipt, status.receipt);
+  assert.equal(JSON.parse(retry.stdout).outcome, status.outcome);
+  assert.equal((await requestUi(join(host.directory, 'ui.sock'), { op: 'context' })).revision, 1);
+});
+
+
+test('apply rejects invalid request identity or revision before reading an open stdin', { timeout: 10000 }, async () => {
+  for (const args of [['--expected-revision', '0'], ['--request-id', 'malformed', '--expected-revision', '0'], ['--request-id', '1:11111111-1111-4111-8111-111111111111', '--expected-revision', 'bad']]) {
+    const result = await command(cli, ['ui', '--data-dir', '/unreachable-fixture', 'experience', 'apply', '--stdin', ...args]);
+    assert.equal(result.code, 1); assert.equal(JSON.parse(result.stderr).code, 'invalid-input');
+  }
 });

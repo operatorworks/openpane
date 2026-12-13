@@ -30,7 +30,12 @@ export async function observationFixture(t, options = {}) {
   const respond = (response, value) => response.end(JSON.stringify(value));
   const server = createServer(async (request, response) => {
     response.setHeader('connection', 'close');
-    let body = ''; for await (const bytes of request) body += bytes;
+    let body = '';
+    try { for await (const bytes of request) body += bytes; }
+    catch (error) {
+      if (!request.aborted || error.code !== 'ECONNRESET') throw error;
+      response.destroy(); return;
+    }
     const input = JSON.parse(body); requests.push({ path: request.url, input });
     if (request.url === '/create') {
       binding = { kind: 'openpane-created', creation: input, authority: { kind: 'remote-provider', binding: { namespace: instance.namespace, installationId: instance.installationId, opaqueSessionId: options.sessionId ?? 'original' } } };

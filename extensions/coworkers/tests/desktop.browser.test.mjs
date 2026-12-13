@@ -1,4 +1,4 @@
-import { qualifyCardRestyle } from '../../../tests/application/metrics-card-support.mjs';
+import { qualifySurfaceUpdate } from '../../../tests/application/a2ui-test-support.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -396,12 +396,12 @@ test('with both extensions each workspace renders its own transcript style and C
   assert.deepEqual(view.violations, []);
 });
 
- test('Coworkers transcript replacement keeps one app-owned metrics card through restyle', { timeout: 60000 }, async t => {
+ test('Coworkers transcript replacement keeps one app-owned A2UI surface through a revision', { timeout: 60000 }, async t => {
   const remote = await coworkersService(t), host = await extensionFixture(t, { extensions: [await coworkersEntry(remote)] }), view = await page(t, host);
   await openWorkspace(view, 'Coworkers');
   const workspace = view.page.locator('[data-extension-workspace="coworkers"]');
   await workspace.getByRole('button', { name: 'Coworkers', exact: true }).click();
   await workspace.getByRole('button', { name: 'Chat with Ada' }).click();
   await workspace.locator('#message').waitFor();
-  await qualifyCardRestyle(host, view.page);
+  await qualifySurfaceUpdate(host, view.page);
 });
