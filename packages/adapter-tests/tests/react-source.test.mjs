@@ -100,7 +100,7 @@ test('source rejects foreign ports, captures target scope and cancels a pending 
   assert.throws(() => foreign.open(target, new AbortController().signal), /port scope mismatch/);
   let finish, started;
   const waiting = new Promise(resolve => { started = resolve; });
-  const source = createConversationSource({ connection: { ...f.connection, reconcile() { started(); return new Promise(resolve => { finish = resolve; }); } }, authority, capabilities: caps,
+  const source = createConversationSource({ connection: { ...f.connection, conversation: () => ({ scope, receipt() { started(); return new Promise(resolve => { finish = resolve; }); } }) }, authority, capabilities: caps,
     async readDisplay(captured) { await Promise.resolve(); assert.equal(captured.conversationId, 'chat'); return []; } });
   const mutable = { ...scope };
   const read = source.displayRead({ scope: mutable, authority }, new AbortController().signal);
@@ -286,4 +286,24 @@ test('cancelling after command dispatch retains its admission result', async () 
   const submitted = f.source.send(target, { scope, body: { kind: 'send' } }, abort.signal);
   abort.abort(); finish(expected);
   assert.deepEqual(await submitted, { kind: 'available', value: expected });
+});
+
+test('status reads receipts without invoking recovery and validates response identity', async () => {
+  const f = fixture(), signal = new AbortController().signal;
+  let recovered = 0;
+  f.connection.reconcile = async () => { recovered++; return null; };
+  await f.source.status(target, 'id', signal); assert.equal(recovered, 0); assert.deepEqual(f.reads, ['id']);
+  const foreign = { scope: { ...scope, conversationId: 'foreign' }, clientCommandId: 'id', state: { kind: 'completed' } };
+  f.connection.conversation = () => ({ scope, receipt: async () => foreign, submit: async () => ({ kind: 'receipt', receipt: foreign }) });
+  await assert.rejects(f.source.status(target, 'id', signal), /Receipt identity mismatch/);
+  await assert.rejects(f.source.send(target, { scope, clientCommandId: 'id', body: { kind: 'send' } }, signal), /Receipt identity mismatch/);
+  f.connection.reconcile = async () => ({ ...foreign, scope, clientCommandId: 'other' });
+  await assert.rejects(f.source.session(authority).reconcile(scope, 'id'), /Receipt identity mismatch/);
+});
+
+test('explicit catalog targets and display publications retain requested identity', async () => {
+  const f = fixture(), signal = new AbortController().signal;
+  await assert.rejects(f.source.list({ hostId: null, authority }, null, signal), /host identity/);
+  const source = createConversationSource({ connection: f.connection, authority, capabilities: capabilities(), readDisplay: async () => [{ scope: { ...scope, conversationId: 'foreign' } }] });
+  await assert.rejects(source.displayRead(target, signal), /Display scope mismatch/);
 });

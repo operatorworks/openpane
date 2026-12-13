@@ -103,7 +103,10 @@ export function createConversationSource(input: {
     continuation: input => connection.continuation(input),
     abandon: (scope, id) => connection.abandon(scope, id),
     extensionCall: request => connection.extensionCall(request),
-    async reconcile(scope, id) { return requireAvailable('status', await status({ scope, authority }, id, new AbortController().signal)); },
+    async reconcile(scope, id) {
+      const captured = Object.freeze(parseScope(scope));
+      return requireAvailable('status', await enabledAsync('status', async () => validateReceipt(await connection.reconcile(captured, id), captured, id)));
+    },
     async conversationAgent(scope) { const agent = await connection.conversationAgent(scope); return agent ? qualify(agent) : null; },
     conversation(scope) { return requireAvailable('open', open({ scope, authority }, new AbortController().signal)); },
     async a2uiAction(action) { return requireAvailable('displayAction', await displayAction({ scope: action.scope, authority }, action, new AbortController().signal)); },
@@ -134,9 +137,11 @@ export function createConversationSource(input: {
         submit: async command => {
           if (!sameScope(command.scope, scope)) throw new Error('Command scope mismatch');
           admit(command.body);
-          return port.submit(command);
+          const result = await port.submit(command);
+          if (result.kind === 'receipt') validateReceipt(result.receipt, scope, command.clientCommandId);
+          return result;
         },
-        receipt: id => { const capability = capabilities.status; if (capability.kind !== 'available') throw new ConversationUnavailable('status', capability.reason); return port.receipt(id); },
+        receipt: async id => { const capability = capabilities.status; if (capability.kind !== 'available') throw new ConversationUnavailable('status', capability.reason); return validateReceipt(await port.receipt(id), scope, id); },
         watch: (request, receive) => {
           checkSignal(signal);
           const capability = capabilities.observe;
@@ -154,6 +159,10 @@ export function createConversationSource(input: {
         },
       };
     });
+  }
+  function validateReceipt(receipt: Receipt | null, scope: ConversationScope, id: string): Receipt | null {
+    if (receipt && (!sameScope(receipt.scope, scope) || receipt.clientCommandId !== id)) throw new Error('Receipt identity mismatch');
+    return receipt;
   }
   function admit(body: CommandBody): void {
     const feature = commandFeature(body.kind);
@@ -187,7 +196,11 @@ export function createConversationSource(input: {
   }
   async function status(target: ConversationTarget, id: string, signal: CancellationSignal): Promise<CapabilityResult<Receipt | null>> {
     check(target, signal); const scope = Object.freeze(parseScope(target.scope));
-    return enabledAsync('status', () => wait(signal, () => connection.reconcile(scope, id)));
+    const capability = capabilities.status;
+    if (capability.kind !== 'available') return capability;
+    const opened = open({ scope, authority }, signal);
+    if (opened.kind !== 'available') return opened;
+    return available(await wait(signal, () => opened.value.receipt(id)));
   }
   async function displayAction(target: ConversationTarget, action: Omit<A2uiActionRequest, 'scope'>, signal: CancellationSignal): Promise<CapabilityResult<A2uiActionResult>> {
     check(target, signal); const request = { ...action, scope: Object.freeze(parseScope(target.scope)) };
@@ -198,6 +211,7 @@ export function createConversationSource(input: {
     session(expected) { checkAuthority(expected); return session; },
     async list(target, after, signal, filter) {
       checkAuthority(target.authority); checkSignal(signal);
+      if (typeof target.hostId !== 'string' || !target.hostId.trim()) throw new Error('Catalog host identity is required');
       const listed = await wait(signal, () => catalog(target.hostId, after, SERVICE_CATALOG_PAGE, filter, signal));
       if (listed.kind !== 'available') return listed;
       const entries = listed.value;
@@ -211,7 +225,11 @@ export function createConversationSource(input: {
     async displayRead(target, signal) {
       check(target, signal);
       const scope = Object.freeze(parseScope(target.scope));
-      return enabledAsync('displayRead', () => wait(signal, () => readDisplay!(scope, signal)));
+      return enabledAsync('displayRead', () => wait(signal, async () => {
+        const publications = await readDisplay!(scope, signal);
+        if (publications.some(publication => !sameScope(publication.scope, scope))) throw new Error('Display scope mismatch');
+        return publications;
+      }));
     },
     displayAction,
   };
