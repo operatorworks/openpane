@@ -238,3 +238,19 @@ test('published stylesheet follows new transitive imports without a build-script
   await buildReactStyles(directory);
   assert.match(await readFile(join(directory, 'dist/styles.css'), 'utf8'), /\.transitive-regression/);
 });
+
+test('qualification retains permission revocation in metadata and conversation agents', async () => {
+  const f = fixture(), agent = { commands: ['send', 'approve', 'cancel', 'revoke-permission'], frontendOffers: 'unsupported' };
+  f.connection.metadata = async () => ({ hostId: scope.hostId, agents: [agent] });
+  f.connection.conversationAgent = async () => agent;
+  assert.deepEqual((await f.source.session(authority).metadata()).agents[0].commands, agent.commands);
+  assert.deepEqual((await f.source.session(authority).conversationAgent(scope)).commands, agent.commands);
+});
+
+test('capability results capture prototype-backed discriminants and payloads', async () => {
+  class Available { get kind() { return 'available'; } get value() { return true; } }
+  class Denied { get kind() { return 'denied'; } get reason() { return 'No sending'; } }
+  const f = fixture({ list: new Available(), send: new Denied() });
+  assert.equal((await f.source.list({ hostId: 'host', authority }, null, new AbortController().signal)).kind, 'available');
+  assert.deepEqual(await f.source.send(target, { scope, body: { kind: 'send' } }, new AbortController().signal), { kind: 'denied', reason: 'No sending' });
+});

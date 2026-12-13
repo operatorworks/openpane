@@ -65,14 +65,14 @@ export function createConversationSource(input: {
   const capabilities = Object.freeze(Object.fromEntries(features.map(feature => {
     const capability = input.capabilities[feature];
     if (!capability || !['available', 'unsupported', 'denied', 'unavailable'].includes(capability.kind) || (capability.kind === 'available' ? capability.value !== true : !capability.reason?.trim())) throw new Error(`Invalid capability: ${feature}`);
-    return [feature, Object.freeze({ ...capability })];
+    return [feature, Object.freeze(capability.kind === 'available' ? { kind: capability.kind, value: capability.value } : { kind: capability.kind, reason: capability.reason })];
   }))) as ConversationCapabilities;
   if (capabilities.displayRead.kind === 'available' && !readDisplay) throw new Error('Display reads require a display reader');
   const authority = Object.freeze({ id: input.authority.id });
   const qualify = (agent: AgentDescriptor): AgentDescriptor => ({ ...agent,
     ...(capabilities.open.kind !== 'available' ? { availability: { kind: 'unavailable' as const, reason: capabilities.open.reason } } : {}),
     frontendOffers: capabilities.send.kind === 'available' ? agent.frontendOffers : 'unsupported',
-    commands: agent.commands.filter(command => capabilities[commandFeature(command)!].kind === 'available'),
+    commands: agent.commands.filter(command => { const feature = commandFeature(command); return feature === null || capabilities[feature].kind === 'available'; }),
   });
   function requireAvailable<T>(feature: ConversationFeature, result: CapabilityResult<T>): T {
     if (result.kind !== 'available') throw new ConversationUnavailable(feature, result.reason);
