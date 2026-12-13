@@ -2830,16 +2830,23 @@ test('injected controller source policy rejects send before draft, outbox or fro
   const f = fixture({ createSource: connection => createConversationSource({ connection, authority: { id: 'denied-fixture' }, readDisplay: async () => [],
     capabilities: { ...capabilities, send: { kind: 'denied', reason: 'Fixture send denied' } } }) });
   t.after(() => f.app.dispose());
+  f.behavior.frontendOffers = 'ag-ui-capture-and-bind';
+  let captures = 0;
+  const generation = await createFrontendToolGeneration({ namespace: 'fixture', generation: 'denied', platform: 'desktop', capture: () => { captures++; }, activate() { return { dispose() {} }; } });
+  const token = {}; f.app.frontendGenerations.begin(token); f.app.frontendGenerations.publish(token, { kind: 'ready', generations: [generation.generation] });
   f.views.set('original-view/host', { ...empty(), route: scope });
   await f.app.start();
   const store = f.app.getSnapshot().active.store;
   await store.setDraft('Keep the injected-policy draft');
-  const capturedBefore = f.captured.size;
+  const durableBefore = structuredClone(f.drafts.get('original-view/host/conversation'));
+  const capturedBefore = f.app.getSnapshot().capturedSends;
   await assert.rejects(store.send(), error => error.kind === 'unavailable' && error.feature === 'send');
   assert.equal(store.getSnapshot().draft, 'Keep the injected-policy draft');
   assert.deepEqual(store.getSnapshot().outbox, []);
   assert.equal(f.submitted.length, 0);
-  assert.equal(f.captured.size, capturedBefore);
+  assert.equal(captures, 0);
+  assert.deepEqual(f.app.getSnapshot().capturedSends, capturedBefore);
+  assert.deepEqual(f.drafts.get('original-view/host/conversation'), durableBefore);
 });
 
 function policySource(connection, changes = {}) {

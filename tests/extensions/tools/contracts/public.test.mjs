@@ -167,9 +167,11 @@ test('root and react bundles exclude the validator', async () => {
       format: 'esm',
       write: false,
       metafile: true,
-      alias: { '@openpane/react/sdk': join(root, 'packages/react/src/sdk/react.ts') },
       external: ['react'],
     });
+    for (const path of Object.keys(result.metafile.inputs).filter(path => path.includes('/react/dist/'))) {
+      assert.doesNotMatch(await readFile(join(root, path), 'utf8'), /@cfworker\/json-schema/, 'published SDK chunks exclude the folded validator');
+    }
     assert.equal(
       Object.keys(result.metafile.inputs).some((path) => (/@cfworker\/json-schema|node_modules\/(?:zod|ajv)\//u.test(path))),
       false,

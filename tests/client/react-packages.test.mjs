@@ -20,3 +20,12 @@ test('theme-only consumers and provider-only extensions do not require DOM peers
     assert.deepEqual(extension.peerDependenciesMeta['@openpane/react'], { optional: true });
   }
 });
+
+
+test('emitted theme entry bundles with the optional DOM peer absent', async () => {
+  const { build } = await import('esbuild');
+  await build({ stdin: { contents: "import * as theme from '@openpane/react/theme'; console.log(theme);", resolveDir: process.cwd() },
+    bundle: true, platform: 'node', format: 'esm', write: false, external: ['react'], plugins: [{ name: 'absent-dom-peer', setup(builder) {
+      builder.onResolve({ filter: /^react-dom(?:\/|$)/ }, () => { throw new Error('Optional DOM peer is absent'); });
+    } }] });
+});

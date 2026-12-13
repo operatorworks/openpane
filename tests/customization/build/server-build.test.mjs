@@ -151,7 +151,7 @@ for (const [name, source, code] of [
   ['compile error', 'export default {', 'build-failed'],
   ['ambient dependency', "import 'esbuild';" + validSource, 'build-failed'],
   ['unknown host package', "import '@openpane/contracts';" + validSource, 'build-failed'],
-  ['SDK subpath', "import '@openpane/react/tools';" + validSource, 'build-failed'],
+  ['SDK subpath', "import '@openpane/sdk/extensions';" + validSource, 'build-failed'],
   ['nonliteral dynamic import', "const name='esbuild'; await import(name);" + validSource, 'build-failed'],
 ]) {
   test(`rejects ${name} and preserves last good output`, async t => {
