@@ -63,8 +63,8 @@ test('symlinked output parent builds committed JSX with the installed ABI and ig
   symlinkSync(f.directory, linked, 'dir');
   f.write('desktop/index.tsx', `import { useState } from 'react';
 import { EXTENSION_SDK_VERSION } from '@openpane/sdk';
-import type { UiExtensionEntry } from '@openpane/sdk/react';
-import { Surface } from '@openpane/ui-primitives/desktop';
+import type { UiExtensionEntry } from '@openpane/react/sdk';
+import { Surface } from '@openpane/react/primitives';
 import { reviewPrompt } from '../shared/prompts.js';
 function Plan() { const [prompt] = useState(reviewPrompt); return <Surface>Committed JSX {prompt}</Surface>; }
 export default { kind: 'desktop', sdkVersion: EXTENSION_SDK_VERSION,

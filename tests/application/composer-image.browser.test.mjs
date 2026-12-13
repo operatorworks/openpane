@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 import { CSP as HOST_CSP } from '../../apps/host/build/tsc/static-assets.js';
 
@@ -10,9 +10,9 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const bundle = await build({ stdin: { contents: `import React from 'react';
   import { createRoot } from 'react-dom/client';
-  import { createConversationStore } from '@openpane/client';
+  import { createConversationStore } from '@openpane/react/store';
   import { transcriptProjection } from '@openpane/core/conversation';
-  import { ConversationView } from './apps/desktop/src/application/ConversationView.tsx';
+  import { ConversationView } from './tests/application/reference-conversation.jsx';
   const scope = { hostId: 'host', conversationId: 'image' };
   const saved = new Map();
   let records = null, receive = null, count = 0;
@@ -33,7 +33,7 @@ const bundle = await build({ stdin: { contents: `import React from 'react';
   globalThis.deliver = item => receive(item);
   const active = { store, viewId: 'view', scope, agent: { id: 'codex', label: 'Codex', runtime: { engine: 'codex', version: '1', format: 'jsonl' },
     imageInput: { kind: 'supported', format: 'png-jpeg-v1' }, commands: ['send'], availability: { kind: 'ready' } } };
-  const actions = { submit: operation => operation().then(() => undefined), async readImage(imageId) { globalThis.reads.push(imageId); return globalThis.previewBytes; } };
+  const actions = { displayActionAvailability: { kind: 'unsupported', reason: 'Fixture has no display actions' }, submit: operation => operation().then(() => undefined), async readImage(imageId) { globalThis.reads.push(imageId); return globalThis.previewBytes; } };
   void store.connect();
   const root = createRoot(document.getElementById('conversation'));
   const render = () => root.render(<ConversationView active={{ ...active }} actions={actions} enabled={true} storageFailure="" />);
@@ -44,7 +44,7 @@ const bundle = await build({ stdin: { contents: `import React from 'react';
   };
   render();`, resolveDir: root, loader: 'jsx' },
   bundle: true, write: false, format: 'iife', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' } });
-const css = (await readFile(new URL('apps/desktop/src/application/application.css', `file://${root}`), 'utf8'));
+const css = (await readFile(new URL('packages/react/src/application/application.css', `file://${root}`), 'utf8'));
 const TAURI_CSP = JSON.parse(await readFile(new URL('apps/desktop/src-tauri/tauri.conf.json', `file://${root}`), 'utf8')).app.security.csp;
 
 for (const [shell, csp] of [['host browser', HOST_CSP], ['Tauri', TAURI_CSP]]) test(`a picked PNG uploads, sends without text and appears as an authorized preview under the ${shell} CSP`, async t => {

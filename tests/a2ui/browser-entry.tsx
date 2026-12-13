@@ -1,12 +1,11 @@
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { ThemeScope } from '@openpane/ui-primitives/desktop';
+import { ThemeScope } from '@openpane/react/primitives';
 import type { DisplayPublication } from '@openpane/core';
-import { ServiceError } from '@openpane/contracts/service';
-import { ConversationSurface } from '../../apps/desktop/src/application/a2ui/Surface.js';
-import type { DispatchSurfaceAction } from '../../apps/desktop/src/application/a2ui/Surface.js';
-import '@openpane/ui-primitives/styles.css';
-import '../../apps/desktop/src/application/a2ui/surface.css';
+import { ServiceError } from '@openpane/core';
+import { ConversationSurface } from '@openpane/react/application/a2ui/Surface';
+import type { DispatchSurfaceAction } from '@openpane/react/application/a2ui/Surface';
+import '@openpane/react/styles.css';
 import './fixture.css';
 
 const root = createRoot(document.querySelector('#fixture')!);

@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { identifier, record, exact } from '@openpane/core/decode';
-import { CODEX_RUNTIME } from '@openpane/contracts/compatibility';
-import type { ClaudeSdkModel } from '@openpane/contracts/compatibility';
+import { CODEX_RUNTIME } from '@openpane/contracts/runtimes';
+import type { ClaudeSdkModel } from '@openpane/contracts/runtimes';
 import { codexInstallation, codexSdkInstallation, claudeSdkInstallation, piInstallation } from '@openpane/host';
 
 export type NativeProvider =

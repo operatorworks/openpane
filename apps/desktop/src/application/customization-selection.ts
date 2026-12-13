@@ -1,4 +1,4 @@
-import type { DesktopCustomization } from './DesktopCustomizations.js';
+import type { DesktopCustomization } from '@openpane/react/application/DesktopCustomizations';
 
 const customization: readonly DesktopCustomization[] = [];
 export default customization;

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ServiceError } from '@openpane/contracts/service';
+import { ServiceError } from '@openpane/core';
 import { scope, empty, deferred, fixture } from './controller-fixture.mjs';
-import { continuationNotice, earlierLabel } from '../../apps/desktop/src/application/continuation-copy.ts';
+import { continuationNotice, earlierLabel } from '@openpane/react/application/continuation-copy';
 
 const none = { predecessor: null, carried: null, closure: null, successor: null };
 const carried = { carriedTurns: 2, omittedTurns: 1, uncertainTurns: 0, carriedBytes: 900, limitBytes: 65536 };

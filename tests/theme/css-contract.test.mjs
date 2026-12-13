@@ -3,12 +3,12 @@ import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createTheme } from '@openpane/core/tokens';
-import { toCssVariables } from '@openpane/ui-primitives/desktop';
+import { toCssVariables } from '@openpane/react/primitives';
 
 test('stylesheets and derived variables reference defined theme tokens', async () => {
   const variables = toCssVariables(createTheme());
   const sources = [
-    await readFile(fileURLToPath(import.meta.resolve('@openpane/ui-primitives/styles.css')), 'utf8'),
+    await readFile(fileURLToPath(import.meta.resolve('@openpane/react/styles.css')), 'utf8'),
     await readFile(new URL('./fixture.css', import.meta.url), 'utf8'),
     ...Object.values(variables),
   ];

@@ -1,4 +1,4 @@
-import { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION } from '@openpane/contracts/compatibility';
+import { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION } from '@openpane/core';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

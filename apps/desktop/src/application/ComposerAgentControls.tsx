@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { AgentDescriptor } from '@openpane/contracts/service';
-import { CLAUDE_SDK_RUNTIMES, CODEX_SDK_MODEL, CODEX_SDK_RUNTIME, PI_RUNTIME, RECORDED_RUNTIME } from '@openpane/contracts/compatibility';
+import { CLAUDE_SDK_RUNTIMES, CODEX_SDK_MODEL, CODEX_SDK_RUNTIME, PI_RUNTIME, RECORDED_RUNTIME } from '@openpane/contracts/runtimes';
 
 type Harness = 'pi' | 'claude' | 'codex' | 'recorded' | 'provider' | 'other';
 type Picker = { readonly kind: 'closed' } | { readonly kind: 'harness' } | { readonly kind: 'model'; readonly harness: Harness };
@@ -33,13 +33,13 @@ function Chevron() {
   return <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" /></svg>;
 }
 
-export function ComposerAgentControls({ agents, agent, hasConversation, enabled, onStartConversation, onSetupPi }: {
+export function ComposerAgentControls({ agents, agent, hasConversation, enabled, onStartConversation, onSetupAgent: onSetupPi }: {
   readonly agents: readonly AgentDescriptor[];
   readonly agent: AgentDescriptor | null;
   readonly hasConversation: boolean;
   readonly enabled: boolean;
   readonly onStartConversation: (agentId: string) => void;
-  readonly onSetupPi?: () => void;
+  readonly onSetupAgent?: () => void;
 }) {
   const [picker, setPicker] = useState<Picker>({ kind: 'closed' });
   const root = useRef<HTMLDivElement>(null);

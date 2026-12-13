@@ -13,7 +13,7 @@ import { createBrowserConnection } from '@openpane/client/service';
 import { createProviderRegistry } from '@openpane/host';
 import { fixture as hostFixture, scope as hostScope } from '../host/fixture.mjs';
 import { EXTENSION_SDK_VERSION } from '@openpane/sdk';
-import { SERVICE_WIRE_VERSION } from '@openpane/contracts/compatibility';
+import { SERVICE_WIRE_VERSION } from '@openpane/core';
 import { crew, crewBackend, crewPresentation } from '../extensions/providers/contracts/crew.ts';
 import { local, localBackend, localPresentation } from '../extensions/providers/contracts/local.ts';
 

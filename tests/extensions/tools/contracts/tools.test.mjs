@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFrontendToolGeneration, pinFrontendTools } from '@openpane/sdk/tools';
+import { createFrontendToolGeneration, pinFrontendTools } from '@openpane/react/tools';
 
 const run = {
   conversation: { hostId: 'h', conversationId: 'c' },
@@ -742,7 +742,7 @@ test('disabled pins do not retain and concurrent calls drain', async () => {
 test('vendored meta-schema matches official bytes', async () => {
   const { readFile } = await import('node:fs/promises');
   const { createHash } = await import('node:crypto');
-  const { draft7 } = await import('../../../../packages/sdk/dist/draft-07.js');
+  const { draft7 } = await import('@openpane/react/sdk/draft-07');
   const bytes = await readFile('tests/extensions/tools/fixtures/draft-07.schema.json');
   assert.equal(
     createHash('sha256').update(bytes).digest('hex'),

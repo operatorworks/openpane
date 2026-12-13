@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { createFrontendToolGeneration, pinFrontendTools } from '@openpane/sdk/tools';
+import { createFrontendToolGeneration, pinFrontendTools } from '@openpane/react/tools';
 
 const run = {
   conversation: { hostId: 'h', conversationId: 'c' }, runId: 'r',

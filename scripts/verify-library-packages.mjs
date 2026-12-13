@@ -1,3 +1,4 @@
+import { verifyReactConsumer } from './lib/verify-react-consumer.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, realpathSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,7 +10,9 @@ import { build as buildBrowser } from 'vite';
 
 const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const consumer = realpathSync(mkdtempSync(join(tmpdir(), 'openpane-library-consumer-')));
-const packages = ['core', 'shell'];
+const packages = ['core', 'shell', 'react'];
+const peers = { react: '19.3.1', 'react-dom': '19.3.1', '@types/react': '19.3.0', '@types/react-dom': '19.3.0' };
+const peerClosure = [...Object.keys(peers), 'scheduler', 'csstype', 'lit', 'lit-element', 'lit-html', '@lit/reactive-element', '@lit-labs/ssr-dom-shim', '@types/trusted-types'];
 const names = packages.map(name => `@openpane/${name}`);
 const coreManifest = JSON.parse(readFileSync(join(root, 'packages/core/package.json'), 'utf8'));
 function run(command, args, cwd = consumer) {
@@ -22,20 +25,20 @@ function inspectManifest(pkg) {
   assert(names.includes(pkg.name));
   assert(!pkg.private);
   assert.equal(pkg.license, 'MIT');
-  assert.deepEqual(Object.keys(pkg.devDependencies ?? {}), pkg.name === '@openpane/core' ? ['ajv'] : []);
-  assert.equal(pkg.peerDependencies, undefined);
+  assert.deepEqual(Object.keys(pkg.devDependencies ?? {}).sort(), pkg.name === '@openpane/core' ? ['ajv'] : pkg.name === '@openpane/react' ? ['@a2ui/react', '@cfworker/json-schema', '@types/react', '@types/react-dom', 'fast-sha256', 'react-markdown', 'zod'].sort() : []);
+  assert.deepEqual(pkg.peerDependencies, pkg.name === '@openpane/react' ? peers : undefined);
+  assert.deepEqual(pkg.peerDependenciesMeta, pkg.name === '@openpane/react' ? { '@types/react': { optional: true }, '@types/react-dom': { optional: true } } : undefined);
   assert.equal(pkg.optionalDependencies, undefined);
-  assert.equal(pkg.bundledDependencies, undefined);
-  assert.deepEqual(pkg.dependencies ?? {}, pkg.name === '@openpane/shell' ? { '@openpane/core': coreManifest.version } : {});
+  assert.deepEqual(pkg.bundledDependencies, pkg.name === '@openpane/react' ? ['lit'] : undefined);
+  assert.deepEqual(pkg.dependencies ?? {}, pkg.name === '@openpane/shell' ? { '@openpane/core': coreManifest.version } : pkg.name === '@openpane/react' ? { '@openpane/core': coreManifest.version, '@openpane/shell': coreManifest.version, lit: '3.3.3' } : {});
   for (const version of Object.values({ ...pkg.dependencies, ...pkg.devDependencies })) assert.match(version, /^\d+\.\d+\.\d+$/u);
   for (const entry of Object.values(pkg.exports)) {
     if (typeof entry === 'string') {
-      assert.equal(pkg.name, '@openpane/core');
-      assert.equal(entry, './a2ui/assets/openpane-mark.png');
+      assert(['./a2ui/assets/openpane-mark.png', './dist/styles.css'].includes(entry));
       continue;
     }
-    assert.match(entry.import, /^\.\/dist\/[a-z0-9-]+\.js$/u);
-    assert.match(entry.types, /^\.\/dist\/[a-z0-9-]+\.d\.ts$/u);
+    assert.match(entry.import, /^\.\/dist\/[a-z0-9_/-]+\.js$/iu);
+    assert.match(entry.types, /^\.\/dist\/[a-z0-9_/-]+\.d\.ts$/iu);
   }
 }
 try {
@@ -51,11 +54,13 @@ try {
     for (const { path: file } of pack.files) {
       const allowed = file === 'package.json' || file === 'README.md' || file === 'LICENSE'
         || /^dist\/[a-z0-9-]+\.(?:js(?:\.map)?|d\.ts)$/u.test(file)
+        || name === 'react' && (file === 'THIRD_PARTY_NOTICES.md' || file === 'STORE.md' || /^node_modules\/(?:lit|lit-element|lit-html|@lit\/reactive-element|@lit-labs\/ssr-dom-shim|@types\/trusted-types)\//u.test(file) || /^dist\/[a-z0-9_/-]+\.(?:js|d\.ts|css)$/iu.test(file))
         || name === 'core' && (/^dist\/generated\/color-tokens\.(?:js(?:\.map)?|d\.ts)$/u.test(file)
           || /^a2ui\/(?:catalog\.json|LICENSE|schemas\/[a-z_]+\.json|assets\/[a-z0-9-]+\.(?:json|png)|fixtures\/(?:renderer|host-ingress)\/[a-z0-9-]+\.json)$/u.test(file)
           || /^tokens\/(?:README\.md|default\.tokens\.json)$/u.test(file));
       assert(allowed, `unexpected packed file: ${name}/${file}`);
-      assert(!/(?:credential|transcript|\.tsbuildinfo|node_modules|cache|\.env)/iu.test(file), file);
+      assert(!/(?:test[s]?\/|\.test\.[cm]?js$|playwright|axe-core)/iu.test(file), `test-only packed file: ${file}`);
+      assert(!/(?:credential|transcript|\.tsbuildinfo|(?:^|\/)\.cache(?:\/|$)|\.env)/iu.test(file), file);
     }
     const required = ['package.json', 'README.md', 'LICENSE', ...Object.values(pkg.exports).flatMap(entry =>
       typeof entry === 'string' ? [entry.slice(2)] : [entry.types.slice(2), entry.import.slice(2)])];
@@ -70,9 +75,9 @@ try {
     archives.push(join(consumer, packed.filename));
   }
   writeFileSync(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
-  run('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', ...archives]);
+  run('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', ...archives, ...Object.entries(peers).map(([name, version]) => `${name}@${version}`)]);
   const closure = JSON.parse(run('npm', ['ls', '--all', '--json']));
-  assert.deepEqual(Object.keys(closure.dependencies).sort(), names.toSorted());
+  assert.deepEqual(Object.keys(closure.dependencies).sort(), [...names, ...Object.keys(peers)].toSorted());
   for (const pkg of manifests) {
     const installed = join(consumer, 'node_modules', pkg.name);
     assert(realpathSync(installed).startsWith(consumer + '/'), 'workspace symlink leaked');
@@ -85,15 +90,16 @@ try {
       if (entry.name.startsWith('@')) { inspectModules(join(directory, entry.name)); continue; }
       const location = join(directory, entry.name);
       const pkg = JSON.parse(readFileSync(join(location, 'package.json'), 'utf8'));
-      assert(names.includes(pkg.name), `unexpected dependency ${pkg.name}`);
-      inspectManifest(pkg);
+      assert([...names, ...peerClosure].includes(pkg.name), `unexpected dependency ${pkg.name}`);
+      if (names.includes(pkg.name)) inspectManifest(pkg);
       try { inspectModules(join(location, 'node_modules')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
     }
   }
   inspectModules(join(consumer, 'node_modules'));
   const entries = manifests.flatMap(pkg => Object.keys(pkg.exports).filter(key => typeof pkg.exports[key] !== 'string').map(key => pkg.name + (key === '.' ? '' : key.slice(1))));
+  const neutralImports = entries.filter(entry => !entry.startsWith('@openpane/react')).map((entry, index) => `import * as entry${index} from '${entry}'; void entry${index};`).join('\n');
   const imports = entries.map((entry, index) => `import * as entry${index} from '${entry}'; void entry${index};`).join('\n');
-  writeFileSync(join(consumer, 'imports.mjs'), imports + `
+  writeFileSync(join(consumer, 'imports.mjs'), neutralImports + `
 import { applyA2uiBatch, A2UI_CATALOG_ID } from '@openpane/core/a2ui';
 import { createTheme } from '@openpane/core/tokens';
 if (applyA2uiBatch([{ version: '1.0', createSurface: { surfaceId: 'example', catalogId: A2UI_CATALOG_ID } }]).kind !== 'live') throw new Error('A2UI smoke failed');
@@ -101,7 +107,7 @@ if (createTheme().appearance !== 'light') throw new Error('Token smoke failed');
 console.log('Every public runtime entry imported; A2UI validator and tokens work.');
 `);
   run(process.execPath, ['imports.mjs']);
-  writeFileSync(join(consumer, 'consumer.ts'), imports + `
+  writeFileSync(join(consumer, 'consumer.ts'), neutralImports + `
 import type { ConversationScope, UiAcknowledgement, UiFeedCursor, UiOperationIdentity } from '@openpane/core';
 import type { WindowPort, ShellTransport, NativeBridgeV1, VerifiedExperience, AuthorityEpochPort, UiRevisionV1 } from '@openpane/shell';
 export type PublicContracts = [ConversationScope, UiAcknowledgement, UiFeedCursor, UiOperationIdentity, WindowPort, ShellTransport, NativeBridgeV1, VerifiedExperience, AuthorityEpochPort, UiRevisionV1];
@@ -112,11 +118,21 @@ void process;
 // @ts-expect-error core/shell must not introduce React globals
 export type ForeignReact = React.ReactNode;
 `);
+  writeFileSync(join(consumer, 'all-entries.mjs'), imports);
+  writeFileSync(join(consumer, 'react-consumer.ts'), imports + `
+import type { ConversationSource, ConversationTarget } from '@openpane/react/source';
+export type ReactPorts = [ConversationSource, ConversationTarget];
+void document;
+// @ts-expect-error the React package must not introduce Node globals
+void process;
+`);
+  writeFileSync(join(consumer, 'tsconfig.react.json'), JSON.stringify({ compilerOptions: { target: 'ES2023', module: 'NodeNext', moduleResolution: 'NodeNext', strict: true, exactOptionalPropertyTypes: true, noEmit: true, skipLibCheck: false, types: ['react', 'react-dom'], lib: ['ES2023', 'DOM', 'DOM.Iterable'] }, files: ['react-consumer.ts'] }));
   writeFileSync(join(consumer, 'tsconfig.json'), JSON.stringify({ compilerOptions: {
     target: 'ES2023', module: 'NodeNext', moduleResolution: 'NodeNext', strict: true,
     exactOptionalPropertyTypes: true, noEmit: true, skipLibCheck: false, types: [], lib: ['ES2023'],
   }, files: ['consumer.ts'] }));
   run(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.json']);
+  run(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.react.json']);
   const bundled = await build({ absWorkingDir: consumer, entryPoints: ['imports.mjs'], bundle: true, platform: 'neutral', write: false,
     metafile: true, logLevel: 'silent' });
   for (const path of Object.keys(bundled.metafile.inputs)) {
@@ -135,7 +151,8 @@ export type ForeignReact = React.ReactNode;
   assert(png, 'public PNG must emit as a separate resource');
   assert.deepEqual(readFileSync(join(emittedAssets, png)), assetBytes);
   console.log('Public catalog image resolved and emitted through the installed archive export.');
-  console.log('PASS: isolated archive closure, runtime imports, pure-ES types and neutral bundle.');
+  await verifyReactConsumer({ consumer, root, run });
+  console.log('PASS: isolated archive closure, runtime imports, pure-ES and DOM types, browser bundle and rendered reference consumer.');
 } finally {
   rmSync(consumer, { recursive: true, force: true });
 }

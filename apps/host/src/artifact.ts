@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import type { HostCompatibility } from '@openpane/contracts/compatibility';
+import type { HostCompatibility } from '@openpane/core';
 import { parseArtifactManifest, artifactIdentityText, assertArtifactId } from '@openpane/contracts/artifact';
 import type { ArtifactManifest } from '@openpane/contracts/artifact';
 import { nonempty } from '@openpane/core/decode';

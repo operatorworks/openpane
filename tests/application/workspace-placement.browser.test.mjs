@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 
 async function fixture(t, kind) {
   const bundle = await build({ stdin: { resolveDir: fileURLToPath(new URL('../../', import.meta.url)), loader: 'tsx', contents: `
     import { createRoot } from 'react-dom/client';
-    import { BrowserApplication } from './apps/desktop/src/shell/BrowserApplication.tsx';
+    import {BrowserApplication} from './tests/application/reference-application.jsx';
     import { fixture as controllerFixture } from './tests/application/controller-fixture.mjs';
     import { CoworkersWorkspace } from './extensions/coworkers/src/desktop/CoworkersWorkspace.tsx';
     import { CrewWorkspace } from './extensions/crew/src/desktop/CrewWorkspace.tsx';

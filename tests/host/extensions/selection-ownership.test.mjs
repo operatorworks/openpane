@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { canonicalJson } from '@openpane/core';
-import { CODEX_RUNTIME } from '@openpane/contracts/compatibility';
+import { CODEX_RUNTIME } from '@openpane/contracts/runtimes';
 import { takeServerExtensionConfiguration } from '../../../apps/host/build/tsc/server-extension-config.js';
 import { requestControl } from '../../../apps/host/build/tsc/control.js';
 import { normalizeGrantPool, publicGrantBinding } from '../../../apps/host/build/tsc/provider-credentials.js';

@@ -1,14 +1,20 @@
+import customizations from './customization-selection.js';
+import { SOLO_CLIENT_COMPATIBILITY } from '@openpane/contracts/compatibility';
+import { localAgentPresentation } from './agent-presentation.js';
+import { providerSettings } from './ProviderSettings.js';
+import { ComposerAgentControls } from './ComposerAgentControls.js';
+import { localConversationSource } from './conversation-source.js';
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { macConnect, createMacConnection } from '@openpane/client/mac';
 import type { MacNativeInvoke } from '@openpane/client/mac';
-import { ThemeScope, Surface } from '@openpane/ui-primitives/desktop';
-import { BrowserApplication } from '../shell/BrowserApplication.js';
-import { createApplicationController } from './application-controller.js';
-import type { ApplicationController } from './application-controller.js';
-import { usePersonalization } from './use-personalization.js';
-import { PersonalizationSettings } from './PersonalizationSettings.js';
-import { BrowserViewStorage } from './browser-storage.js';
+import { ThemeScope, Surface } from '@openpane/react/primitives';
+import { BrowserApplication } from '@openpane/react/shell/BrowserApplication';
+import { createApplicationController } from '@openpane/react/application/application-controller';
+import type { ApplicationController } from '@openpane/react/application/application-controller';
+import { usePersonalization } from '@openpane/react/application/use-personalization';
+import { PersonalizationSettings } from '@openpane/react/application/PersonalizationSettings';
+import { BrowserViewStorage } from '@openpane/react/application/browser-storage';
 
 type Session = { readonly id: string; readonly controller: ApplicationController };
 const nativeInvoke: MacNativeInvoke = command => invoke('native_access', { command });
@@ -27,7 +33,7 @@ export function NativeApplication() {
       const access = await macConnect(nativeInvoke);
       await current.current?.controller.dispose();
       if (!alive.current) return;
-      const controller = createApplicationController({ createConnection: options => createMacConnection(access, nativeInvoke, options), createId: () => crypto.randomUUID(),
+      const controller = createApplicationController({ compatibility: SOLO_CLIENT_COMPATIBILITY, presentation: localAgentPresentation, createSource: options => localConversationSource(createMacConnection(access, nativeInvoke, options)), createId: () => crypto.randomUUID(),
         ownedViewStorage: { open: failure => BrowserViewStorage.reopen('native-mac-default', failure, { waitForPreviousDocument: true }), reopen: BrowserViewStorage.reopen } });
       current.current = { id: crypto.randomUUID(), controller };
       setSession(current.current);
@@ -45,7 +51,7 @@ export function NativeApplication() {
   </section>;
   if (personalization.readiness === 'loading') return <p data-openpane-part="status" role="status">Loading local preferences…</p>;
   return session
-    ? <BrowserApplication key={session.id} controller={session.controller} connection={{ kind: 'native', controls, reconnect: () => void connect() }} suspended={busy} />
+    ? <BrowserApplication customizations={customizations} brand="OpenPane" settingsExtras={providerSettings} AgentControls={ComposerAgentControls} key={session.id} controller={session.controller} connection={{ kind: 'native', controls, reconnect: () => void connect() }} suspended={busy} />
     : <ThemeScope appearance={personalization.document.appearance === 'system' ? undefined : personalization.document.appearance} className="desktop-shell"><Surface className="landing"><h1>Connect this Mac</h1>
         <p>Start the OpenPane host on this Mac, then reconnect.</p>
         {personalization.diagnostic && <p role="alert">{personalization.diagnostic}</p>}

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'esbuild';
@@ -21,12 +21,7 @@ test('packed tools consumer resolves its dependency and types without DOM', asyn
         'npm',
         [
           'pack',
-          './packages/sdk',
-          './packages/core', './packages/contracts',
-          './packages/protocol',
-          './node_modules/@cfworker/json-schema',
-          './node_modules/@ag-ui/core',
-          './node_modules/zod',
+          './packages/react', './packages/core', './packages/shell', './node_modules/@ag-ui/core', './node_modules/zod',
           '--json',
           '--ignore-scripts',
           '--pack-destination',
@@ -35,18 +30,14 @@ test('packed tools consumer resolves its dependency and types without DOM', asyn
         root,
       ),
     );
-    for (const pack of packs) {
-      const dest = join(dir, 'node_modules', pack.name);
-      await mkdir(dest, { recursive: true });
-      run('tar', ['-xzf', join(dir, pack.filename), '-C', dest, '--strip-components=1'], dir);
-    }
-    const names = new Set(packs.map(pack => pack.name));
+    run('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', ...packs.map(pack => join(dir, pack.filename))], dir);
+    const names = new Set([...packs.map(pack => pack.name), 'lit']);
     for (const pack of packs) {
       const manifest = JSON.parse(await readFile(join(dir, 'node_modules', pack.name, 'package.json'), 'utf8'));
       for (const dependency of Object.keys(manifest.dependencies ?? {})) {
         assert.ok(names.has(dependency), `${pack.name} needs ${dependency}`);
       }
-      if (pack.name === '@openpane/sdk') assert.equal(manifest.dependencies['@cfworker/json-schema'], '4.1.6');
+      if (pack.name === '@openpane/react') assert.equal(manifest.devDependencies['@cfworker/json-schema'], '4.1.6');
     }
     await writeFile(join(dir, 'package.json'), '{"type":"module"}');
     await writeFile(
@@ -56,10 +47,10 @@ test('packed tools consumer resolves its dependency and types without DOM', asyn
     await assertCompileCases({
       config: join(dir, 'tsconfig.json'),
       prefix:
-        "import { createFrontendToolGeneration, pinFrontendTools, retainFrontendTools, type RetainedFrontendTools, type FrontendToolRetentionOptions, type FrontendToolContribution, type FrontendToolOutcome } from '@openpane/sdk/tools';\nexport { createFrontendToolGeneration, pinFrontendTools, retainFrontendTools }; export type { RetainedFrontendTools, FrontendToolRetentionOptions, FrontendToolContribution, FrontendToolOutcome };\n",
+        "import { createFrontendToolGeneration, pinFrontendTools, retainFrontendTools, type RetainedFrontendTools, type FrontendToolRetentionOptions, type FrontendToolContribution, type FrontendToolOutcome } from '@openpane/react/tools';\nexport { createFrontendToolGeneration, pinFrontendTools, retainFrontendTools }; export type { RetainedFrontendTools, FrontendToolRetentionOptions, FrontendToolContribution, FrontendToolOutcome };\n",
       cases: [
         [
-          "const t: FrontendToolContribution<string> = { definition: { name: 'x', description: 'x' }, decodeInput() { return 'x'; }, async execute(x) { return x; } }; void createFrontendToolGeneration; void t; declare const g: import('@openpane/sdk/tools').FrontendToolGeneration; declare const run: import('@openpane/core').RunIdentity; const p = pinFrontendTools({ generations: [g], platform: 'ios', run, capabilities: { tools: { clientProvided: true } } }); const o: Promise<FrontendToolOutcome> = p.invoke('a__b', {}, 'activation'); void o;",
+          "const t: FrontendToolContribution<string> = { definition: { name: 'x', description: 'x' }, decodeInput() { return 'x'; }, async execute(x) { return x; } }; void createFrontendToolGeneration; void t; declare const g: import('@openpane/react/tools').FrontendToolGeneration; declare const run: import('@openpane/core').RunIdentity; const p = pinFrontendTools({ generations: [g], platform: 'ios', run, capabilities: { tools: { clientProvided: true } } }); const o: Promise<FrontendToolOutcome> = p.invoke('a__b', {}, 'activation'); void o;",
           null,
         ],
         [
@@ -83,7 +74,7 @@ test('packed tools consumer resolves its dependency and types without DOM', asyn
           /Property 'dispose' does not exist/u,
         ],
         [
-          "const result = await createFrontendToolGeneration({ namespace: 'demo', generation: '1', platform: 'desktop', async capture() { return { modules: ['async'] }; }, activate(context) { const namespace: string = context.namespace; const tools: import('@openpane/sdk/tools').FrontendToolContributions = context.frontendTools; void namespace; void tools; return {}; } }); const modules: string[] = result.contributions.modules; void modules; void pinFrontendTools; declare const tool: FrontendToolContribution<string>; declare const outcome: FrontendToolOutcome; void tool; void outcome;",
+          "const result = await createFrontendToolGeneration({ namespace: 'demo', generation: '1', platform: 'desktop', async capture() { return { modules: ['async'] }; }, activate(context) { const namespace: string = context.namespace; const tools: import('@openpane/react/tools').FrontendToolContributions = context.frontendTools; void namespace; void tools; return {}; } }); const modules: string[] = result.contributions.modules; void modules; void pinFrontendTools; declare const tool: FrontendToolContribution<string>; declare const outcome: FrontendToolOutcome; void tool; void outcome;",
           null,
         ],
         [
@@ -102,14 +93,14 @@ test('packed tools consumer resolves its dependency and types without DOM', asyn
           "void createFrontendToolGeneration({ namespace: 'demo', generation: '1', platform: 'desktop', capture: false, activate() { return {}; } });",
           /not assignable/u,
         ],
-        ["declare const options: FrontendToolRetentionOptions; declare const run: import('@openpane/core').RunIdentity; const retained: RetainedFrontendTools = retainFrontendTools(options); const pin: import('@openpane/sdk/tools').FrontendToolPin = retained.bind(run); void pin;", null],
+        ["declare const options: FrontendToolRetentionOptions; declare const run: import('@openpane/core').RunIdentity; const retained: RetainedFrontendTools = retainFrontendTools(options); const pin: import('@openpane/react/tools').FrontendToolPin = retained.bind(run); void pin;", null],
         ["declare const retained: RetainedFrontendTools; retained.invoke('demo__x', {}, 'activation');", /Property 'invoke' does not exist/u],
         ["declare const retained: RetainedFrontendTools; retained.definitions.push({ name: 'x', description: '' });", /Property 'push' does not exist/u],
         ["declare const retained: RetainedFrontendTools; retained.definitions[0].name = 'changed';", /read-only property/u],
         ["declare const retained: RetainedFrontendTools; retained.bindings[0].activationId = 'changed';", /read-only property/u],
         ["declare const retained: RetainedFrontendTools; retained.bindings.push({ name: 'x', activationId: 'changed' });", /Property 'push' does not exist/u],
-        ["declare const p: import('@openpane/sdk/tools').FrontendToolPin; p.definitions[0].name = 'changed';", /read-only property/u],
-        ["declare const p: import('@openpane/sdk/tools').FrontendToolPin; p.invoke('demo__x', {});", /Expected 3 arguments/u],
+        ["declare const p: import('@openpane/react/tools').FrontendToolPin; p.definitions[0].name = 'changed';", /read-only property/u],
+        ["declare const p: import('@openpane/react/tools').FrontendToolPin; p.invoke('demo__x', {});", /Expected 3 arguments/u],
         ["import type { RunAgentInput } from '@ag-ui/core'; import type { FrontendDefinition, FrontendOffer } from '@openpane/core'; type Tool = NonNullable<RunAgentInput['tools']>[number]; function wire<T extends Tool>(value: T): FrontendDefinition { return value; } declare const retained: RetainedFrontendTools; const offer: FrontendOffer = { platform: 'desktop', tools: retained.definitions.map(definition => ({ definition, activationId: 'activation' })) }; void wire; void offer;", null],
         ["const definition: import('@openpane/core').FrontendDefinition = { name: 'demo__tool', description: 'Tool', parameters: { properties: { flag: true } }, metadata: { label: 'Tool' } }; const absent: import('@openpane/core').FrontendDefinition = { name: 'demo__tool', description: 'Tool' }; void definition; void absent;", null],
         ["const definition: import('@openpane/core').FrontendDefinition = { name: 'demo__tool', description: 'Tool', parameters: true }; void definition;", /not assignable/u],
@@ -128,7 +119,7 @@ test('packed tools consumer resolves its dependency and types without DOM', asyn
         '-e',
         `
           import assert from 'node:assert/strict';
-          import { createFrontendToolGeneration, pinFrontendTools, retainFrontendTools } from '@openpane/sdk/tools';
+          import { createFrontendToolGeneration, pinFrontendTools, retainFrontendTools } from '@openpane/react/tools';
           const { generation } = await createFrontendToolGeneration({
             namespace: 'demo', generation: '1', platform: 'ios', capture() { return undefined; },
             activate({ frontendTools: tools }) {
@@ -168,7 +159,7 @@ test('packed tools consumer resolves its dependency and types without DOM', asyn
   }
 });
 test('root and react bundles exclude the validator', async () => {
-  for (const entry of ['@openpane/sdk', '@openpane/sdk/react']) {
+  for (const entry of ['@openpane/sdk', '@openpane/react/sdk']) {
     const result = await build({
       stdin: { contents: `import * as sdk from '${entry}'; console.log(sdk);`, resolveDir: root },
       bundle: true,
@@ -194,7 +185,7 @@ test('tools import survives a URL with a getter-only hash', () => {
       `
     const NativeURL = URL;
     globalThis.URL = class extends NativeURL { get hash() { return super.hash; } };
-    const { createFrontendToolGeneration } = await import('@openpane/sdk/tools');
+    const { createFrontendToolGeneration } = await import('@openpane/react/tools');
     let failed = false;
     try { await createFrontendToolGeneration({ namespace: 'demo', generation: '1', platform: 'ios', capture() { return undefined; }, activate({ frontendTools: t }) { t.add({ definition: { name: 'x', description: 'x' }, decodeInput(x) { return x; }, async execute() { return ''; } }); return { dispose() {} }; } }); } catch (error) { failed = /standards-compliant URL/.test(error.message) && error.cause instanceof Error; }
     if (!failed) throw Error('registration should fail with a constrained URL');
@@ -207,12 +198,12 @@ test('tools import survives a URL with a getter-only hash', () => {
 
 test('react-tools opts into validator runtime while its declarations need no platform globals', async () => {
   const result = await build({
-    stdin: { contents: "import { createUiExtensionGeneration } from '@openpane/sdk/react-tools'; console.log(createUiExtensionGeneration);", resolveDir: root },
+    stdin: { contents: "import { createUiExtensionGeneration } from '@openpane/react/react-tools'; console.log(createUiExtensionGeneration);", resolveDir: root },
     bundle: true, platform: 'node', format: 'esm', write: false, metafile: true, external: ['react'],
   });
-  assert.equal(Object.keys(result.metafile.inputs).some(path => path.includes('@cfworker/json-schema')), true);
-  await assertCompileCases({ config: join(root, 'packages/sdk/tsconfig.react.json'),
-    prefix: "import { createUiExtensionGeneration } from '@openpane/sdk/react-tools';\n",
+  assert(result.outputFiles.some(file => file.text.includes('Invalid draft-07 schema')));
+  await assertCompileCases({ config: join(root, 'packages/react/tsconfig.pure.json'),
+    prefix: "import { createUiExtensionGeneration } from '@openpane/react/react-tools';\n",
     cases: [
       ["const active = await createUiExtensionGeneration({ namespace: 'demo', generation: 'one', platform: 'desktop', activate() { return { modules: [], dispose() {} }; } }); void active.generation.retire; void active.presentation.modules;", null],
       ["const active = await createUiExtensionGeneration({ namespace: 'demo', generation: 'one', platform: 'desktop', activate() { return { modules: [], dispose() {} }; } }); active.presentation.dispose();", /Property 'dispose' does not exist/u],

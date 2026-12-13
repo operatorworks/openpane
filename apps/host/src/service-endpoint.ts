@@ -1,7 +1,8 @@
 import { IMAGE_BODY_TIMEOUT_MS, IMAGE_TRANSFER_MAX_BYTES } from '@openpane/core/image';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { parseServiceRequest, SERVICE_MAX_REQUEST_BYTES, ServiceError } from '@openpane/contracts/service';
-import type { ServiceFailureKind } from '@openpane/contracts/service';
+import { parseServiceRequest, SERVICE_MAX_REQUEST_BYTES } from '@openpane/contracts/service';
+import { ServiceError } from '@openpane/core';
+import type { ServiceFailureKind } from '@openpane/core';
 import type { createApi } from './api.js';
 import { FAILURE_STATUS } from './errors.js';
 import { json, readJson } from './framing.js';

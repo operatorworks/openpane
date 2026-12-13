@@ -14,8 +14,8 @@ test('A2UI package lock selects the pinned archive and original React package', 
   const archive = new URL(relative, repo);
   const lock = json(new URL('package-lock.json', repo)).packages;
   const pinned = json(new URL('pin.json', archive));
-  const core = lock['apps/desktop/node_modules/@a2ui/web_core'];
-  const react = lock['apps/desktop/node_modules/@a2ui/react'];
+  const core = lock['node_modules/@a2ui/web_core'];
+  const react = lock['node_modules/@a2ui/react'];
   const bytes = readFileSync(archive);
   assert.equal(core.resolved, 'file:' + relative);
   assert.ok(relative.includes('/' + pinned.sourceCommit + '/'));
@@ -26,7 +26,7 @@ test('A2UI package lock selects the pinned archive and original React package', 
   assert.equal(react.version, desktop.dependencies['@a2ui/react']);
   assert.equal(react.resolved, pinned.upstream['@a2ui/react'].url);
   assert.equal(react.integrity, pinned.upstream['@a2ui/react'].integrity);
-  assert.deepEqual(readFileSync(new URL('apps/desktop/node_modules/@a2ui/react/package.json', repo)),
+  assert.deepEqual(readFileSync(new URL('node_modules/@a2ui/react/package.json', repo)),
     readFileSync(new URL(pinned.upstream['@a2ui/react'].manifest, archive)));
 
   for (const [name, upstream] of Object.entries(pinned.upstream)) {

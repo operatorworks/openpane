@@ -11,7 +11,7 @@ Neither package depends on the host or an agent adapter.
 ## Desktop modules
 
 Import `@openpane/ui-primitives/styles.css` once in the desktop entry.
-Wrap a module in `ThemeScope` from `@openpane/ui-primitives/desktop`.
+Wrap a module in `ThemeScope` from `@openpane/react/primitives`.
 The outer scope follows system appearance and reduced motion unless you provide explicit values.
 Nested scopes inherit those choices.
 Use `ThemeScope` as the outer desktop boundary.
@@ -19,8 +19,8 @@ A plain `ThemeProvider` represents caller-supplied preferences, so scopes below 
 Nested scopes can request reduced motion but cannot re-enable motion that their parent reduced.
 
 ```tsx
-import { Button, Text, TextField, ThemeScope } from '@openpane/ui-primitives/desktop';
-import '@openpane/ui-primitives/styles.css';
+import { Button, Text, TextField, ThemeScope } from '@openpane/react/primitives';
+import '@openpane/react/styles.css';
 
 export function ComposerExample() {
 	return <ThemeScope>
@@ -37,7 +37,7 @@ The action in this example has no agent connection.
 Controls have a 44-pixel minimum target, keyboard focus outlines, and text that can wrap.
 Desktop text uses `rem` units and responds to browser text scaling.
 
-`toCssVariables(theme)` from `@openpane/ui-primitives/desktop` exposes the same values for custom DOM controls.
+`toCssVariables(theme)` from `@openpane/react/primitives` exposes the same values for custom DOM controls.
 Color variables use `--aui-color-*` with kebab-case role names.
 Font sizes use `--aui-font-size-*`.
 The other families are `--aui-space-*`, `--aui-radius-*`, `--aui-leading-*`, `--aui-weight-*`, `--aui-text-color-*`, `--aui-motion-*`, `--aui-control-*`, `--aui-button-*`, and `--aui-disabled-opacity`.

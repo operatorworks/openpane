@@ -13,7 +13,7 @@ import { parseContinuationCarried, parseContinuationRefusal, parseConversationCl
 import type { ContinuationCarried, ContinuationRefusal, ConversationClosure, ProviderObservationStatus } from '@openpane/core';
 import { record, exact, identifier, count, utf8Bytes } from '@openpane/core/decode';
 import type { ConversationScope } from '@openpane/core';
-import type { HostCompatibility, NativeRuntimeIdentity } from './compatibility.js';
+import type { HostCompatibility, NativeRuntimeIdentity } from '@openpane/core';
 import { CONVERSATION_PREVIEW_LENGTH } from '@openpane/core/conversation';
 import type { Transcript, TranscriptEvent } from '@openpane/core/conversation';
 import { canonicalJson, copyJson, DEFAULT_MAX_COMMAND_BYTES, JSON_MAX_DEPTH, JSON_MAX_NODES, JsonLimitError, parseCommand, parseReceipt, parseScope, sameScope } from '@openpane/core';
@@ -32,10 +32,7 @@ export const SERVICE_EVENT_PAGE = Object.freeze({ events: HOST_DEFAULT_PAGE_EVEN
 export const SERVICE_SNAPSHOT_BYTES = HOST_DEFAULT_SNAPSHOT_BYTES;
 export const SERVICE_MAX_RESPONSE_BYTES = SERVICE_SNAPSHOT_BYTES + SERVICE_RESPONSE_ENVELOPE_HEADROOM_BYTES;
 export const SERVICE_FAILURE_KINDS = ['forbidden', 'invalid', 'unavailable', 'create-rejected', ...IMAGE_FAILURE_KINDS] as const;
-export type ServiceFailureKind = typeof SERVICE_FAILURE_KINDS[number];
-export class ServiceError extends Error {
-  constructor(readonly kind: ServiceFailureKind, message: string) { super(message); }
-}
+import type { ServiceFailureKind } from '@openpane/core';
 export type ContinuationAction = 'read' | 'check' | 'start';
 /** Canonical JSON byte limits for one extension operation call. */
 export const EXTENSION_CALL_INPUT_BYTES = DEFAULT_MAX_COMMAND_BYTES;

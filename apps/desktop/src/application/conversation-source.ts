@@ -1,0 +1,33 @@
+import { createConversationSource, type ConversationSource, type ConversationCapabilities } from '@openpane/react/source';
+import { DisplayClient } from '@openpane/react/application/display-client';
+import { parseDisplayReply, parseUiContext } from '@openpane/core';
+import type { ConversationScope, DisplayPublication } from '@openpane/core';
+import { requestLocalUi } from './ui-request.js';
+import type { ServiceConnection } from '@openpane/contracts/service';
+const capabilities: ConversationCapabilities = {
+  list: { kind: 'available', value: true }, open: { kind: 'available', value: true }, observe: { kind: 'available', value: true },
+  send: { kind: 'available', value: true }, decide: { kind: 'available', value: true }, cancel: { kind: 'available', value: true },
+  status: { kind: 'available', value: true }, displayRead: { kind: 'available', value: true },
+  displayAction: { kind: 'available', value: true },
+};
+export function localConversationSource(connection: ServiceConnection): ConversationSource {
+  return createConversationSource({ connection, readDisplay: (scope, signal) => { const abort = new AbortController(); const cancel = () => abort.abort(); signal.addEventListener('abort', cancel, { once: true }); if (signal.aborted) cancel(); return readDisplay(scope, abort.signal).finally(() => signal.removeEventListener('abort', cancel)); }, authority: { id: 'openpane-host' }, capabilities });
+}
+
+async function readDisplay(scope: ConversationScope, signal: AbortSignal): Promise<readonly DisplayPublication[]> {
+  const context = parseUiContext(await requestLocalUi({ op: 'context' }, signal));
+  if (context.hostId !== scope.hostId) throw new Error('Display source host mismatch');
+  const client = new DisplayClient(); client.profile(context.profileId, context.hostId); client.select(scope);
+  for (let page = 0; page < 128; page++) {
+    signal.throwIfAborted();
+    const subscription = client.subscription();
+    if (!subscription) throw new Error('Display subscription is unavailable');
+    const raw = await requestLocalUi({ op: 'display-list', subscription }, signal);
+    const decoded = parseDisplayReply({ kind: 'page', page: raw }, subscription);
+    client.accept(decoded);
+    const view = client.getSnapshot();
+    if (view.kind === 'unavailable') throw new Error(view.reason);
+    if (view.kind === 'ready') return view.publications;
+  }
+  throw new Error('Display snapshot exceeds the read bound');
+}

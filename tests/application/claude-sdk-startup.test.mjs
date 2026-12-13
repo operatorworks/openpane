@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
-import { CLAUDE_SDK_RUNTIMES } from '@openpane/contracts/compatibility';
+import { CLAUDE_SDK_RUNTIMES } from '@openpane/contracts/runtimes';
 import { DatabaseSync } from 'node:sqlite';
 
 const root = new URL('../../', import.meta.url);

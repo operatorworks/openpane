@@ -1,23 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 async function fixture(t) {
   const bundle = await build({ stdin: { contents: `import { windowContext } from './tests/application/window-context-fixture.mjs';
-    import { PlacementSuperseded } from './apps/desktop/src/application/placement-port.ts';
-    import { WindowCoordinator } from './apps/desktop/src/application/window-coordinator.ts';
-    import { WindowRuntime } from './apps/desktop/src/application/window-runtime.ts';
-    import { UiConnection } from './apps/desktop/src/application/ui-connection.ts';
-    import { ServiceConnectionLost, ServiceError } from '@openpane/client/service';
+    import { PlacementSuperseded } from './packages/react/src/application/placement-port.ts';
+    import { WindowCoordinator } from './packages/react/src/application/window-coordinator.ts';
+    import { WindowRuntime } from './tests/application/reference-ports.mjs';
+    import { UiConnection } from './tests/application/reference-ports.mjs';
+    import { ServiceError } from '@openpane/core';
+import { ServiceConnectionLost } from '@openpane/react/application/source-connection';
     import { fixture as controllerFixture } from './tests/application/controller-fixture.mjs';
-    import { BrowserViewStorage } from './apps/desktop/src/application/browser-storage.ts';
-    import { createConversationStore } from './packages/client/src/index.ts';
+    import { BrowserViewStorage } from './packages/react/src/application/browser-storage.ts';
+    import { createConversationStore } from './packages/react/src/store/index.ts';
     import { transcriptProjection } from '@openpane/core/conversation';
-    import { recordNativeEditorOrigin } from './apps/desktop/src/application/native-editor-origin.ts';
-    import * as carries from './apps/desktop/src/application/draft-carry.ts';
+    import { recordNativeEditorOrigin } from './packages/react/src/application/native-editor-origin.ts';
+    import * as carries from './packages/react/src/application/draft-carry.ts';
     Object.assign(globalThis, { captureSupersession: error => { if (!(error instanceof PlacementSuperseded)) throw error; return { superseded: true }; }, windowContext, recordNativeEditorOrigin, ServiceError, ServiceConnectionLost, controllerFixture, WindowCoordinator, WindowRuntime, UiConnection, BrowserViewStorage, carries, createConversationStore, transcriptProjection });`, resolveDir: root }, bundle: true, write: false, format: 'iife' });
   const browser = await chromium.launch(); t.after(() => browser.close());
   const page = await browser.newPage();

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFrontendToolGeneration } from '@openpane/sdk/tools';
-import { ServiceError } from '@openpane/contracts/service';
-import { ServiceConnectionLost } from '@openpane/client/service';
-import { CLAUDE_SDK_RUNTIMES, CODEX_RUNTIME, CODEX_SDK_RUNTIME, PI_RUNTIME, RECORDED_RUNTIME } from '@openpane/contracts/compatibility';
-import { applicationEnabled } from '../../apps/desktop/dist/application/application-controller.js';
+import { createFrontendToolGeneration } from '@openpane/react/tools';
+import { ServiceError } from '@openpane/core';
+import { ServiceConnectionLost } from '@openpane/react/application/source-connection';
+import { CLAUDE_SDK_RUNTIMES, CODEX_RUNTIME, CODEX_SDK_RUNTIME, PI_RUNTIME, RECORDED_RUNTIME } from '@openpane/contracts/runtimes';
+import { applicationEnabled } from '@openpane/react/application/application-controller';
 import { scope, empty, deferred, fixture } from './controller-fixture.mjs';
-import { WindowCoordinator } from '../../apps/desktop/dist/application/window-coordinator.js';
+import { WindowCoordinator } from '@openpane/react/application/window-coordinator';
 
 test('A2UI actions require a connected conversation and discard results after disposal', async t => {
   const f = fixture();
@@ -2678,8 +2678,8 @@ test('confirmed creation arriving while storage recovery drains survives the ses
 
 
 test('native readiness settling during a held send clears confirmed creation before commands become idle', async t => {
-  const { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js');
-  const { BrowserViewStorage } = await import('../../apps/desktop/dist/application/browser-storage.js');
+  const { WindowRuntime } = await import('./reference-ports.mjs');
+  const { BrowserViewStorage } = await import('@openpane/react/application/browser-storage');
   const locate = BrowserViewStorage.locateEditor;
   BrowserViewStorage.locateEditor = async () => ({ binding: null, legacyViewIds: [] });
   t.after(() => { BrowserViewStorage.locateEditor = locate; });
@@ -2729,8 +2729,8 @@ test('coordinator refusal diagnostics stay nonempty, bounded and valid Unicode f
 
 
 test('storage reconnect republishes the original pending creation identity for native recovery', async t => {
-  const { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js');
-  const { BrowserViewStorage } = await import('../../apps/desktop/dist/application/browser-storage.js');
+  const { WindowRuntime } = await import('./reference-ports.mjs');
+  const { BrowserViewStorage } = await import('@openpane/react/application/browser-storage');
   const locate = BrowserViewStorage.locateEditor;
   BrowserViewStorage.locateEditor = async () => ({ binding: null, legacyViewIds: [] });
   t.after(() => { BrowserViewStorage.locateEditor = locate; });
@@ -2757,8 +2757,8 @@ test('storage reconnect republishes the original pending creation identity for n
 
 
 test('native recovery discovers an earlier creation after another pending placement becomes current', async t => {
-  const { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js');
-  const { BrowserViewStorage } = await import('../../apps/desktop/dist/application/browser-storage.js');
+  const { WindowRuntime } = await import('./reference-ports.mjs');
+  const { BrowserViewStorage } = await import('@openpane/react/application/browser-storage');
   const locate = BrowserViewStorage.locateEditor;
   BrowserViewStorage.locateEditor = async () => ({ binding: null, legacyViewIds: [] });
   t.after(() => { BrowserViewStorage.locateEditor = locate; });
@@ -2792,7 +2792,7 @@ test('native recovery discovers an earlier creation after another pending placem
 
 
 for (const recovery of ['rejected', 'ambiguous']) test(`native creation recovery preserves its ${recovery} outcome and unsent draft`, async t => {
-  const { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js');
+  const { WindowRuntime } = await import('./reference-ports.mjs');
   const targetScope = { hostId: 'host', conversationId: 'native-pending-creation' }, sourceScope = { hostId: 'host', conversationId: 'native-create-requester' };
   const placement = { async acquire(_request, owner) { return { kind: 'inline', view: { kind: 'owned', viewId: owner.storage.viewId } }; } };
   const f = fixture({ placement }); t.after(() => f.app.dispose());

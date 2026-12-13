@@ -23,9 +23,9 @@
     "@openpane/host": "0.0.0",
     "@openpane/desktop": "0.0.0",
     "@openpane/ios": "0.0.0",
-    "@openpane/theme": "0.0.0",
     "@openpane/ui-primitives": "0.0.0",
-    "@openpane/core": "0.0.0"
+    "@openpane/core": "0.0.0",
+    "@openpane/react": "0.0.0"
   },
   "devDependencies": {
     "@openpane/switchboard-qualification": "file:../../vendor/dev-qualification/switchboard-71d204015f573e1399d8ba19a33a2d4b4067fa1a.tgz"

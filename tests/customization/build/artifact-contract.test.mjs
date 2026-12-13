@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BROWSER_RUNTIME, parseArtifactManifest } from '@openpane/contracts/artifact';
-import { EXTENSION_SDK_VERSION, SERVICE_WIRE_VERSION } from '@openpane/contracts/compatibility';
+import { EXTENSION_SDK_VERSION, SERVICE_WIRE_VERSION } from '@openpane/core';
+
 
 function fixture(platform) {
   return {

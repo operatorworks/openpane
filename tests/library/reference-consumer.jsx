@@ -1,0 +1,88 @@
+import { createRoot } from 'react-dom/client';
+import { BrowserApplication, WindowApplication, ExperienceScope, createApplicationController, createConversationSource } from '@openpane/react';
+import { BrowserViewStorage } from '@openpane/react/application/browser-storage';
+import { PersonalizationProvider } from '@openpane/react/application/use-personalization';
+import { DesktopCustomizationProvider } from '@openpane/react/application/DesktopCustomizations';
+import { transcriptProjection } from '@openpane/core/conversation';
+import { BUILTIN_HOME, parseExperience } from '@openpane/core';
+import { A2UI_CATALOG_ID } from '@openpane/core/a2ui';
+import '@openpane/react/styles.css';
+
+const scope = { hostId: 'fixture-host', conversationId: 'packed-conversation' };
+const agent = { kind: 'provider', namespace: 'fixture', installationId: 'fixture-installation', providerAgentId: 'fixture-agent', protocolVersion: 'fixture-v1',
+  id: 'fixture-agent', label: 'Offline fixture agent', commands: ['send', 'approve', 'cancel'], frontendOffers: 'unsupported', imageInput: { kind: 'unsupported', reason: 'Fixture has no image input' }, availability: { kind: 'ready' } };
+const messages = [{ messageId: 'first', revision: 1, role: 'assistant', text: 'Packed conversation fixture', complete: true }];
+let receive = null, cursor = 0, submissions = 0, actions = 0;
+const document = () => ({ domain: { ...transcriptProjection.initial(), messages: [...messages] }, decisions: {}, receipts: {} });
+const snapshot = () => ({ kind: 'snapshot', snapshot: { scope, projectionVersion: transcriptProjection.version, cursor: cursor++, document: document() } });
+const connection = {
+  async metadata() { return { hostId: scope.hostId, principalId: 'fixture-owner', extensions: [], agents: [agent], defaultAgentId: agent.id,
+    compatibility: { wireVersion: 17, extensionSdkVersion: '0.14.0', nativeRuntime: null, desiredGitRevision: 'fixture', appliedArtifact: { gitRevision: 'fixture', artifactId: 'fixture' } } }; },
+  async catalog() { return [{ scope, preview: 'Packed conversation fixture', provider: { namespace: 'fixture', installationId: 'fixture-installation', providerAgentId: 'fixture-agent' } }]; },
+  async conversationAgent() { return agent; },
+  async create(requested) { return requested; },
+  async conversationPermissions() { return { kind: 'unsupported', reason: 'Fixture permissions unavailable' }; },
+  async providerObservation() { return { kind: 'not-applicable' }; },
+  async continuation() { return { predecessor: null, carried: null, closure: null, successor: null }; },
+  async search() { return { items: [], after: null }; },
+  async reconcile() { return null; }, async abandon() { return null; },
+  async a2uiAction() { actions++; return { kind: 'rejected', reason: 'Offline fixture action acknowledged' }; },
+  conversation(target) { return { scope: target,
+    async submit(command) {
+      submissions++;
+      if (command.body.kind === 'send') messages.push({ messageId: command.clientCommandId, revision: 1, role: 'user', text: command.body.text, complete: true });
+      await receive?.(snapshot());
+      return { kind: 'receipt', receipt: { scope, clientCommandId: command.clientCommandId, hostOperationId: 'fixture-operation', sequence: cursor, state: { kind: 'completed' } } };
+    },
+    async receipt() { return null; },
+    watch(_request, listener) { receive = listener; let finish; const ended = new Promise(resolve => { finish = resolve; }); queueMicrotask(() => listener(snapshot()));
+      return { ended, close() { receive = null; finish({ kind: 'closed', cursor: cursor - 1, reason: 'Fixture observation closed' }); } }; },
+  }; },
+};
+const operation = { version: '1.0', createSurface: { surfaceId: 'packed-surface', catalogId: A2UI_CATALOG_ID, components: [
+  { id: 'root', component: 'Column', children: ['title', 'action'] },
+  { id: 'title', component: 'Text', text: 'Packed A2UI surface' },
+  { id: 'action', component: 'Button', label: 'Fixture surface action', action: { event: { name: 'select', context: { itemId: 'fixture-item' } } } },
+], dataModel: {} } };
+const publication = { scope, surfaceId: 'packed-surface', publicationId: 'fixture-publication', revision: 1, sequence: 1, position: 1,
+  publishedAtMs: 1, digest: 'a'.repeat(64), event: { type: 'ACTIVITY_SNAPSHOT', activityType: 'a2ui-surface', replace: true, messageId: 'fixture-surface-message', content: { a2ui_operations: [operation] } } };
+const capabilities = Object.fromEntries(['list', 'open', 'observe', 'send', 'decide', 'cancel', 'status', 'displayRead', 'displayAction'].map(feature => [feature, { kind: 'available', value: true }]));
+const source = createConversationSource({ connection, authority: { id: 'fixture-executor' }, capabilities, readDisplay: async () => [publication] });
+const controller = createApplicationController({ createSource: () => source, ownedViewStorage: BrowserViewStorage, createId: () => crypto.randomUUID() });
+let ui = { state: null, diagnostic: 'Offline fixture transport', localBuiltin: false, deliveryContext: JSON.stringify({ role: 'main', hostId: scope.hostId, profileId: 'fixture-profile', viewId: 'fixture-view', brokerInstance: 'fixture-broker', label: 'main', documentIncarnation: 'fixture-document' }),
+  validatedVisual: { kind: 'none' }, confirmedGeneration: null, displayView: { kind: 'none' } };
+const listeners = new Set();
+const emit = () => { for (const listener of listeners) listener(); };
+const transport = {
+  getSnapshot: () => ui, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+  start() {}, close() {}, async rendered() {}, async failed(_state, reason) { throw new Error(reason); }, async restore() {}, refreshDisplay() {},
+  selectScope(selected) { ui = { ...ui, displayView: selected ? { kind: 'ready', scope, subscriptionId: 'fixture-subscription', publications: [publication] } : { kind: 'none' } }; emit(); },
+};
+const stageExperience = async () => null;
+const root = createRoot(globalThis.document.getElementById('root'));
+root.render(<ExperienceScope connection={transport} stageExperience={stageExperience}><PersonalizationProvider><DesktopCustomizationProvider>
+  <BrowserApplication brand="OpenPane" controller={controller} managedLifecycle artifact={<span>Offline packed reference consumer</span>} />
+</DesktopCustomizationProvider></PersonalizationProvider></ExperienceScope>);
+await controller.start();
+globalThis.packedConsumer = {
+  source, controller, get submissions() { return submissions; }, get actions() { return actions; },
+  open: () => controller.open(scope),
+  async childWindow() {
+    await controller.getSnapshot().active.store.setDraft('Draft survives child composition');
+    const state = { closing: false, placementNotice: null, capabilityNotice: null, canRetryCreation: false, recovery: { kind: 'none' }, catalogOnly: false };
+    const runtime = { context: { role: 'chat', reservation: { scope } }, controller, ui: transport, start() {}, close() {},
+      getSnapshot: () => state, subscribe: () => () => {} };
+    const customizations = [{ manifest: { namespace: 'packed', trust: 'full', sdkVersion: '0.14.0', entries: [{ kind: 'desktop', module: './fixture.js' }] },
+      async load() { return { default: { kind: 'desktop', sdkVersion: '0.14.0', activate() {
+        return { modules: [], overrides: { transcript: () => <p>Chat customization from packed exports</p> }, dispose() {} };
+      } } }; } }];
+    root.render(<WindowApplication runtime={runtime} stageExperience={stageExperience} customizations={customizations}
+      AgentControls={() => <span>Injected packed agent control</span>} />);
+  },
+  theme() {
+    const manifest = parseExperience({ schemaVersion: 2, id: 'packed-theme', label: 'Packed theme', theme: { mode: 'light', light: { colors: { canvas: '#d4d0c8', accent: '#000080' } }, dark: {}, density: 'compact' },
+      presentation: { home: BUILTIN_HOME, navigation: 'rail', transcript: 'lines', chats: 'inline', chatWindow: { width: 600, height: 660, titlebar: 'native', title: 'conversation' } }, stylesheet: null, assets: [] });
+    ui = { ...ui, state: { version: 1, change: 1, selection: { revision: 1, deliveryGeneration: 1, selected: { kind: 'experience', digest: 'b'.repeat(64) }, previousHealthy: { kind: 'builtin' } },
+      bundle: { digest: 'b'.repeat(64), manifest }, envelope: null, transitions: [], fault: null, display: null } }; emit();
+  },
+};

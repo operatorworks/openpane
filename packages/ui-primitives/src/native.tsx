@@ -1,8 +1,8 @@
 import { type ReactNode } from 'react';
 import { Pressable, Text as NativeText, TextInput, View, type PressableProps, type TextProps as NativeTextProps, type TextInputProps, type ViewProps } from 'react-native';
 import { buttonTones, textVariantColor, control, type ButtonTone, type TextVariant } from '@openpane/core/tokens';
-import { useTheme } from '@openpane/theme/react';
-export { ThemeProvider } from '@openpane/theme/react';
+import { useTheme } from '@openpane/react/theme';
+export { ThemeProvider } from '@openpane/react/theme';
 
 export interface TextProps extends Omit<NativeTextProps, 'allowFontScaling'> { readonly variant?: TextVariant }
 export function Text({ variant = 'body', style, ...props }: TextProps) {

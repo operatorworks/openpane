@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createConversationStore } from '@openpane/client';
+import { createConversationStore } from '@openpane/react/store';
 import { createBrowserConnection } from '@openpane/client/service';
 import { transcriptProjection } from '@openpane/core/conversation';
 import { startBrowserHost } from '../../../host/extensions/fixtures.mjs';

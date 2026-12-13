@@ -1,4 +1,4 @@
-import { EXTENSION_SDK_VERSION } from '@openpane/contracts/compatibility';
+import { EXTENSION_SDK_VERSION } from '@openpane/core';
 import { createHash } from 'node:crypto';
 import { sourceFile, treeIdentity } from '../../../packages/host/dist/customization/repository.js';
 import assert from 'node:assert/strict';

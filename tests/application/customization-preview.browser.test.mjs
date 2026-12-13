@@ -271,7 +271,7 @@ test('an unopened lazy module stays with its document snapshot until explicit re
   await writeFile(css, '#root .preview-lazy-button { border-top: 1px solid red; }');
   await writeFile(helper, "export default function Lazy() { return <p data-preview-lazy>Committed lazy label</p>; }");
   await writeFile(join(directory, 'desktop/index.tsx'), `import { lazy, Suspense, useState } from 'react';
-    import { createFrontendToolGeneration, pinFrontendTools } from '@openpane/sdk/tools';
+    import { createFrontendToolGeneration, pinFrontendTools } from '@openpane/react/tools';
     import './review.css';
     const Lazy = lazy(() => import('./lazy@2x.tsx'));
     function Module() { const [open, setOpen] = useState(false); return <><button className="preview-lazy-button" onClick={() => setOpen(true)}>Open lazy content</button>

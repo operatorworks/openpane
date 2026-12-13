@@ -1,7 +1,7 @@
 import type { V1Command } from './provider-commands.js';
 import { canonicalJson } from '@openpane/core';
 import { utf8Bytes } from '@openpane/core/decode';
-import { RECORDED_RUNTIME } from '@openpane/contracts/compatibility';
+import { RECORDED_RUNTIME } from '@openpane/contracts/runtimes';
 import type { Envelope } from '@openpane/core';
 import { transcriptProjection } from '@openpane/core/conversation';
 import type { Transcript, TranscriptEvent } from '@openpane/core/conversation';

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -9,17 +9,21 @@ async function fixture(t) {
   const bundle = await build({ stdin: { contents: `
     import { createElement } from 'react';
     import { createRoot } from 'react-dom/client';
-    import { ConversationView } from './apps/desktop/src/application/ConversationView.tsx';
-    import { BrowserViewStorage } from './apps/desktop/src/application/browser-storage.ts';
-    import { createApplicationController } from './apps/desktop/src/application/application-controller.ts';
-    import { createFrontendToolGeneration } from '@openpane/sdk/tools';
-    import { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION, RECORDED_RUNTIME } from '@openpane/contracts/compatibility';
+    import { ConversationView } from './tests/application/reference-conversation.jsx';
+    import { BrowserViewStorage } from './packages/react/src/application/browser-storage.ts';
+    import { localConversationSource } from './apps/desktop/src/application/conversation-source.ts';
+    import { SOLO_CLIENT_COMPATIBILITY } from '@openpane/contracts/compatibility';
+    import { createApplicationController } from './packages/react/src/application/application-controller.ts';
+    import { createFrontendToolGeneration } from '@openpane/react/tools';
+    import { RECORDED_RUNTIME } from '@openpane/contracts/runtimes';
+import { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION } from '@openpane/core';
     import { transcriptProjection } from '@openpane/core/conversation';
-    Object.assign(globalThis, { BrowserViewStorage, createApplicationController, createFrontendToolGeneration,
+    Object.assign(globalThis, { SOLO_CLIENT_COMPATIBILITY, localConversationSource, BrowserViewStorage, createApplicationController, createFrontendToolGeneration,
       SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION, RECORDED_RUNTIME, transcriptProjection, createElement, createRoot, ConversationView });
   `, resolveDir: root }, bundle: true, write: false, format: 'iife' });
   const browser = await chromium.launch(); t.after(() => browser.close());
   const page = await browser.newPage();
+  page.on('pageerror', error => t.diagnostic(error.message));
   await page.route('http://localhost/**', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Read ownership</title>' }));
   await page.goto('http://localhost/probe');
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
@@ -69,7 +73,7 @@ for (const scenario of ['obsolete-read-abort', 'obsolete-parse', 'current-read-a
             draftScopes: (...a) => storage.draftScopes(...a), close: () => storage.close(),
             drafts(onFailure) { return storage.drafts(error => { failures.push({ kind: 'drafts', viewId: storage.viewId, message: error.message }); onFailure(error); }); } };
         }
-        const app = createApplicationController({ createConnection: () => connection, createId: () => `00000000-0000-4000-8000-${String(++id).padStart(12, '0')}`,
+        const app = createApplicationController({ compatibility: SOLO_CLIENT_COMPATIBILITY, createSource: () => localConversationSource(connection), createId: () => `00000000-0000-4000-8000-${String(++id).padStart(12, '0')}`,
           ownedViewStorage: {
             open: async failure => wrap(await BrowserViewStorage.open(error => { failures.push({ kind: 'physical', viewId: 'A', message: error.message }); failure(error); })),
             reopen: async (viewId, failure) => wrap(await BrowserViewStorage.reopen(viewId, error => { failures.push({ kind: 'physical', viewId, message: error.message }); failure(error); })),
@@ -109,7 +113,11 @@ for (const scenario of ['obsolete-read-abort', 'obsolete-parse', 'current-read-a
             const container = document.createElement('div'); document.body.append(container);
             mounted = createRoot(container);
             mounted.render(createElement(ConversationView, { active: initial.active, actions: app.conversationActions(initial.active), enabled: true, storageFailure: '' }));
-            while (![...container.querySelectorAll('button')].some(button => button.textContent === 'Retry')) await new Promise(resolve => setTimeout(resolve, 1));
+            const deadline = performance.now() + 5000;
+            while (![...container.querySelectorAll('button')].some(button => button.textContent === 'Retry')) {
+              if (performance.now() > deadline) throw new Error('Retry did not render: ' + JSON.stringify({ image: initial.active.store.getSnapshot().image, text: container.innerText }));
+              await new Promise(resolve => setTimeout(resolve, 1));
+            }
             [...container.querySelectorAll('button')].find(button => button.textContent === 'Retry').click();
           } else await app.reconnect();
           await entered.promise;
@@ -216,7 +224,7 @@ test('initial active acquisition reports a native readonly abort through readine
       conversation(selected) { return { scope: selected, async submit(command) { submitted.push(command); throw new Error('Unexpected dispatch'); },
         async receipt() { return null; }, watch() { return { ended: new Promise(() => {}), close() {} }; } }; },
     };
-    const app = createApplicationController({ createConnection: () => connection, createId: () => 'never', ownedViewStorage: {
+    const app = createApplicationController({ compatibility: SOLO_CLIENT_COMPATIBILITY, createSource: () => localConversationSource(connection), createId: () => 'never', ownedViewStorage: {
       async open(failure) {
         const owner = await BrowserViewStorage.open(failure), drafts = owner.drafts.bind(owner);
         owner.drafts = onFailure => drafts(error => { failures.push(error.message); onFailure(error); });
@@ -256,7 +264,7 @@ test('synchronous browser restart preserves the original view beyond the lock fa
         watch() { return { ended: new Promise(() => {}), close() {} }; } }; },
     };
     let acquisitions = 0;
-    const app = createApplicationController({ createConnection: () => connection, createId: () => 'never', ownedViewStorage: {
+    const app = createApplicationController({ compatibility: SOLO_CLIENT_COMPATIBILITY, createSource: () => localConversationSource(connection), createId: () => 'never', ownedViewStorage: {
       async open(failure) { acquisitions++; return BrowserViewStorage.open(failure); },
       reopen: (id, failure) => BrowserViewStorage.reopen(id, failure),
     } });

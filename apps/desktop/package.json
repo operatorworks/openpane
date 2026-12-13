@@ -28,18 +28,19 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "@openpane/ui-primitives": "0.0.0",
-    "@openpane/client": "0.0.0",
     "react-markdown": "10.1.0",
-    "@openpane/theme": "0.0.0",
     "@a2ui/react": "0.17.0",
     "@a2ui/web_core": "file:../../vendor/a2ui/f30d0c1bf36cdb69e6ed3ed412c17737b7b8575f/a2ui-web_core-0.17.0.tgz",
     "zod": "3.25.76",
-    "@openpane/core": "0.0.0"
+    "@openpane/core": "0.0.0",
+    "@openpane/react": "0.0.0",
+    "@openpane/client": "0.0.0"
   },
   "devDependencies": {
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@tauri-apps/cli": "2.12.4",
-    "vite": "8.3.8"
+    "vite": "8.3.8",
+    "@openpane/react": "0.0.0"
   }
 }

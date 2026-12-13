@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseServiceResponse } from '@openpane/contracts/service';
-import { checkCompatibility } from '@openpane/client';
-import { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION, SOLO_CLIENT_COMPATIBILITY, RECORDED_RUNTIME } from '@openpane/contracts/compatibility';
+import { checkCompatibility } from '@openpane/react/store';
+import { SOLO_CLIENT_COMPATIBILITY } from '@openpane/contracts/compatibility';
+import { RECORDED_RUNTIME } from '@openpane/contracts/runtimes';
+import { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION } from '@openpane/core';
 import { manifestPayload, BROWSER_RUNTIME } from '@openpane/contracts/artifact';
 
 const compatibility = { wireVersion: SERVICE_WIRE_VERSION, extensionSdkVersion: EXTENSION_SDK_VERSION, nativeRuntime: null,

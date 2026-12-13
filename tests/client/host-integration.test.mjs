@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { canonicalJson } from '@openpane/core';
-import { createConversationStore } from '@openpane/client';
+import { createConversationStore } from '@openpane/react/store';
 import { openLocalHost, createRecordedDriver } from '@openpane/host';
 import { scope, other, installed, projection, deferred } from '../host/fixture.mjs';
 

@@ -1,11 +1,11 @@
-import { CLAUDE_SDK_CHAT_LABELS, CLAUDE_SDK_RUNTIMES, CODEX_SDK_CHAT_LABEL, PI_CHAT_LABEL } from '@openpane/contracts/compatibility';
+import { CLAUDE_SDK_CHAT_LABELS, CLAUDE_SDK_RUNTIMES, CODEX_SDK_CHAT_LABEL, PI_CHAT_LABEL } from '@openpane/contracts/runtimes';
 import type { AgentDescriptor } from '@openpane/contracts/service';
-import type { NativeRuntimeIdentity } from '@openpane/contracts/compatibility';
+import type { NativeRuntimeIdentity } from '@openpane/core';
 
 const savedConversations = 'The local host manages your saved conversations and approvals.';
 export const AGENT_PRESENTATION = {
   codex: {
-    assistant: 'Codex', placeholder: 'Write to Codex…', footer: 'Local Codex · Approvals required for changes',
+    decisionLabels: { accept: 'Allow', decline: 'Deny' }, assistant: 'Codex', placeholder: 'Write to Codex…', footer: 'Local Codex · Approvals required for changes',
     live: true, hostLabel: 'Codex', buildLabel: 'Local Codex host', settings: savedConversations,
   },
   'codex-sdk': {
@@ -29,7 +29,7 @@ export const AGENT_PRESENTATION = {
     settings: 'The local host saves your conversations. Pi provides text chat without tools.',
   },
   recorded: {
-    assistant: 'Recorded assistant', placeholder: 'Write to the recorded assistant…', footer: 'Recorded playback · No live model',
+    progressLabel: 'Recorded response in progress…', conversationLabel: 'RECORDED CONVERSATION', assistant: 'Recorded assistant', placeholder: 'Write to the recorded assistant…', footer: 'Recorded playback · No live model',
     live: false, hostLabel: 'Browser development · Recorded playback', buildLabel: 'Browser development · Recorded host', settings: savedConversations,
   },
   provider: {
@@ -45,8 +45,8 @@ export const AGENT_PRESENTATION = {
 export type Agent = keyof typeof AGENT_PRESENTATION;
 
 /** The presentation one open conversation uses; the composer and the shell footer must agree on it. */
-export function conversationPresentation(agent: AgentDescriptor, fallback: Agent) {
-  return 'kind' in agent ? agentPresentation(agent).presentation : AGENT_PRESENTATION[fallback];
+export function conversationPresentation(agent: AgentDescriptor, fallback: string) {
+  return 'kind' in agent ? agentPresentation(agent).presentation : AGENT_PRESENTATION[fallback as Agent] ?? AGENT_PRESENTATION.local;
 }
 
 export function agentPresentation(runtime: NativeRuntimeIdentity | Extract<AgentDescriptor, { kind: 'provider' }> | null) {
@@ -73,3 +73,5 @@ export function agentPresentation(runtime: NativeRuntimeIdentity | Extract<Agent
   return { agent, presentation: runtime?.engine === 'codex'
     ? { ...presentation, hostLabel: `Codex · ${runtime.version}` } : presentation };
 }
+
+export const localAgentPresentation = { agentPresentation, conversationPresentation, isLive: (agent: string) => AGENT_PRESENTATION[agent as Agent]?.live ?? true };

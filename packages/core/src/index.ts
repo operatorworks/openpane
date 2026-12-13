@@ -52,3 +52,8 @@ export * from './display.js';
 
 export * from './delivery.js';
 export * from './recovery.js';
+export { ServiceError } from './service-error.js';
+export type { ServiceFailureKind } from './service-error.js';
+export const SERVICE_WIRE_VERSION = 17;
+export const EXTENSION_SDK_VERSION = '0.14.0';
+export type { NativeRuntimeIdentity, AppliedArtifactIdentity, HostCompatibility, ClientCompatibility, CompatibilityIssue, CompatibilityResult } from './compatibility.js';

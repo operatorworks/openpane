@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFrontendToolGeneration } from '@openpane/sdk/tools';
+import { createFrontendToolGeneration } from '@openpane/react/tools';
 import { transcriptProjection } from '@openpane/core/conversation';
 import { scope, empty, deferred, fixture } from './controller-fixture.mjs';
 

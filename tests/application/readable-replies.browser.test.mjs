@@ -4,12 +4,12 @@ import { readFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createCodexDriver, openLocalHost } from '@openpane/host';
-import { createConversationStore } from '@openpane/client';
+import { createConversationStore } from '@openpane/react/store';
 import { transcriptProjection } from '@openpane/core/conversation';
 import { budgets } from '../../packages/host/dist/durable-model.js';
 import { until } from '../host/fixture.mjs';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -17,7 +17,7 @@ const literal = '## Literal user\n**not bold** `not code`\n<script>literal</scri
 const bundle = await build({ stdin: { contents: `import React from 'react';
   import { createRoot } from 'react-dom/client';
   import { flushSync } from 'react-dom';
-  import { ConversationView } from './apps/desktop/src/application/ConversationView.tsx';
+  import { ConversationView } from './tests/application/reference-conversation.jsx';
   const listeners = new Set();
   let view = { draft: 'Keep my draft', submitting: [], outbox: [], connection: { kind: 'connected' },
     document: { domain: { messages: [{ messageId: 'user', revision: 1, role: 'user', text: ${JSON.stringify(literal)}, complete: true }] }, decisions: {}, receipts: {} } };
@@ -37,10 +37,10 @@ const bundle = await build({ stdin: { contents: `import React from 'react';
       document: { ...view.document, domain: { ...view.document.domain, activities, currentRun: run } } };
     for (const listener of listeners) listener();
   });
-  flushSync(() => root.render(<ConversationView active={active} actions={{}} enabled={true} storageFailure="" />));`, resolveDir: root, loader: 'jsx' },
+  flushSync(() => root.render(<ConversationView active={active} actions={{ displayActionAvailability: { kind: 'unsupported', reason: 'Fixture has no display actions' } }} enabled={true} storageFailure="" />));`, resolveDir: root, loader: 'jsx' },
   bundle: true, write: false, format: 'iife', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' } });
 const css = (await Promise.all([
-  'packages/ui-primitives/src/styles.css', 'apps/desktop/src/shell/styles.css', 'apps/desktop/src/application/application.css',
+  'packages/react/src/primitives/styles.css', 'packages/react/src/shell/styles.css', 'packages/react/src/application/application.css',
 ].map(path => readFile(new URL(path, `file://${root}`), 'utf8')))).join('\n').replace(/^@import .*;$/m, '');
 
 async function fixture(t, width = 1000) {

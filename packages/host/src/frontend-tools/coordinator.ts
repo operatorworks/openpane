@@ -3,7 +3,7 @@ import { EventSchema, ToolSchema } from '@ag-ui/core/schemas';
 import { z } from 'zod';
 import { canonicalJson, parseRunIdentity, sameScope } from '@openpane/core';
 import type { ConversationScope, Json, RunIdentity } from '@openpane/core';
-import type { FrontendPlatform, FrontendToolOutcome } from '@openpane/sdk/tools';
+import type { FrontendPlatform, FrontendToolOutcome } from '@openpane/react/tools';
 import type { SqliteStore } from '../sqlite-store.js';
 import type { FrontendRegistration, FrontendRunKey, FrontendReceipt, FrontendRunView, FrontendTools, FrontendToolProducer } from './index.js';
 import { nonempty } from '../codec.js';

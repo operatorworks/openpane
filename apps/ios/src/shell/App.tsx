@@ -1,6 +1,6 @@
 import { SafeAreaView, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
 import { spacing } from '@openpane/core/tokens';
-import { useTheme } from '@openpane/theme/react';
+import { useTheme } from '@openpane/react/theme';
 import { Surface, Text, ThemeProvider } from '@openpane/ui-primitives/native';
 
 export default function App() {

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
-import { CODEX_SDK_RUNTIME } from '@openpane/contracts/compatibility';
+import { CODEX_SDK_RUNTIME } from '@openpane/contracts/runtimes';
 import { DatabaseSync } from 'node:sqlite';
 import { readAgentConfiguration } from '../../apps/host/build/tsc/agent-config.js';
 

@@ -13,7 +13,7 @@ export type Appearance = typeof modes[number];
 export type ThemeColors = Readonly<Record<ColorRole, string>>;
 export const palettes: Readonly<Record<Appearance, ThemeColors>> = ${JSON.stringify(palettes, null, 2)};
 `,
-  'packages/ui-primitives/src/generated/default-colors.css': `/* ${banner} */
+  'packages/react/src/primitives/generated/default-colors.css': `/* ${banner} */
 ${modes.map(mode => `${mode === 'light' ? '.aui-theme' : `.aui-theme[data-appearance="${mode}"]`} {
 ${roles.map(role => `  --aui-color-${role.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}: ${palettes[mode][role]};`).join('\n')}
 }`).join('\n')}

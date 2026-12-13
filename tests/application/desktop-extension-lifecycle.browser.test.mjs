@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 import { root, wait } from './browser-support.mjs';
 
 async function hookFixture(t) {
   const bundle = await build({ stdin: { resolveDir: root, loader: 'jsx', contents: `
     import React from 'react'; import { createRoot } from 'react-dom/client'; import { flushSync } from 'react-dom';
-    import { DesktopCustomizationProvider, useDesktopCustomizations, CustomizationTranscript } from './apps/desktop/src/application/DesktopCustomizations.tsx';
-    import { createGenerationSource, createFrontendSends } from './apps/desktop/src/application/frontend-sends.ts';
+    import { DesktopCustomizationProvider, useDesktopCustomizations, CustomizationTranscript } from './packages/react/src/application/DesktopCustomizations.tsx';
+    import { createGenerationSource, createFrontendSends } from './packages/react/src/application/frontend-sends.ts';
     const scope = { hostId: 'host', conversationId: 'conversation' }, source = createGenerationSource();
     window.events = { setups: 0, cleanups: 0, begins: 0, clears: 0, activations: 0, disposals: 0, globalMounts: 0, borrows: 0 };
     const sink = { begin(token) { window.events.begins++; window.firstToken ??= token; window.tokenStable = token === window.firstToken; source.begin(token); },

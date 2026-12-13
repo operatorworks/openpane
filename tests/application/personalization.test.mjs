@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseDesktopPreferences, defaultDesktopPreferences, patchDesktopPreferences } from '../../apps/desktop/dist/application/personalization.js';
+import { parseDesktopPreferences, defaultDesktopPreferences, patchDesktopPreferences } from '@openpane/react/application/personalization';
 
 test('preferences round-trip missing resource/namespace references without losing choices', () => {
   const document = { ...defaultDesktopPreferences, appearance: 'dark', palette: { kind: 'imported', digest: 'a'.repeat(64) },

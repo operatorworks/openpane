@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { CODEX_RUNTIME, PI_RUNTIME, CLAUDE_SDK_RUNTIMES } from '@openpane/contracts/compatibility';
+import { CODEX_RUNTIME, PI_RUNTIME, CLAUDE_SDK_RUNTIMES } from '@openpane/contracts/runtimes';
 import { harnessSpecifications, parseSetupArgs, setupScript } from '../../scripts/openpane-setup.mjs';
 import { shellQuote } from '../../scripts/openpane-runtime.mjs';
 
@@ -139,7 +139,7 @@ test('wrapper setup help works without dependencies or application builds', asyn
 
 test('wrapper installs before dependencies or build artifacts exist', async t => {
   const f = await fixture(t);
-  for (const name of ['scripts/openpane-setup.mjs', 'scripts/openpane-runtime.mjs', 'packages/contracts/src/compatibility.ts', 'packages/host/package.json', '.node-version', 'openpane']) {
+  for (const name of ['scripts/openpane-setup.mjs', 'scripts/openpane-runtime.mjs', 'packages/contracts/src/runtimes.ts', 'packages/host/package.json', '.node-version', 'openpane']) {
     await mkdir(dirname(join(f.directory, name)), { recursive: true });
     await copyFile(join(root, name), join(f.directory, name));
   }
@@ -151,11 +151,11 @@ test('wrapper installs before dependencies or build artifacts exist', async t =>
 
 test('source formatting does not change installation pins before dependencies exist', async t => {
   const f = await fixture(t);
-  for (const name of ['scripts/openpane-setup.mjs', 'scripts/openpane-runtime.mjs', 'packages/contracts/src/compatibility.ts', '.node-version', 'openpane']) {
+  for (const name of ['scripts/openpane-setup.mjs', 'scripts/openpane-runtime.mjs', 'packages/contracts/src/runtimes.ts', '.node-version', 'openpane']) {
     await mkdir(dirname(join(f.directory, name)), { recursive: true });
     await copyFile(join(root, name), join(f.directory, name));
   }
-  const filename = join(f.directory, 'packages/contracts/src/compatibility.ts');
+  const filename = join(f.directory, 'packages/contracts/src/runtimes.ts');
   const source = await readFile(filename, 'utf8');
   await writeFile(filename, source.replace("engine: 'codex'", 'engine: "codex"'));
   const result = spawnSync('/bin/sh', [join(f.directory, 'openpane'), 'setup', '--agent', 'codex'], { env: f.env, encoding: 'utf8', timeout: 5000 });

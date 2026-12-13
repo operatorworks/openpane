@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ServiceError, ServiceProtocolError } from '@openpane/client/service';
+import { ServiceError } from '@openpane/core';
+import { ServiceProtocolError } from '@openpane/react/application/source-connection';
 import { createMacConnection, macConnect } from '@openpane/client/mac';
-import { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION, RECORDED_RUNTIME } from '@openpane/contracts/compatibility';
+import { RECORDED_RUNTIME } from '@openpane/contracts/runtimes';
+import { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION } from '@openpane/core';
 
 const access = { observation: 'current' };
 

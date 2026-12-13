@@ -3,25 +3,25 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 async function fixture(t, { captureRuntimeFactory = false } = {}) {
-  const bundle = await build({ stdin: { contents: `import { WindowCoordinator } from './apps/desktop/src/application/window-coordinator.ts';
-    import { WindowRuntime } from './apps/desktop/src/application/window-runtime.ts';
+  const bundle = await build({ stdin: { contents: `import { WindowCoordinator } from './packages/react/src/application/window-coordinator.ts';
+    import { WindowRuntime } from './tests/application/reference-ports.mjs';
     import { fixture as controllerFixture } from './tests/application/controller-fixture.mjs';
-    import { BrowserViewStorage } from './apps/desktop/src/application/browser-storage.ts';
-    import { createConversationStore } from './packages/client/src/index.ts';
+    import { BrowserViewStorage } from './packages/react/src/application/browser-storage.ts';
+    import { createConversationStore } from './packages/react/src/store/index.ts';
     import { transcriptProjection } from '@openpane/core/conversation';
-    import { recordNativeEditorOrigin, nativeEditorOrigin } from './apps/desktop/src/application/native-editor-origin.ts';
-    import * as carries from './apps/desktop/src/application/draft-carry.ts';
+    import { recordNativeEditorOrigin, nativeEditorOrigin } from './packages/react/src/application/native-editor-origin.ts';
+    import * as carries from './packages/react/src/application/draft-carry.ts';
     Object.assign(globalThis, { recordNativeEditorOrigin, nativeEditorOrigin, controllerFixture, WindowCoordinator, WindowRuntime, BrowserViewStorage, carries, createConversationStore, transcriptProjection });`, resolveDir: root }, bundle: true, write: false, format: 'iife', plugins: [
     desktopSourceModules,
     ...(captureRuntimeFactory ? [{ name: 'actual-runtime-factory', setup(builder) {
       builder.onResolve({ filter: /^\.\/application-controller\.js$/ }, args => args.importer.endsWith('/window-runtime.ts') ? { path: 'captured-controller', namespace: 'runtime-factory' } : undefined);
-      builder.onLoad({ filter: /.*/, namespace: 'runtime-factory' }, () => ({ contents: `import { createApplicationController as create } from ${JSON.stringify(`${root}apps/desktop/src/application/application-controller.ts`)}; export function createApplicationController(deps) { globalThis.runtimeFactory = deps.ownedViewStorage; return create(deps); }`, resolveDir: root }));
-      builder.onLoad({ filter: /\/window-runtime\.ts$/ }, async args => ({ contents: (await readFile(args.path, 'utf8')).replaceAll('window.location.reload()', 'globalThis.recordReload()'), loader: 'ts', resolveDir: `${root}apps/desktop/src/application` }));
+      builder.onLoad({ filter: /.*/, namespace: 'runtime-factory' }, () => ({ contents: `import { createApplicationController as create } from ${JSON.stringify(`${root}packages/react/src/application/application-controller.ts`)}; export function createApplicationController(deps) { globalThis.runtimeFactory = deps.ownedViewStorage; return create(deps); }`, resolveDir: root }));
+      builder.onLoad({ filter: /\/window-runtime\.ts$/ }, async args => ({ contents: (await readFile(args.path, 'utf8')).replaceAll('window.location.reload()', 'globalThis.recordReload()'), loader: 'ts', resolveDir: `${root}packages/react/src/application` }));
     } }] : []),
   ] });
   const browser = await chromium.launch(); t.after(() => browser.close()); const page = await browser.newPage();

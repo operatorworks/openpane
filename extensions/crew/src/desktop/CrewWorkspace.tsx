@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { WorkspaceAgent, WorkspaceViewProps } from '@openpane/sdk/react';
-import { useTheme } from '@openpane/theme/react';
-import { ThemeScope } from '@openpane/ui-primitives/desktop';
+import type { WorkspaceAgent, WorkspaceViewProps } from '@openpane/react/sdk';
+import { useTheme } from '@openpane/react/theme';
+import { ThemeScope } from '@openpane/react/primitives';
 import { MemberForm } from './MemberForm.js';
 import { initials } from './initials.js';
 import { membersListOutput } from '../operation-output.js';

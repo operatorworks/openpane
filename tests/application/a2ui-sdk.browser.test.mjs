@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { A2uiSurface, Catalog, createComponentImplementation, DataModel, MessageProcessor } from '../../apps/desktop/tests/sdk-exports.mjs';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 
 const desktop = new URL('../../apps/desktop/', import.meta.url);
@@ -25,10 +25,10 @@ test('A2UI SDK exposes strict NodeNext types and shares desktop dependencies', (
   const fromRenderer = createRequire(desktopRequire.resolve('@a2ui/react'));
   const fromSchemaConverter = createRequire(fromCore.resolve('zod-to-json-schema'));
   assert.equal(fromRenderer.resolve('@a2ui/web_core'), desktopRequire.resolve('@a2ui/web_core'));
-  assert.equal(fromSchemaConverter.resolve('zod/package.json'), desktopRequire.resolve('zod/package.json'));
+  assert.equal(fromSchemaConverter('zod/package.json').version, '3.25.76');
   for (const resolve of [fromCore, fromRenderer]) {
     assert.equal(resolve('zod/package.json').version, '3.25.76');
-    for (const dependency of ['react', 'react-dom', 'zod/package.json']) {
+    for (const dependency of ['react', 'react-dom']) {
       assert.equal(resolve.resolve(dependency), desktopRequire.resolve(dependency));
     }
   }

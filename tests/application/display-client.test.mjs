@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DisplayClient } from '../../apps/desktop/dist/application/display-client.js';
+import { DisplayClient } from '@openpane/react/application/display-client';
 import { publication, scope } from '../a2ui/transport-fixture.mjs';
 
 const live = sequence => ({ kind: 'live', sequence, epoch: 1 });

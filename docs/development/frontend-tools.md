@@ -20,10 +20,10 @@ const client = tools.client(scope, authenticatedActor);
 
 Each SDK tool activation has a unique `activationId`. A run pin exposes frozen `bindings` with each advertised tool's name and activation identity. `pin.invoke(name, arguments, activationId)` requires the captured identity. Missing or mismatched identities return `activation-mismatch` before a handler runs.
 
-When the actual run is not known yet, `retainFrontendTools` from `@openpane/sdk/tools` captures the original generations synchronously. It exposes frozen `definitions` and `bindings` without an invocation method. Retire or replace those generations after capture, then call `retained.bind(actualRun)` to obtain a pin over the original handlers.
+When the actual run is not known yet, `retainFrontendTools` from `@openpane/react/tools` captures the original generations synchronously. It exposes frozen `definitions` and `bindings` without an invocation method. Retire or replace those generations after capture, then call `retained.bind(actualRun)` to obtain a pin over the original handlers.
 
 ```ts
-import { retainFrontendTools } from '@openpane/sdk/tools';
+import { retainFrontendTools } from '@openpane/react/tools';
 
 const retained = retainFrontendTools({ generations, platform: 'desktop' });
 try {

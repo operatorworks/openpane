@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { WorkspaceViewProps } from '@openpane/sdk/react';
+import type { WorkspaceViewProps } from '@openpane/react/sdk';
 import { createdMemberId } from '../operation-output.js';
 
 const ENGINES = ['pi', 'claude', 'codex'] as const;

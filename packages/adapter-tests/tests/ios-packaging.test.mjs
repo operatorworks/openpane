@@ -24,7 +24,7 @@ test('iOS type declarations and native package use the same locked runtime versi
   }
   assert.equal(native.engines.node, read('.node-version').trim());
   assert.equal(`npm@${native.engines.npm}`, json('package.json').packageManager);
-  for (const dependency of ['@openpane/core', '@openpane/theme', '@openpane/ui-primitives']) {
+  for (const dependency of ['@openpane/core', '@openpane/react', '@openpane/ui-primitives']) {
     assert.equal(platform.dependencies[dependency], json(`packages/${dependency.slice('@openpane/'.length)}/package.json`).version);
     assert.equal(json('package-lock.json').packages['apps/ios'].dependencies[dependency], platform.dependencies[dependency]);
   }

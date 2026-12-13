@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 import { root } from './browser-support.mjs';
 
@@ -11,7 +11,7 @@ for (const strict of [false, true]) test(`an active appearance loads its stylesh
   const bundle = await build({ stdin: { resolveDir:root,loader:'tsx',contents: `
     import { parseExperience } from '@openpane/core';
     import React from 'react'; import { createRoot } from 'react-dom/client';
-    import { ExperienceScope } from './apps/desktop/src/application/ExperienceScope.tsx';
+    import {ExperienceScope} from './tests/application/reference-application.jsx';
     const digest = 'a'.repeat(64), manifest = parseExperience({ schemaVersion:2,id:'lifetime',label:'Lifetime',theme:{mode:'light',density:'comfortable',light:{},dark:{}},
       presentation:{home:{kind:'stack',panes:['conversation']},transcript:'lines',navigation:'rail',chats:'inline',chatWindow:{width:640,height:720,titlebar:'native',title:'conversation'}},stylesheet:'style.css',assets:[${JSON.stringify(asset)}] });
     const state = { version:1,change:1,selection:{revision:1,deliveryGeneration:1,selected:{kind:'experience',digest},previousHealthy:{kind:'builtin'}},bundle:{digest,manifest},envelope:null,transitions:[],fault:null,display:null };
@@ -45,8 +45,8 @@ for (const strict of [false, true]) test(`an active appearance loads its stylesh
 test('Restore failures stay visible through rendering and only the latest attempt can update them', async t => {
   const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
     import React from 'react'; import { createRoot } from 'react-dom/client';
-    import { ExperienceScope } from './apps/desktop/src/application/ExperienceScope.tsx';
-    import { useUiActions } from './apps/desktop/src/application/experience-state.ts';
+    import {ExperienceScope} from './tests/application/reference-application.jsx';
+    import { useUiActions } from './packages/react/src/application/experience-state.ts';
     let snapshot = {deliveryContext:null,state:null,diagnostic:null,localBuiltin:true,confirmedGeneration:null,displayView:{kind:'none'}};
     const listeners = new Set(); globalThis.calls = 0;
     const connection = {getSnapshot:()=>snapshot,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},start(){},close(){},selectScope(){},refreshDisplay(){},async restore(){const call=++globalThis.calls;if(call===4) await new Promise((_resolve,reject)=>{globalThis.release=()=>reject(new Error('Late attempt 4'));});if(call<=2)throw new Error('Restore failed attempt '+call);},async rendered(){},async failed(){}};
@@ -72,7 +72,7 @@ for (const [covered, overflow] of [[false, 'auto'], [true, 'auto'], [false, 'hid
   const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
     import React from 'react'; import { createRoot } from 'react-dom/client';
     import { parseExperience } from '@openpane/core';
-    import { ExperienceScope } from './apps/desktop/src/application/ExperienceScope.tsx';
+    import {ExperienceScope} from './tests/application/reference-application.jsx';
     const digest = 'a'.repeat(64), manifest = parseExperience({schemaVersion:2,id:'guard',label:'Guard',theme:{density:'comfortable',mode:'light',light:{},dark:{}},
       presentation:{home:{kind:'stack',panes:['conversation']},transcript:'lines',navigation:'rail',chats:'inline',chatWindow:{width:640,height:720,titlebar:'native',title:'conversation'}},stylesheet:null,assets:[]});
     const state = {version:1,change:1,selection:{revision:1,deliveryGeneration:1,selected:{kind:'experience',digest},previousHealthy:{kind:'builtin'}},bundle:{digest,manifest},envelope:null,transitions:[],fault:null,display:null};

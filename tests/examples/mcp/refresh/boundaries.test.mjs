@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { readFile, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { EXTENSION_SDK_VERSION, SERVICE_WIRE_VERSION } from '@openpane/contracts/compatibility';
+import { EXTENSION_SDK_VERSION, SERVICE_WIRE_VERSION } from '@openpane/core';
 import { serializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
 import test from 'node:test';
 import { canonicalOutput, operation, toolInput } from '../../../../examples/mcp-control/refresh/dist/refresh.js';
@@ -70,7 +70,7 @@ test('actual serializer admits exact output limit with quoted long RPC ID and ne
 });
 
 test('compiled fixture compatibility matches current checkout source', async () => {
-  const source = await readFile(new URL('../../../../packages/contracts/src/compatibility.ts', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../../../../packages/core/src/index.ts', import.meta.url), 'utf8');
   assert.equal(EXTENSION_SDK_VERSION, /EXTENSION_SDK_VERSION = '([^']+)'/u.exec(source)?.[1]);
   assert.equal(SERVICE_WIRE_VERSION, Number(/SERVICE_WIRE_VERSION = (\d+)/u.exec(source)?.[1]));
 });

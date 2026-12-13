@@ -6,7 +6,7 @@ import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { openLocalHost } from '@openpane/host';
 import { createClaudeSdkDriver } from '@openpane/host/claude-sdk';
-import { CLAUDE_SDK_RUNTIMES } from '@openpane/contracts/compatibility';
+import { CLAUDE_SDK_RUNTIMES } from '@openpane/contracts/runtimes';
 import { transcriptProjection } from '@openpane/core/conversation';
 import { command, scope, until } from './fixture.mjs';
 

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { EXTENSION_SDK_VERSION, SERVICE_WIRE_VERSION } from '@openpane/contracts/compatibility';
+import { EXTENSION_SDK_VERSION, SERVICE_WIRE_VERSION } from '@openpane/core';
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -19,7 +19,7 @@ export async function assertSourceMapFresh(path, originalPath = path) {
   return sources;
 }
 export async function assertInstalledFresh() {
-  const source = await readFile(resolve(root, 'packages/contracts/src/compatibility.ts'), 'utf8');
+  const source = await readFile(resolve(root, 'packages/core/src/index.ts'), 'utf8');
   assert.equal(EXTENSION_SDK_VERSION, /EXTENSION_SDK_VERSION = '([^']+)'/u.exec(source)?.[1], 'Stale loaded SDK compatibility');
   assert.equal(SERVICE_WIRE_VERSION, Number(/SERVICE_WIRE_VERSION = (\d+)/u.exec(source)?.[1]), 'Stale loaded wire compatibility');
   const distribution = resolve(root, 'apps/host/dist'), artifact = JSON.parse(await readFile(resolve(distribution, 'artifact.json'), 'utf8'));
@@ -33,5 +33,5 @@ export async function assertInstalledFresh() {
     assert.equal(hash(await readFile(path)), asset.sha256, `Installed output changed: ${output}`);
     if (output.endsWith('.map')) for (const source of await assertSourceMapFresh(path)) sources.add(source);
   }
-  for (const path of ['apps/host/src/main.ts', 'apps/host/src/control.ts', 'apps/host/src/refresh-jobs.ts', 'packages/contracts/src/compatibility.ts']) assert.ok(sources.has(path), `Missing installed source binding: ${path}`);
+  for (const path of ['apps/host/src/main.ts', 'apps/host/src/control.ts', 'apps/host/src/refresh-jobs.ts', 'packages/core/src/index.ts']) assert.ok(sources.has(path), `Missing installed source binding: ${path}`);
 }

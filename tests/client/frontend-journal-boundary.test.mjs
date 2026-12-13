@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { canonicalJson, parseCommand } from '@openpane/core';
-import { createConversationStore } from '@openpane/client';
+import { createConversationStore } from '@openpane/react/store';
 import { fakePort, storage, scope, projection, receipt } from './support.mjs';
 
 for (const count of [1, 10]) test(`actual client saves and reloads ${count} legal large offers without losing history`, async t => {

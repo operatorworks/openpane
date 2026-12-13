@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { ConversationScope, Feed, FeedEnd, FeedItem } from '@openpane/core';
 import type { Transcript, TranscriptEvent } from '@openpane/core/conversation';
 import type { ServicePull } from '@openpane/contracts/service';
-import { ServiceError } from '@openpane/contracts/service';
+import { ServiceError } from '@openpane/core';
 
 type Page = Extract<ServicePull, { kind: 'page' }>;
 export class ServiceFeed {

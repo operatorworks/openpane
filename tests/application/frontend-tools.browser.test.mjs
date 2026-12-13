@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { EXTENSION_SDK_VERSION } from '@openpane/sdk';
 import { chromium } from 'playwright';
 import { repository, buildCustom } from '../customization/build/support.mjs';
@@ -17,8 +17,8 @@ const editor = page => page.getByRole('textbox', { name: 'Message', exact: true 
 for (const failure of ['load', 'ready activation']) test(`capture admits a healthy namespace during sibling loading and after ${failure} failure`, async t => {
   const bundle = await build({ stdin: { resolveDir: root, loader: 'jsx', contents: `
     import React from 'react'; import {createRoot} from 'react-dom/client';
-    import {useDesktopCustomizations} from './apps/desktop/src/application/DesktopCustomizations.tsx';
-    import {createFrontendSends,createGenerationSource} from './apps/desktop/src/application/frontend-sends.ts';
+    import {useDesktopCustomizations} from './packages/react/src/application/DesktopCustomizations.tsx';
+    import {createFrontendSends,createGenerationSource} from './packages/react/src/application/frontend-sends.ts';
     const scope={hostId:'host',conversationId:'conversation'};
     const source=createGenerationSource();
     const owner=createFrontendSends({generations:source,rowsChanged(){}});
@@ -204,8 +204,8 @@ test('late tool activation after disable is never published and rejected retirem
 test('in-process only: actual hook retains A before a run exists and drains its pin and slow call before B activation', { timeout: 45_000 }, async t => {
   const bundle = await build({ stdin: { resolveDir: root, loader: 'jsx', contents: `
     import React from 'react'; import {createRoot} from 'react-dom/client'; import {flushSync} from 'react-dom';
-    import {useDesktopCustomizations} from './apps/desktop/src/application/DesktopCustomizations.tsx';
-    import {pinFrontendTools,retainFrontendTools} from '@openpane/sdk/tools';
+    import {useDesktopCustomizations} from './packages/react/src/application/DesktopCustomizations.tsx';
+    import {pinFrontendTools,retainFrontendTools} from '@openpane/react/tools';
     window.activations=0; window.disposals=[];
     const customizations=[{manifest:{namespace:'fixture',sdkVersion:'${EXTENSION_SDK_VERSION}',entries:[{kind:'desktop',module:'./desktop.js'}]},
       async load(){return {default:{kind:'desktop',sdkVersion:'${EXTENSION_SDK_VERSION}',activate({frontendTools}){
@@ -283,7 +283,7 @@ for (const failure of ['presentation', 'malformed', 'duplicate']) for (const out
   test(`in-process only: rejected ${failure} is never eligible and cleanup ${label}`, { timeout: 45_000 }, async t => {
     const bundle = await build({ stdin: { resolveDir: root, loader: 'jsx', contents: `
       import React from 'react'; import {createRoot} from 'react-dom/client'; import {flushSync} from 'react-dom';
-      import {useDesktopCustomizations} from './apps/desktop/src/application/DesktopCustomizations.tsx';
+      import {useDesktopCustomizations} from './packages/react/src/application/DesktopCustomizations.tsx';
       const manifest={namespace:'fixture',sdkVersion:'${EXTENSION_SDK_VERSION}',entries:[{kind:'desktop',module:'./desktop.js'}]};
       const sibling={manifest:{...manifest,namespace:'sibling'},${entry("return {modules:[],dispose(){}};")}};
       const rejected={manifest,${entry(`return new Promise(resolve=>{window.finish=()=>{

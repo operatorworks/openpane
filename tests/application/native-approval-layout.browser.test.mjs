@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 import { join } from 'node:path';
 import { readExperienceDirectory, scopeExperienceCss } from '../../apps/host/build/tsc/experience-bundle.js';
@@ -10,19 +10,19 @@ for (const viewport of [{ width: 640, height: 720 }, { width: 360, height: 480 }
   const experience = await readExperienceDirectory(join(root, 'examples/experiences/messenger-2002'));
   const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
     import React from 'react'; import {createRoot} from 'react-dom/client';
-    import {ThemeScope} from '@openpane/ui-primitives/desktop';
-    import {ConversationView} from './apps/desktop/src/application/ConversationView.tsx';
-    import {VisualContext} from './apps/desktop/src/application/experience-state.ts';
-    import './apps/desktop/src/application/application.css';
-    import './apps/desktop/src/application/experience.css';
-    import './apps/desktop/src/shell/styles.css';
+    import {ThemeScope} from '@openpane/react/primitives';
+    import {ConversationView} from './tests/application/reference-conversation.jsx';
+    import {VisualContext} from './packages/react/src/application/experience-state.ts';
+    import './packages/react/src/application/application.css';
+    import './packages/react/src/application/experience.css';
+    import './packages/react/src/shell/styles.css';
     const experience = ${JSON.stringify(experience)}, scope = {hostId:'host',conversationId:'approval'}, listeners = new Set();
     window.approved=[];
     let view={draft:'Preserved unsent draft',outbox:[],submitting:[],cursor:1,connection:{kind:'connected'},document:{receipts:{},domain:{messages:[],currentRun:{kind:'running',runId:'run'}},decisions:{pending:{pendingId:'pending',prompt:'Run the explicitly scoped UI command: '+ 'exact argument and workspace details '.repeat(200)+' END OF REQUEST',choices:${JSON.stringify(viewport.width === 360 ? ['accept','decline','Allow for this particular workspace and command only','Deny and request a complete explanation of these arguments'] : ['accept','decline'])},reserved:false}}}};
     const store={getSnapshot:()=>view,subscribe(listener){listeners.add(listener);return()=>listeners.delete(listener);},
       async approve(id,choice){window.approved.push([id,choice]);view={...view,document:{...view.document,decisions:{}}};for(const listener of listeners)listener();},async setDraft(draft){view={...view,draft};for(const listener of listeners)listener();}};
     const active={scope,viewId:'view',store,agent:{label:'Codex',imageInput:{kind:'unsupported',reason:'Text-only verification'},commands:['send','approve','cancel'],availability:{kind:'ready'}}};
-    const actions={async submit(operation){return operation();},commands:{}};
+    const actions = { displayActionAvailability: { kind: 'unsupported', reason: 'Fixture has no display actions' },async submit(operation){return operation();},commands:{}};
     createRoot(document.getElementById('root')).render(<div className="experience-frame"><div className="experience-content" data-openpane-experience={experience.digest}>
       <VisualContext value={experience}><ThemeScope appearance="dark" variants={{light:experience.manifest.theme.light,dark:experience.manifest.theme.dark}} className="application-chat-window">
         <header className="application-chat-header"><h1>Native chat</h1><button>New chat</button></header>

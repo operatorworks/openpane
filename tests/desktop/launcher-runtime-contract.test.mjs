@@ -31,7 +31,7 @@ test('server setup follows the emitted Codex runtime contract', async t => {
   const contracts = join(directory, 'node_modules', '@openpane', 'contracts');
   await mkdir(contracts, { recursive: true });
   await writeFile(join(contracts, 'package.json'), JSON.stringify({
-    type: 'module', exports: { './compatibility': { import: './compatibility.mjs' } },
+    type: 'module', exports: { './runtimes': { import: './runtimes.mjs' } },
   }));
   for (const [path, artifact] of [
     ['apps/host/dist', { platform: 'host', artifactId: 'a'.repeat(64), artifactRuntime: { engine: 'node', version: process.versions.node } }],
@@ -51,7 +51,7 @@ process.stdin.setEncoding('utf8').on('data',part=>{script+=part;}).on('end',()=>
 });
 `, { mode: 0o755 });
   for (const version of ['9.9.9-review-probe', '9.9.10-review-probe']) {
-    await writeFile(join(contracts, 'compatibility.mjs'), `export const CODEX_RUNTIME = {version:${JSON.stringify(version)}};\n`);
+    await writeFile(join(contracts, 'runtimes.mjs'), `export const CODEX_RUNTIME = {version:${JSON.stringify(version)}};\n`);
     const result = spawnSync(process.execPath, [entry, '--skip-build', '--no-open', '--agent', 'codex', '--ssh', 'fixture'], {
       encoding: 'utf8', timeout: 5000, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
     });

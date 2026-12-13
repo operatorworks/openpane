@@ -1,5 +1,5 @@
 import { EXTENSION_SDK_VERSION } from '@openpane/sdk';
-import type { UiExtensionEntry } from '@openpane/sdk/react';
+import type { UiExtensionEntry } from '@openpane/react/sdk';
 import { CoworkersTranscript } from './CoworkersTranscript.js';
 import { CoworkersWorkspace } from './CoworkersWorkspace.js';
 import './styles.css';

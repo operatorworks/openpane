@@ -1,10 +1,10 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { ExperienceScope } from '../../../apps/desktop/src/application/ExperienceScope.tsx';
-import { BrowserApplication } from '../../../apps/desktop/src/shell/BrowserApplication.tsx';
-import { PersonalizationProvider } from '../../../apps/desktop/src/application/use-personalization.tsx';
-import { DesktopCustomizationProvider } from '../../../apps/desktop/src/application/DesktopCustomizations.tsx';
-import '../../../apps/desktop/src/shell/styles.css';
+import { ExperienceScope } from '../../application/reference-application.jsx';
+import { BrowserApplication } from '../../application/reference-application.jsx';
+import { PersonalizationProvider } from '@openpane/react/application/use-personalization';
+import { DesktopCustomizationProvider } from '@openpane/react/application/DesktopCustomizations';
+import '@openpane/react/styles.css';
 
 const assert = (value, message) => { if (!value) throw new Error(message); };
 async function wait(predicate, label) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFrontendToolGeneration } from '@openpane/sdk/tools';
-import { createFrontendSends, createGenerationSource } from '../../apps/desktop/dist/application/frontend-sends.js';
+import { createFrontendToolGeneration } from '@openpane/react/tools';
+import { createFrontendSends, createGenerationSource } from '@openpane/react/application/frontend-sends';
 import { scope } from '../client/support.mjs';
 
 test('a failed view stays refused across authority changes until a new registry owns it', async t => {

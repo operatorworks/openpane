@@ -273,9 +273,9 @@ test('selective disable withdraws only its ready tool namespace before palette h
   const { build } = await import('esbuild');
   const source = await build({ stdin: { resolveDir: root, loader: 'jsx', contents: `
     import React from 'react'; import {createRoot} from 'react-dom/client';
-    import {PersonalizationSession} from './apps/desktop/src/application/use-personalization.tsx';
-    import {useDesktopCustomizations} from './apps/desktop/src/application/DesktopCustomizations.tsx';
-    import {createFrontendSends,createGenerationSource} from './apps/desktop/src/application/frontend-sends.ts';
+    import {PersonalizationSession} from './packages/react/src/application/use-personalization.tsx';
+    import {useDesktopCustomizations} from './packages/react/src/application/DesktopCustomizations.tsx';
+    import {createFrontendSends,createGenerationSource} from './packages/react/src/application/frontend-sends.ts';
     import {starterPalette} from '@openpane/core/tokens';
     const session=new PersonalizationSession(); session.start();
     const source=createGenerationSource(), owner=createFrontendSends({generations:source,rowsChanged(){}});

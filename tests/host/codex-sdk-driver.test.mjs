@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { openLocalHost } from '@openpane/host';
 import { createCodexSdkDriver } from '@openpane/host/codex-sdk';
-import { CODEX_RUNTIME } from '@openpane/contracts/compatibility';
+import { CODEX_RUNTIME } from '@openpane/contracts/runtimes';
 import { canonicalJson } from '@openpane/core';
-import { createConversationStore } from '@openpane/client';
+import { createConversationStore } from '@openpane/react/store';
 import { transcriptProjection } from '@openpane/core/conversation';
 import { command, scope, until } from './fixture.mjs';
 

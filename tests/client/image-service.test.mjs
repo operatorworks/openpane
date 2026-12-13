@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { createBrowserConnection, ServiceProtocolError } from '@openpane/client/service';
+import { createBrowserConnection } from '@openpane/client/service';
+import { ServiceProtocolError } from '@openpane/react/application/source-connection';
 import { createMacConnection } from '@openpane/client/mac';
 import { canonicalJson, parseCommand } from '@openpane/core';
 import { parseServiceRequest, parseServiceResponse, SERVICE_MAX_RESPONSE_BYTES } from '@openpane/contracts/service';

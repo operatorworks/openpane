@@ -1,4 +1,4 @@
-import { createFrontendToolGeneration, pinFrontendTools } from '@openpane/sdk/tools';
+import { createFrontendToolGeneration, pinFrontendTools } from '@openpane/react/tools';
 
 const { generation } = await createFrontendToolGeneration({
   capture: () => undefined,

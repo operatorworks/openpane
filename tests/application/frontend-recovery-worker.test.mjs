@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFrontendRecovery } from '../../apps/desktop/dist/application/frontend-recovery.js';
+import { createFrontendRecovery } from '@openpane/react/application/frontend-recovery';
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function target(id, recover, events) {

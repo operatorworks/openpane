@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { boundaryNote, continuationAnnouncement, continuationNotice, earlierLabel } from '../../apps/desktop/src/application/continuation-copy.ts';
+import { boundaryNote, continuationAnnouncement, continuationNotice, earlierLabel } from '@openpane/react/application/continuation-copy';
 
 const scope = { hostId: 'host', conversationId: 'after' };
 const base = { placement: null, view: null, action: null, error: '', stalled: false, arrived: null, boundary: null, earlier: [], earlierError: '', more: false };

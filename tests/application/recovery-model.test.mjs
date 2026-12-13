@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { recoveryModel } from '../../apps/desktop/src/application/recovery.ts';
+import { recoveryModel } from '@openpane/react/application/recovery';
 
 test('recovery classification hides only the command actually submitting and separates foreign pending and uncertain receipts', () => {
   const scope = { hostId: 'host', conversationId: 'conversation' };

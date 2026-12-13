@@ -1,21 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 async function fixture(t) {
-  const bundle = await build({ stdin: { contents: `import { BrowserViewStorage } from './apps/desktop/src/application/browser-storage.ts';
-    import { transferEditor, readEditorBinding } from './apps/desktop/src/application/editor-bindings.ts';
+  const bundle = await build({ stdin: { contents: `import { BrowserViewStorage } from './packages/react/src/application/browser-storage.ts';
+    import { transferEditor, readEditorBinding } from './packages/react/src/application/editor-bindings.ts';
     import { windowContext } from './tests/application/window-context-fixture.mjs';
-    import { WindowCoordinator } from './apps/desktop/src/application/window-coordinator.ts';
-    import { createConversationStore } from '@openpane/client';
+    import { WindowCoordinator } from './packages/react/src/application/window-coordinator.ts';
+    import { createConversationStore } from '@openpane/react/store';
     import { transcriptProjection } from '@openpane/core/conversation';
-    import { WindowRuntime } from './apps/desktop/src/application/window-runtime.ts';
-    import { createFrontendRecovery } from './apps/desktop/src/application/frontend-recovery.ts';
-    import { createViewLeasePool } from './apps/desktop/src/application/view-leases.ts';
-    import * as carries from './apps/desktop/src/application/draft-carry.ts';
+    import { WindowRuntime } from './tests/application/reference-ports.mjs';
+    import { createFrontendRecovery } from './packages/react/src/application/frontend-recovery.ts';
+    import { createViewLeasePool } from './packages/react/src/application/view-leases.ts';
+    import * as carries from './packages/react/src/application/draft-carry.ts';
     Object.assign(globalThis, { windowContext, BrowserViewStorage, WindowCoordinator, WindowRuntime, transferEditor, readEditorBinding, createConversationStore, transcriptProjection, carries, createFrontendRecovery, createViewLeasePool });`, resolveDir: root }, bundle: true, write: false, format: 'iife' });
   const browser = await chromium.launch(); t.after(() => browser.close());
   const page = await browser.newPage();

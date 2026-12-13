@@ -1,19 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 async function fixture(t) {
   const bundle = await build({ stdin: { resolveDir: root, contents: `
-    import {createApplicationController} from './apps/desktop/src/application/application-controller.ts';
-    import {BrowserViewStorage} from './apps/desktop/src/application/browser-storage.ts';
-    import {WindowCoordinator} from './apps/desktop/src/application/window-coordinator.ts';
-    import * as carries from './apps/desktop/src/application/draft-carry.ts';
-    import {createConversationStore} from '@openpane/client';import {transcriptProjection} from '@openpane/core/conversation';
-    import {RECORDED_RUNTIME,SERVICE_WIRE_VERSION,EXTENSION_SDK_VERSION} from '@openpane/contracts/compatibility';
-    Object.assign(globalThis,{createApplicationController,BrowserViewStorage,WindowCoordinator,RECORDED_RUNTIME,SERVICE_WIRE_VERSION,EXTENSION_SDK_VERSION,carries,createConversationStore,transcriptProjection});
+    import { localConversationSource } from './apps/desktop/src/application/conversation-source.ts';
+    import { SOLO_CLIENT_COMPATIBILITY } from '@openpane/contracts/compatibility';
+    import {createApplicationController} from './packages/react/src/application/application-controller.ts';
+    import {BrowserViewStorage} from './packages/react/src/application/browser-storage.ts';
+    import {WindowCoordinator} from './packages/react/src/application/window-coordinator.ts';
+    import * as carries from './packages/react/src/application/draft-carry.ts';
+    import {createConversationStore} from '@openpane/react/store';import {transcriptProjection} from '@openpane/core/conversation';
+    import { RECORDED_RUNTIME } from '@openpane/contracts/runtimes';
+import { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION } from '@openpane/core';
+    Object.assign(globalThis,{SOLO_CLIENT_COMPATIBILITY,localConversationSource,createApplicationController,BrowserViewStorage,WindowCoordinator,RECORDED_RUNTIME,SERVICE_WIRE_VERSION,EXTENSION_SDK_VERSION,carries,createConversationStore,transcriptProjection});
   ` }, bundle: true, write: false, format: 'iife' });
   const browser = await chromium.launch(); t.after(() => browser.close());
   const page = await browser.newPage();
@@ -71,7 +74,7 @@ for (const outcome of ['detached', 'pending', 'refused after commit', 'refused b
       async conversationAgent() { return agent; }, async continuation() { return none; }, async providerObservation() { return {kind:'not-applicable'}; }, async conversationPermissions() { return {kind:'unsupported',reason:'No permissions'}; },
       conversation(scope) { return {scope,async receipt(){return null;},async submit(){throw new Error('No send requested');},watch(){return{close(){},ended:new Promise(()=>{})};}}; },
     };
-    const app = globalThis.createApplicationController({createConnection:()=>connection,ownedViewStorage:factory,createId:()=>crypto.randomUUID(),placement:coordinator});
+    const app = globalThis.createApplicationController({compatibility: SOLO_CLIENT_COMPATIBILITY, createSource:()=>localConversationSource(connection),ownedViewStorage:factory,createId:()=>crypto.randomUUID(),placement:coordinator});
     let sourceStore;
     const original = S.prototype.reserveHandoff;
     try {
@@ -133,7 +136,7 @@ for (const condition of ['unchanged source', 'newer source edit', 'destination c
     const agent={id:'recorded',label:'Recorded',runtime:globalThis.RECORDED_RUNTIME,imageInput:{kind:'unsupported',reason:'No images'},frontendOffers:'unsupported',commands:['send'],availability:{kind:'ready'}};
     const connection={async metadata(){return{hostId:'host',principalId:'principal',agents:[agent],extensions:[],defaultAgentId:agent.id,compatibility:{wireVersion:globalThis.SERVICE_WIRE_VERSION,extensionSdkVersion:globalThis.EXTENSION_SDK_VERSION,nativeRuntime:globalThis.RECORDED_RUNTIME,desiredGitRevision:'revision',appliedArtifact:{gitRevision:'revision',artifactId:'artifact'}}};},async catalog(){return[];},conversation(scope){return{scope,watch(){return{close(){},ended:new Promise(()=>{})};}};}};
     const factory={catalogViewId:'recovery-catalog',open:failure=>S.reopen('recovery-catalog',failure,{catalog:true}),reopen:(id,failure)=>S.reopen(id,failure),recoverClosedView:(id,failure)=>S.reopenForRecovery(id,failure),async locate(scope){return(await S.locateEditor(scope)).binding?.viewId??null;}};
-    const app=globalThis.createApplicationController({createConnection:()=>connection,ownedViewStorage:factory,createId:()=>crypto.randomUUID()});
+    const app=globalThis.createApplicationController({compatibility: SOLO_CLIENT_COMPATIBILITY, createSource:()=>localConversationSource(connection),ownedViewStorage:factory,createId:()=>crypto.randomUUID()});
     await app.start();const inactive=app.getSnapshot().active===null;
     await app.settleCarriedDraft((await c.sourceCarries(sourceScope))[0]);await app.dispose();
     const [settled]=await c.sourceCarries(sourceScope),owner=await S.reopenForRecovery('closed-B',()=>{}),stored=await owner.drafts(()=>{}).load(sourceScope);

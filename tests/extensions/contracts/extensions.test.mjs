@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement, forwardRef, lazy, memo } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ThemeScope } from '@openpane/ui-primitives/desktop';
+import { ThemeScope } from '@openpane/react/primitives';
 import { EXTENSION_SDK_VERSION, checkExtensionEntrypoint, parseExtensionManifest, validateExtensionLifetime } from '@openpane/sdk';
-import { validateConversationModules, validateUiExtensionContributions } from '@openpane/sdk/react';
+import { validateConversationModules, validateUiExtensionContributions } from '@openpane/react/sdk';
 import { callableEntry, createNotesFixture, manifest, ServerEntry, textTool, UiEntry } from './fixture.ts';
 import { crew, crewPresentation } from '../providers/contracts/crew.ts';
 
