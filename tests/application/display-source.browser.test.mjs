@@ -40,3 +40,31 @@ test('standalone conversations allocate distinct accessible composer labels', as
   const ids=await page.locator('textarea').evaluateAll(nodes=>nodes.map(node=>node.id));
   assert.equal(new Set(ids).size,2); assert.ok(ids.every(Boolean));
 });
+
+for (const mode of ['reader', 'transport']) test(`display reader lifecycle: ${mode}`, async t => {
+  const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
+    import React from 'react'; import {createRoot} from 'react-dom/client'; import {flushSync} from 'react-dom';
+    import {useDisplayView,DisplayTransportContext} from './packages/react/src/application/display-state.ts';
+    import {ExperienceScope} from './packages/react/src/application/ExperienceScope.tsx';
+    const scope={hostId:'host',conversationId:'chat'};globalThis.reads=0;
+    class Transport {
+      snapshot={deliveryContext:null,state:null,diagnostic:null,localBuiltin:false,confirmedGeneration:null,displayView:{kind:'none'}};
+      listeners=new Set();subscribe(listener){this.listeners.add(listener);return ()=>this.listeners.delete(listener);}getSnapshot(){return this.snapshot;}
+      start(){this.started=true;}close(){} selectScope(){}refreshDisplay(){} async restore(){}
+    }
+    const connection=new Transport();
+    function View({reader}){const {view}=useDisplayView(scope,{readable:true,read:reader});return <p>{view.kind}</p>;}
+    const owner=createRoot(document.getElementById('root'));
+    globalThis.addReader=()=>flushSync(()=>owner.render(<View reader={async()=>{reads++;return [];}}/>));
+    globalThis.withTransport=()=>flushSync(()=>owner.render(<ExperienceScope connection={connection} stageExperience={async()=>null}><View/></ExperienceScope>));
+    owner.render(<View/>);
+  ` }, bundle:true,write:false,outfile:'reader.js' });
+  const browser=await chromium.launch();t.after(()=>browser.close());const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.route('http://localhost/**',route=>route.fulfill({contentType:'text/html',body:'<div id="root"></div>'}));
+  await page.goto('http://localhost/');await page.addScriptTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.js')).text});
+  await page.getByText('none',{exact:true}).waitFor();
+  if (mode === 'reader') { await page.evaluate(()=>addReader());
+    await page.waitForFunction(()=>reads===1 && document.querySelector('p')?.textContent==='ready',null,{timeout:2000}); return; }
+  await page.evaluate(()=>withTransport());await page.locator('[data-experience-phase]').waitFor({timeout:2000});
+  await page.getByText('none',{exact:true}).waitFor();assert.deepEqual(errors,[]);
+});

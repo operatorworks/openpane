@@ -203,7 +203,9 @@ export type ExperienceStager = (state: UiClientSnapshot, signal: AbortSignal) =>
 export function ExperienceScope({ children, connection, stageExperience }: { readonly children: ReactNode; readonly connection: UiTransport; readonly stageExperience: ExperienceStager }) {
   const stager = useRef(stageExperience);
   useLayoutEffect(() => { stager.current = stageExperience; }, [stageExperience]);
-  const transport = useSyncExternalStore(connection.subscribe, connection.getSnapshot, connection.getSnapshot);
+  const subscribe = useCallback((listener: () => void) => connection.subscribe(listener), [connection]);
+  const getSnapshot = useCallback(() => connection.getSnapshot(), [connection]);
+  const transport = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const installedStylesheet = useRef<HTMLLinkElement | null>(null);
   const stylesheetLifetime = useRef<object | null>(null);
   const [installedAppearance, setInstalledAppearance] = useState<InstalledAppearance | null>(null);
