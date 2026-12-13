@@ -11,21 +11,28 @@ function pupEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 }
 
 /** SIGKILL delivery is asynchronous. Do not expose retry while the owned
- * process group still has a live member after its guardian has died. */
+ * process group is still draining after its guardian has died. Keep this
+ * grace period bounded if the OS cannot complete SIGKILL delivery. */
 async function drainKilledGroup(group: number): Promise<void> {
   const deadline = Date.now() + 1500;
   while (Date.now() < deadline) {
     try { process.kill(process.platform === 'win32' ? group : -group, 0); }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') return; }
     if (process.platform === 'linux') {
-      const states = await Promise.all((await readdir('/proc')).filter(name => /^\d+$/.test(name)).map(async pid => {
-        try {
-          const stat = await readFile(`/proc/${pid}/stat`, 'utf8');
-          const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-          return Number(fields[2]) === group && fields[0] !== 'Z';
-        } catch { return false; } // A departed process no longer owns running work.
-      }));
-      if (!states.some(Boolean)) return;
+      try {
+        let liveOrUnknown = false;
+        for (const pid of (await readdir('/proc')).filter(name => /^\d+$/.test(name))) {
+          if (Date.now() >= deadline) return;
+          try {
+            const stat = await readFile(`/proc/${pid}/stat`, 'utf8');
+            const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+            if (Number(fields[2]) === group && fields[0] !== 'Z') { liveOrUnknown = true; break; }
+          } catch (error) {
+            if (!['ENOENT', 'ESRCH'].includes((error as NodeJS.ErrnoException).code ?? '')) { liveOrUnknown = true; break; }
+          }
+        }
+        if (!liveOrUnknown) return;
+      } catch { /* An inconclusive procfs scan cannot prove group departure. */ }
     }
     await new Promise(resolve => setTimeout(resolve, 10));
   }
