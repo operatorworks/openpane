@@ -18,14 +18,14 @@ import { localConversationSource } from '../../apps/desktop/dist/application/con
 import { stageLocalExperience } from '../../apps/desktop/dist/application/experience-resources.js';
 export function BrowserApplication(props) {
   const [controller] = useState(() => props.controller ?? createApplicationController({
-    compatibility: SOLO_CLIENT_COMPATIBILITY, presentation: localAgentPresentation, createSource: options => localConversationSource(createBrowserConnection(options)), ownedViewStorage: BrowserViewStorage, createId: () => crypto.randomUUID(),
+    compatibility: SOLO_CLIENT_COMPATIBILITY, presentation: localAgentPresentation, createSource: options => localConversationSource(createBrowserConnection(options), requestLocalUi), ownedViewStorage: BrowserViewStorage, createId: () => crypto.randomUUID(),
   }));
   return <Application onReload={() => window.location.reload()} brand="OpenPane" settingsExtras={providerSettings} AgentControls={ComposerAgentControls} {...props} controller={controller} />;
 }
 export function ExperienceScope({ connection: supplied, ...props }) {
   const [connection] = useState(() => supplied ?? new UiConnection(requestLocalUi));
-  return <Scope {...props} connection={connection} stageExperience={stageLocalExperience} />;
+  return <Scope {...props} connection={connection} stageExperience={props.stageExperience ?? stageLocalExperience} />;
 }
-export function WindowApplication(props) { return <Window brand="OpenPane" settingsExtras={providerSettings} AgentControls={ComposerAgentControls} {...props} stageExperience={stageLocalExperience} />; }
+export function WindowApplication(props) { return <Window brand="OpenPane" settingsExtras={providerSettings} AgentControls={ComposerAgentControls} {...props} stageExperience={props.stageExperience ?? stageLocalExperience} />; }
 
 export function DesktopShell(props) { return <Shell onReload={() => window.location.reload()} brand="OpenPane" defaultView={<LocalDefaultView />} {...props} />; }

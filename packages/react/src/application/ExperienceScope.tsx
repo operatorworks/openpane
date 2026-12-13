@@ -273,6 +273,7 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
       try {
         setPhase('staging');
         if (!transport.localBuiltin && state) link = await stager.current(state, abort.signal);
+        if (candidate?.manifest.stylesheet && !link) throw new Error('Experience stylesheet was not staged');
         if (abort.signal.aborted) { link?.remove(); return; }
         // Resource loaders must return a stylesheet whose rules are inspectable.
         if (link?.sheet) void link.sheet.cssRules;

@@ -33,7 +33,7 @@ function Chevron() {
   return <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" /></svg>;
 }
 
-export function ComposerAgentControls({ agents, agent, hasConversation, enabled, onStartConversation, onSetupAgent: onSetupPi }: {
+export function ComposerAgentControls({ agents, agent, hasConversation, enabled, onStartConversation, onSetupAgent }: {
   readonly agents: readonly AgentDescriptor[];
   readonly agent: AgentDescriptor | null;
   readonly hasConversation: boolean;
@@ -103,7 +103,7 @@ export function ComposerAgentControls({ agents, agent, hasConversation, enabled,
           const ready = entries.some(entry => entry.availability.kind === 'ready');
           const unavailable = entries.find(entry => entry.availability.kind === 'unavailable');
           const reason = unavailable?.availability.kind === 'unavailable' ? unavailable.availability.reason : 'Not configured on this host';
-          const setup = kind === 'pi' && !ready ? onSetupPi : undefined;
+          const setup = kind === 'pi' && !ready ? onSetupAgent : undefined;
           return <button data-openpane-part="button" type="button" key={kind} className="composer-picker-option" disabled={!ready && !setup} aria-label={`${harnessLabels[kind]}${ready ? '' : setup ? ', set up OpenCode Go' : ', unavailable'}`} title={ready ? undefined : reason} onClick={() => {
             if (setup) { close(); setup(); }
             else setPicker({ kind: 'model', harness: kind });

@@ -11,7 +11,7 @@ export { stageLocalExperience } from '../../apps/desktop/dist/application/experi
 export class WindowRuntime extends Runtime {
   constructor(context, dependencies = {}) {
     super({ reload: () => window.location.reload(), port: context.role === 'browser' ? null : new DesktopWindowPort(context), requestUi: requestLocalUi,
-      compatibility: SOLO_CLIENT_COMPATIBILITY, presentation: localAgentPresentation, createSource: options => localConversationSource(createBrowserConnection(options)), ...dependencies });
+      compatibility: SOLO_CLIENT_COMPATIBILITY, presentation: localAgentPresentation, createSource: options => localConversationSource(createBrowserConnection(options), requestLocalUi), ...dependencies });
   }
 }
 // Partial runtime spies bypass the constructor and still need the reference storage port.

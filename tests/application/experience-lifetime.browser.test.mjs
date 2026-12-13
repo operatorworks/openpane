@@ -5,7 +5,7 @@ import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 import { root } from './browser-support.mjs';
 
-for (const strict of [false, true]) test(`an active appearance loads its stylesheet and releases its connection (StrictMode ${strict})`, async t => {
+for (const strict of [false, true]) for (const missingStylesheet of [false, true]) test(`an active appearance requires its stylesheet and releases its connection (StrictMode ${strict}, missing stylesheet ${missingStylesheet})`, async t => {
   const stylesheet = '[data-openpane-part="header"] { background-color:#abcdef; }';
   const asset = { name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(stylesheet), sha256: createHash('sha256').update(stylesheet).digest('hex') };
   const bundle = await build({ stdin: { resolveDir:root,loader:'tsx',contents: `
@@ -16,10 +16,10 @@ for (const strict of [false, true]) test(`an active appearance loads its stylesh
       presentation:{home:{kind:'stack',panes:['conversation']},transcript:'lines',navigation:'rail',chats:'inline',chatWindow:{width:640,height:720,titlebar:'native',title:'conversation'}},stylesheet:'style.css',assets:[${JSON.stringify(asset)}] });
     const state = { version:1,change:1,selection:{revision:1,deliveryGeneration:1,selected:{kind:'experience',digest},previousHealthy:{kind:'builtin'}},bundle:{digest,manifest},envelope:null,transitions:[],fault:null,display:null };
     const snapshot = {deliveryContext:null,state,diagnostic:null,localBuiltin:false,confirmedGeneration:null,displayView:{kind:'none'}};
-    globalThis.paints = 0; globalThis.closes = 0;
-    const connection = {getSnapshot:()=>snapshot,subscribe:()=>()=>{},start(){},close(){globalThis.closes++;},selectScope(){},refreshDisplay(){},async restore(){},async rendered(){globalThis.paints++;},async failed(_state,reason){throw new Error(reason);}};
+    globalThis.paints = 0; globalThis.closes = 0; globalThis.failures = [];
+    const connection = {getSnapshot:()=>snapshot,subscribe:()=>()=>{},start(){},close(){globalThis.closes++;},selectScope(){},refreshDisplay(){},async restore(){},async rendered(){globalThis.paints++;},async failed(_state,reason){globalThis.failures.push(reason);}};
     const owner = createRoot(document.getElementById('root'));
-    const view = <ExperienceScope connection={connection}><button data-openpane-essential="new-chat">New chat</button></ExperienceScope>;
+    const view = <ExperienceScope connection={connection} {...(${missingStylesheet} ? {stageExperience:async()=>null} : {})}><button data-openpane-essential="new-chat">New chat</button></ExperienceScope>;
     owner.render(${strict} ? <React.StrictMode>{view}</React.StrictMode> : view);
     globalThis.unmount = () => owner.unmount();
   ` },bundle:true,write:false,outfile:'lifetime.js',jsx:'automatic' });
@@ -32,7 +32,17 @@ for (const strict of [false, true]) test(`an active appearance loads its stylesh
     return route.fulfill({ contentType: path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html',body:
       path.startsWith('/ui-assets/') ? stylesheet : path === '/lifetime.js' ? js : path === '/lifetime.css' ? css : '<!doctype html><link rel="stylesheet" href="/lifetime.css"><div id="root"></div><script src="/lifetime.js"></script>' });
   });
-  await page.goto('http://localhost/'); await page.waitForFunction(() => globalThis.paints > 0);
+  await page.goto('http://localhost/');
+  if (missingStylesheet) {
+    await page.waitForFunction(() => globalThis.failures.length > 0);
+    assert.match((await page.evaluate(() => globalThis.failures))[0], /stylesheet was not staged/);
+    assert.equal(await page.evaluate(() => globalThis.paints), 0);
+    assert.equal(assets.length, 0);
+    await page.evaluate(() => globalThis.unmount());
+    assert.equal(await page.evaluate(() => globalThis.closes), 1);
+    return;
+  }
+  await page.waitForFunction(() => globalThis.paints > 0);
   assert.ok(assets.length > 0);
   assert.equal(await page.locator('link[href^="/ui-assets/"][media="all"]').count(), 1);
   assert.equal(await page.evaluate(() => globalThis.closes),0);

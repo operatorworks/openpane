@@ -19,8 +19,8 @@ const container = document.getElementById('root');
 if (!container) throw new Error('Browser development root container is missing');
 const root = createRoot(container);
 void loadWindowContext().then(context => {
-  const runtime = new WindowRuntime({ reload: () => window.location.reload(), storage: browserWindowStorage, requestUi: requestLocalUi, compatibility: SOLO_CLIENT_COMPATIBILITY, presentation: localAgentPresentation, createSource: options => localConversationSource(createBrowserConnection(options)), port: context.role === 'browser' ? null : new DesktopWindowPort(context) });
-  root.render(<WindowApplication brand="OpenPane" settingsExtras={providerSettings} AgentControls={ComposerAgentControls} stageExperience={stageLocalExperience} runtime={runtime} customizations={customization} artifact={<ArtifactIdentity />} />);
+  const runtime = new WindowRuntime({ reload: () => window.location.reload(), storage: browserWindowStorage, requestUi: requestLocalUi, compatibility: SOLO_CLIENT_COMPATIBILITY, presentation: localAgentPresentation, createSource: options => localConversationSource(createBrowserConnection(options), requestLocalUi), port: context.role === 'browser' ? null : new DesktopWindowPort(context) });
+  root.render(<WindowApplication fileExport={context.role === 'browser' ? 'download' : 'copy-only'} brand="OpenPane" settingsExtras={providerSettings} AgentControls={ComposerAgentControls} stageExperience={stageLocalExperience} runtime={runtime} customizations={customization} artifact={<ArtifactIdentity />} />);
 }).catch(error => {
   root.render(<main><h1>Window unavailable</h1><p role="alert">{error instanceof Error ? error.message : String(error)}</p>
     <p>This window could not register with the host. Saved work is preserved.</p><button type="button" onClick={() => window.location.reload()}>Retry window registration</button></main>);

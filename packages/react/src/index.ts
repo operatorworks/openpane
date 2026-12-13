@@ -20,3 +20,6 @@ export type { ConversationSource, ConversationSourcePort, ConversationAuthority,
 export { browserWindowStorage } from './application/window-storage.js';
 export type { WindowStoragePort, WindowViewStorage } from './application/window-storage.js';
 export type { DesktopWindowPort, DesktopWindowContext } from './application/window-context.js';
+
+export type { ExperienceStager } from './application/ExperienceScope.js';
+export type { ComposerAgentControlsProps } from './application/ComposerAgentControls.js';
