@@ -325,8 +325,8 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node ../../scripts/build-react-package.mjs",
-    "check": "tsc -p tsconfig.json --noEmit"
+    "build": "tsc -p tsconfig.pure.json --noEmit && tsc -p tsconfig.json && node ../../scripts/build-react-package.mjs",
+    "check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.pure.json --noEmit"
   },
   "dependencies": {
     "@openpane/core": "0.0.0",
@@ -357,6 +357,9 @@
       "optional": true
     },
     "@types/react-dom": {
+      "optional": true
+    },
+    "react-dom": {
       "optional": true
     }
   },

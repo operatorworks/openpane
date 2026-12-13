@@ -10,9 +10,7 @@
     }
   },
   "files": [
-    "dist",
-    "src/styles.css",
-    "src/generated/default-colors.css"
+    "dist"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.native.json",

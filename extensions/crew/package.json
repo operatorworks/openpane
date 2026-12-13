@@ -25,11 +25,11 @@
     "@ag-ui/core": "file:../../vendor/ag-ui/ed2c1d5b63299d3f08676a1418cc2640bbe55fd1/ag-ui-core-1.0.4.tgz",
     "@ag-ui/encoder": "file:../../vendor/ag-ui/ed2c1d5b63299d3f08676a1418cc2640bbe55fd1/ag-ui-encoder-1.0.4.tgz",
     "@ag-ui/proto": "file:../../vendor/ag-ui/ed2c1d5b63299d3f08676a1418cc2640bbe55fd1/ag-ui-proto-1.0.4.tgz",
-    "@openpane/core": "0.0.0",
-    "@openpane/react": "0.0.0"
+    "@openpane/core": "0.0.0"
   },
   "peerDependencies": {
-    "react": "19.3.1"
+    "react": "19.3.1",
+    "@openpane/react": "0.0.0"
   },
   "openpane": {
     "extension": {
@@ -53,6 +53,9 @@
   },
   "peerDependenciesMeta": {
     "react": {
+      "optional": true
+    },
+    "@openpane/react": {
       "optional": true
     }
   }

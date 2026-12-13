@@ -6,5 +6,8 @@
     ],
     "jsx": "react-jsx"
   },
-  "files": []
+  "files": [
+    "src/sdk/react.ts",
+    "src/theme.tsx"
+  ]
 }

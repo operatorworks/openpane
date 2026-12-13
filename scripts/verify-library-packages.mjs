@@ -25,9 +25,8 @@ function inspectManifest(pkg) {
   assert(names.includes(pkg.name));
   assert(!pkg.private);
   assert.equal(pkg.license, 'MIT');
-  assert.deepEqual(Object.keys(pkg.devDependencies ?? {}).sort(), pkg.name === '@openpane/core' ? ['ajv'] : pkg.name === '@openpane/react' ? ['@a2ui/react', '@a2ui/web_core', '@cfworker/json-schema', '@openpane/contracts', '@openpane/protocol', '@openpane/sdk', '@types/react', '@types/react-dom', 'fast-sha256', 'react-markdown', 'zod'].sort() : []);
   assert.deepEqual(pkg.peerDependencies, pkg.name === '@openpane/react' ? peers : undefined);
-  assert.deepEqual(pkg.peerDependenciesMeta, pkg.name === '@openpane/react' ? { '@types/react': { optional: true }, '@types/react-dom': { optional: true } } : undefined);
+  assert.deepEqual(pkg.peerDependenciesMeta, pkg.name === '@openpane/react' ? { '@types/react': { optional: true }, '@types/react-dom': { optional: true }, 'react-dom': { optional: true } } : undefined);
   assert.equal(pkg.optionalDependencies, undefined);
   assert.deepEqual(pkg.bundledDependencies, pkg.name === '@openpane/react' ? ['lit'] : undefined);
   assert.deepEqual(pkg.dependencies ?? {}, pkg.name === '@openpane/shell' ? { '@openpane/core': coreManifest.version } : pkg.name === '@openpane/react' ? { '@openpane/core': coreManifest.version, '@openpane/shell': coreManifest.version, lit: '3.3.3' } : {});

@@ -20,14 +20,17 @@
     "@openpane/contracts": "0.0.0",
     "@openpane/sdk": "0.0.0",
     "zod": "4.6.6",
-    "@openpane/core": "0.0.0",
-    "@openpane/react": "0.0.0"
+    "@openpane/core": "0.0.0"
   },
   "peerDependencies": {
-    "react": "19.3.1"
+    "react": "19.3.1",
+    "@openpane/react": "0.0.0"
   },
   "peerDependenciesMeta": {
     "react": {
+      "optional": true
+    },
+    "@openpane/react": {
       "optional": true
     }
   },
