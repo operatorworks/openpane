@@ -418,3 +418,42 @@ test('unproven guardian cleanup is distinct and blocks another spawn until depar
   assert.equal(spawns, 1);
   departed = true; assert.equal((await runPup('fixture', [], options)).kind, 'completed'); assert.equal(spawns, 2);
 });
+
+for (const code of [null, 11]) test(`guardian admission remains fenced throughout group drain (exit ${code})`, async t => {
+  const childProcess = (await import('node:child_process')).default, fs = (await import('node:fs/promises')).default;
+  const { EventEmitter } = await import('node:events'), { PassThrough } = await import('node:stream');
+  const { syncBuiltinESMExports } = await import('node:module');
+  let spawns = 0, departed = false;
+  t.mock.method(childProcess, 'spawn', () => {
+    spawns++; const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), stdio: [null, null, null, new PassThrough()], kill() {} });
+    queueMicrotask(() => { child.stdio[3].emit('data', Buffer.from('987654\n')); child.emit('close', departed ? 0 : code, departed || code !== null ? null : 'SIGKILL'); }); return child;
+  });
+  t.mock.method(process, 'kill', () => { if (departed) throw Object.assign(new Error('Gone'), { code: 'ESRCH' }); return true; });
+  t.mock.method(fs, 'readdir', () => departed ? Promise.resolve([]) : new Promise(() => {}));
+  syncBuiltinESMExports();
+  let settled = false;
+  const first = runPup('fixture', [], { signal: new AbortController().signal }).then(result => { settled = true; return result; });
+  t.after(async () => { departed = true; await first; await runPup('fixture', [], { signal: new AbortController().signal }); t.mock.restoreAll(); syncBuiltinESMExports(); });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(settled, false, 'a retryable outcome waits for proven group departure');
+  const abort = new AbortController(), start = Date.now();
+  const waiting = runPup('fixture', [], { signal: abort.signal }); setTimeout(() => abort.abort(), 20);
+  assert.deepEqual(await waiting, { kind: 'failed', reason: 'cancelled' });
+  assert.ok(Date.now() - start < 500, 'cancellation interrupts admission cleanup');
+  assert.deepEqual(await runPup('fixture', [], { signal: new AbortController().signal, timeoutMs: 30 }), { kind: 'failed', reason: 'pup-timeout' });
+  assert.equal(spawns, 1, 'no guardian spawns during cleanup');
+  departed = true;
+  assert.ok(['pup-failed', 'pup-cleanup-pending'].includes((await first).reason));
+});
+
+test('a reused Linux group leader cannot retain an old cleanup fence', async t => {
+  const { drainKilledGroup } = await import('../../apps/host/build/tsc/ui-pup-process.js');
+  const fs = (await import('node:fs/promises')).default, { syncBuiltinESMExports } = await import('node:module');
+  t.mock.method(process, 'kill', () => true);
+  t.mock.method(fs, 'readdir', async () => ['987654']);
+  const fields = ['S', '1', '987654', ...Array(16).fill('0'), '200'];
+  t.mock.method(fs, 'readFile', async () => '987654 (fixture) ' + fields.join(' '));
+  syncBuiltinESMExports(); t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  assert.equal(await drainKilledGroup(987654, 50, '100'), true);
+  assert.equal(await drainKilledGroup(987654, 50, '200'), false, 'the original live group still blocks admission');
+});
