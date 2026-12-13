@@ -46,6 +46,7 @@ test('working preview connects to a real recorded host, keeps manual reload and 
   const entry = join(directory, 'desktop/index.tsx'), css = join(directory, 'desktop/review.css');
   const running = await preview(t, directory, host, { useDefaultPort: true });
   const page = await previewPage(host, running), operations = [], navigations = [];
+  assert.equal(await page.getByText('UI service unavailable', { exact: true }).count(), 0, 'preview does not start an unavailable host appearance transport');
   assert.deepEqual(await page.locator('.desktop-shell').evaluate(node => ({
     color: getComputedStyle(node).color, background: getComputedStyle(node).backgroundColor,
   })), { color: 'rgb(32, 36, 44)', background: 'rgb(248, 249, 251)' }, 'preview loads the same painted builtin shell styles as the ordinary browser bootstrap');
