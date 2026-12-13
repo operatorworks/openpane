@@ -2840,11 +2840,12 @@ test('injected controller source policy rejects send before draft, outbox or fro
   await store.setDraft('Keep the injected-policy draft');
   const durableBefore = structuredClone(f.drafts.get('original-view/host/conversation'));
   const capturedBefore = f.app.getSnapshot().capturedSends;
+  const capturesBefore = captures;
   await assert.rejects(store.send(), error => error.kind === 'unavailable' && error.feature === 'send');
   assert.equal(store.getSnapshot().draft, 'Keep the injected-policy draft');
   assert.deepEqual(store.getSnapshot().outbox, []);
   assert.equal(f.submitted.length, 0);
-  assert.equal(captures, 0);
+  assert.equal(captures, capturesBefore);
   assert.deepEqual(f.app.getSnapshot().capturedSends, capturedBefore);
   assert.deepEqual(f.drafts.get('original-view/host/conversation'), durableBefore);
 });
