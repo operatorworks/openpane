@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -23,6 +24,8 @@ test('core apps, packages, scripts and templates name no bundled service and the
       ':(exclude)scripts/lib/library-boundaries.mjs'), '', service);
   }
   assert.match(grep('crew', '--', 'scripts/lib/library-boundaries.mjs'), /serviceDependency/, 'the only implementation exception is the unpublished verification policy');
+  const policy = readFileSync(new URL('../../../../scripts/lib/library-boundaries.mjs', import.meta.url), 'utf8').replace(/^export const serviceDependency =.*$/mu, '');
+  for (const service of ['crew', 'coworker', 'crabber']) assert.equal(new RegExp(service, 'iu').test(policy), false, 'only the inventory declaration may name a service');
   assert.match(grep('crew', '--', 'packages/adapter-tests/tests/types.test.mjs'), /example\.crew/, 'the search finds the one excluded fixture');
   assert.equal(grep('openbot', '--', '.', ':(exclude)docs/extensions/provider-contract.md',
     ':(exclude)tests/extensions/providers/conformance/boundaries.test.mjs'), '');

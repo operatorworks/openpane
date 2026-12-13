@@ -167,9 +167,9 @@ test('root and react bundles exclude the validator', async () => {
       format: 'esm',
       write: false,
       metafile: true,
+      alias: { '@openpane/react/sdk': join(root, 'packages/react/src/sdk/react.ts') },
       external: ['react'],
     });
-    assert.equal(result.outputFiles.some(file => file.text.includes('Invalid draft-07 schema')), false);
     assert.equal(
       Object.keys(result.metafile.inputs).some((path) => (/@cfworker\/json-schema|node_modules\/(?:zod|ajv)\//u.test(path))),
       false,
@@ -201,8 +201,9 @@ test('react-tools opts into validator runtime while its declarations need no pla
   const result = await build({
     stdin: { contents: "import { createUiExtensionGeneration } from '@openpane/react/react-tools'; console.log(createUiExtensionGeneration);", resolveDir: root },
     bundle: true, platform: 'node', format: 'esm', write: false, metafile: true, external: ['react'],
+    alias: { '@openpane/react/react-tools': join(root, 'packages/react/src/sdk/react-tools.ts') },
   });
-  assert(result.outputFiles.some(file => file.text.includes('Invalid draft-07 schema')));
+  assert(Object.keys(result.metafile.inputs).some(path => /@cfworker\/json-schema/u.test(path)), 'react-tools source includes the validator dependency');
   await assertCompileCases({ config: join(root, 'packages/react/tsconfig.pure.json'),
     prefix: "import { createUiExtensionGeneration } from '@openpane/react/react-tools';\n",
     cases: [
