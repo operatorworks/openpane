@@ -1,4 +1,4 @@
-import { record, boundedText, count, utf8Bytes } from '@openpane/contracts/decode';
+import { record, boundedText, count, utf8Bytes } from '@openpane/core/decode';
 
 export const METRICS_CARD_LIMITS = { bytes: 65_536, series: 8, points: 400, label: 200, query: 4096 } as const;
 export interface MetricsCardV1 {

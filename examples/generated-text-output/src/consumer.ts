@@ -2,9 +2,9 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createProviderRegistry, openLocalHost } from '@openpane/host';
 import { loadServerExtension } from '@openpane/host/extensions';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { EXTENSION_SDK_VERSION } from '@openpane/sdk';
-import type { ConversationScope, OutputId } from '@openpane/contracts';
+import type { ConversationScope, OutputId } from '@openpane/core';
 
 export async function openReportExample(options: { hostPath: string; scope: ConversationScope }) {
   const loaded = await loadServerExtension({ directory: resolve(dirname(fileURLToPath(import.meta.url)), '..'),

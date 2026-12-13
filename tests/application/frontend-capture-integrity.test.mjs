@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SqliteStore } from '../../packages/host/dist/sqlite-store.js';
 import { budgets } from '../../packages/host/dist/durable-model.js';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { png } from '../host/image-fixtures.mjs';
 import { Worker } from 'node:worker_threads';
 import { join } from 'node:path';
@@ -95,7 +95,7 @@ const admissionWorker = `
   }
   const { SqliteStore } = await import(workerData.store);
   const { budgets } = await import(workerData.model);
-  const { transcriptProjection } = await import('@openpane/contracts/conversation');
+  const { transcriptProjection } = await import('@openpane/core/conversation');
   const store = new SqliteStore(workerData.path, transcriptProjection, budgets());
   parentPort.postMessage({ ready: true });
   parentPort.once('message', () => {

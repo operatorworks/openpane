@@ -1,9 +1,9 @@
 import { A2uiSurface } from '@a2ui/react';
 import { MessageProcessor } from '@a2ui/web_core';
-import { a2uiBindingValue, a2uiSnapshot, decodeA2uiSnapshot, encodeA2uiAction } from '@openpane/contracts/a2ui';
-import type { A2uiSurface as SurfaceState } from '@openpane/contracts/a2ui';
-import { canonicalJson } from '@openpane/contracts';
-import type { DisplayPublication } from '@openpane/contracts';
+import { a2uiBindingValue, a2uiSnapshot, decodeA2uiSnapshot, encodeA2uiAction } from '@openpane/core/a2ui';
+import type { A2uiSurface as SurfaceState } from '@openpane/core/a2ui';
+import { canonicalJson } from '@openpane/core';
+import type { DisplayPublication } from '@openpane/core';
 import { ServiceError } from '@openpane/contracts/service';
 import type { A2uiActionRequest, A2uiActionResult } from '@openpane/contracts/service';
 import { Component, useLayoutEffect, useRef, useState } from 'react';

@@ -30,7 +30,8 @@
   },
   "dependencies": {
     "@openpane/contracts": "0.0.0",
-    "fast-sha256": "1.3.0"
+    "fast-sha256": "1.3.0",
+    "@openpane/core": "0.0.0"
   },
   "peerDependencies": {
     "react": "^19.3.0"

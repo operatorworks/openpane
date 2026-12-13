@@ -1,5 +1,5 @@
-import { parseEditorBinding } from '@openpane/contracts';
-import type { EditorBinding } from '@openpane/contracts';
+import { parseEditorBinding } from '@openpane/core';
+import type { EditorBinding } from '@openpane/core';
 import { openViewDatabase } from './browser-storage.js';
 import { editorBindingKey } from './editor-bindings.js';
 import { nativeEditorOriginKey, nativeEditorOriginMatches, parseNativeEditorOrigin } from './native-editor-origin-records.js';

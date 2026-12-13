@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { canonicalPaletteText, paletteRoles, palettes, starterPalette } from '@openpane/theme';
+import { canonicalPaletteText, paletteRoles, palettes, starterPalette } from '@openpane/core/tokens';
 import { fixture, connected, draft, wait, customRuntime } from './browser-support.mjs';
 import { paletteForTest } from './palette-test-support.mjs';
 const settings = page => page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Settings', exact: true }).click();

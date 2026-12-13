@@ -1,6 +1,6 @@
 import type { ServiceMetadata } from '@openpane/contracts/service';
 import type { FrontendJournal, FrontendRecoveryReference } from '@openpane/client';
-import type { ConversationScope } from '@openpane/contracts';
+import type { ConversationScope } from '@openpane/core';
 import type { OwnedViewStorage } from './view-state.js';
 import { SupersededDraftsError } from './view-state.js';
 import type { FrontendSends } from './frontend-sends.js';

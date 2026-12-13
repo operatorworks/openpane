@@ -1,4 +1,4 @@
-import { record } from '@openpane/contracts/decode';
+import { record } from '@openpane/core/decode';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';

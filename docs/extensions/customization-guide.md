@@ -20,7 +20,7 @@ Open **Settings → Appearance**. Select System, Light or Dark. System follows O
 
 **Export starter palette** gives you a complete pair based on builtin colors. The template also contains [review-palette.json](../../templates/customization/review-palette.json). The namespace/name declared in an imported file are metadata, not verified publisher identity. The digest identifies content, not safety or authorship.
 
-Palette exchange uses the [OpenPane DTCG 2025.10 color profile](../../packages/theme/tokens/README.md). The profile requires both modes and all twelve roles, with opaque sRGB values. The label is trimmed and normalized to NFC. Namespace and name must each start with a lowercase ASCII letter and contain 1–32 lowercase letters, digits or hyphens.
+Palette exchange uses the [OpenPane DTCG 2025.10 color profile](../../packages/core/tokens/README.md). The profile requires both modes and all twelve roles, with opaque sRGB values. The label is trimmed and normalized to NFC. Namespace and name must each start with a lowercase ASCII letter and contain 1–32 lowercase letters, digits or hyphens.
 
 To use a hex color in the starter document, convert each red, green and blue byte to decimal and divide by 255. For example, `#236648` gives `[0.13725490196078433, 0.4, 0.2823529411764706]` for `components`.
 

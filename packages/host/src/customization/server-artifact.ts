@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lstat, readFile, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { count, hex, nonempty, record } from '@openpane/contracts/decode';
+import { count, hex, nonempty, record } from '@openpane/core/decode';
 import { parseExtensionManifest, type ExtensionManifest } from '@openpane/sdk';
 import { commitId, containedPath, CustomizationError, identity, serverCatalogFile, supportedPackageManager } from './contract.js';
 import { sourceFile, treeIdentity, type SourceFile } from './repository.js';

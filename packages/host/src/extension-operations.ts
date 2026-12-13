@@ -1,4 +1,4 @@
-import { record } from '@openpane/contracts/decode';
+import { record } from '@openpane/core/decode';
 import { parseExtensionCallValue } from '@openpane/contracts/service';
 import type { ExtensionCallFailure, ExtensionCallValue } from '@openpane/contracts/service';
 

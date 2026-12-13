@@ -20,7 +20,7 @@ test('packed Crew example imports all exports with the retained SDK archive', t 
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const root = fileURLToPath(new URL('../../../', import.meta.url));
   const env = { ...process.env, npm_config_cache: join(directory, 'cache') };
-  const archives = ['packages/contracts', 'packages/protocol', 'packages/sdk', 'extensions/crew'].map(path => {
+  const archives = ['packages/core', 'packages/contracts', 'packages/protocol', 'packages/sdk', 'extensions/crew'].map(path => {
     const [packed] = JSON.parse(execFileSync('npm', ['pack', `./${path}`, '--pack-destination', directory, '--json', '--ignore-scripts'], { cwd: root, env, encoding: 'utf8' }));
     if (path === 'extensions/crew') {
       const paths = packed.files.map(file => file.path);

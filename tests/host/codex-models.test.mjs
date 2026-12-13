@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { createCodexDriver, openLocalHost } from '@openpane/host';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { command, scope, snapshot } from './fixture.mjs';
 import { png } from './image-fixtures.mjs';
 

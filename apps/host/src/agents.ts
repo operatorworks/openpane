@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { canonicalJson } from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
 import { CLAUDE_SDK_CHAT_LABELS, CLAUDE_SDK_RUNTIMES, CODEX_RUNTIME, CODEX_SDK_CHAT_LABEL, CODEX_SDK_MODEL, CODEX_SDK_RUNTIME, PI_CHAT_LABEL, PI_RUNTIME, RECORDED_RUNTIME } from '@openpane/contracts/compatibility';
 import type { AgentDescriptor, NativeAgentDescriptor } from '@openpane/contracts/service';
 import { codexInstallationModel, providerInstallationKey, providerUnavailableReasons } from '@openpane/host';

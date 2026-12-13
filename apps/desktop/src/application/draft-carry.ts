@@ -1,6 +1,6 @@
-import { count, identifier, record } from '@openpane/contracts/decode';
-import { canonicalJson, parseEditorBinding, parseScope, sameScope } from '@openpane/contracts';
-import type { ConversationScope } from '@openpane/contracts';
+import { count, identifier, record } from '@openpane/core/decode';
+import { canonicalJson, parseEditorBinding, parseScope, sameScope } from '@openpane/core';
+import type { ConversationScope } from '@openpane/core';
 import { openViewDatabase } from './browser-storage.js';
 import { editorBindingKey } from './editor-bindings.js';
 import { carryKey as key, carryTargetKey as targetKey, carryPrefix as prefix, namedCarry, parseCarry, keyedCarry, readKeptDraft, carryEpochKey, carryRequestEpoch, keptDraftKey, keptDraftCarry } from './draft-carry-records.js';

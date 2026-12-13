@@ -1,10 +1,10 @@
 import type { V1Command } from './provider-commands.js';
 import { randomUUID } from 'node:crypto';
 import { piInstallation } from './native-installations.js';
-import { identifier, record } from '@openpane/contracts/decode';
-import { canonicalJson } from '@openpane/contracts';
-import type { ConversationScope } from '@openpane/contracts';
-import type { RunOutcome, TranscriptEvent } from '@openpane/contracts/conversation';
+import { identifier, record } from '@openpane/core/decode';
+import { canonicalJson } from '@openpane/core';
+import type { ConversationScope } from '@openpane/core';
+import type { RunOutcome, TranscriptEvent } from '@openpane/core/conversation';
 import type { NativeDispatchObservation } from '@operatorworks/switchboard';
 import { createPiRuntime } from '@openpane/switchboard-pi/pi';
 import type { PiEvent, PiSession, PiTerminal } from '@openpane/switchboard-pi/pi';

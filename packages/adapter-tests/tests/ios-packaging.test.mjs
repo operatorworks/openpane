@@ -24,7 +24,7 @@ test('iOS type declarations and native package use the same locked runtime versi
   }
   assert.equal(native.engines.node, read('.node-version').trim());
   assert.equal(`npm@${native.engines.npm}`, json('package.json').packageManager);
-  for (const dependency of ['@openpane/theme', '@openpane/ui-primitives']) {
+  for (const dependency of ['@openpane/core', '@openpane/theme', '@openpane/ui-primitives']) {
     assert.equal(platform.dependencies[dependency], json(`packages/${dependency.slice('@openpane/'.length)}/package.json`).version);
     assert.equal(json('package-lock.json').packages['apps/ios'].dependencies[dependency], platform.dependencies[dependency]);
   }
@@ -60,6 +60,8 @@ test('native build source snapshots track build inputs and ignore unrelated revi
   try {
     mkdirSync(join(fixture, 'apps/ios/native'), { recursive: true });
     mkdirSync(join(fixture, 'reviews'));
+    mkdirSync(join(fixture, 'packages/core/src'), { recursive: true });
+    writeFileSync(join(fixture, 'packages/core/src/tokens.ts'), 'initial');
     writeFileSync(join(fixture, 'apps/ios/native/common.sh'), read('apps/ios/native/common.sh'));
     writeFileSync(join(fixture, 'apps/ios/native/input.txt'), 'initial');
     writeFileSync(join(fixture, 'README.md'), 'initial');
@@ -75,6 +77,9 @@ test('native build source snapshots track build inputs and ignore unrelated revi
     writeFileSync(join(fixture, 'README.md'), 'unrelated change');
     writeFileSync(join(fixture, 'reviews/result.md'), 'unrelated review');
     assert.equal(snapshot(), before);
+    writeFileSync(join(fixture, 'packages/core/src/tokens.ts'), 'changed core build input');
+    assert.notEqual(snapshot(), before);
+    writeFileSync(join(fixture, 'packages/core/src/tokens.ts'), 'initial');
     writeFileSync(join(fixture, 'apps/ios/native/input.txt'), 'changed build input');
     assert.notEqual(snapshot(), before);
     writeFileSync(join(fixture, 'apps/ios/native/input.txt'), 'initial');

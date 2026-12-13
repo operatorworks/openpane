@@ -1,5 +1,5 @@
-import type { ConversationPort } from '@openpane/contracts';
-import type { Transcript, TranscriptEvent } from '@openpane/contracts/conversation';
+import type { ConversationPort } from '@openpane/core';
+import type { Transcript, TranscriptEvent } from '@openpane/core/conversation';
 import type { ServicePull } from '@openpane/contracts/service';
 import { ServiceError } from '@openpane/contracts/service';
 import { ServiceFeed } from './feeds.js';

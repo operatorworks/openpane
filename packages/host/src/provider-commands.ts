@@ -1,7 +1,7 @@
 import { aguiInput, assertOfferSuffix } from './agui-input.js';
-import { canonicalJson, copyJson, parseRunIdentity, parsePermissionScope } from '@openpane/contracts';
-import type { ClientCommand, ConversationScope, Json, RunIdentity, PermissionScope, FrontendOffer, OfferedCommand } from '@openpane/contracts';
-import { identifier, record } from '@openpane/contracts/decode';
+import { canonicalJson, copyJson, parseRunIdentity, parsePermissionScope } from '@openpane/core';
+import type { ClientCommand, ConversationScope, Json, RunIdentity, PermissionScope, FrontendOffer, OfferedCommand } from '@openpane/core';
+import { identifier, record } from '@openpane/core/decode';
 import type { ConversationRef, ConversationRefKind, ProviderConversation, ProviderInstance } from '@openpane/sdk';
 import { creationBinding, providerCreation, providerIdentity } from './provider-creation.js';
 import type { ProviderCreation, ProviderInstallation } from './provider-creation.js';

@@ -13,7 +13,7 @@ The host's recorded Switchboard driver remains a separate integration.
 | --- | --- |
 | `backendProviderContractVersion` | Literal `1`, required as `apiVersion` on providers and connection requests. |
 | `ProviderModel` | JSON-compatible semantic `request`, opaque `cursor`, projected `state`, and `event` types. Declare object payloads as type aliases. Interfaces without an index signature do not satisfy the `Json` constraint. |
-| `Json` | Canonical JSON-compatible value type re-exported from `@openpane/contracts`. |
+| `Json` | Canonical JSON-compatible value type exported from `@openpane/core`. |
 | `BackendProvider<M, I>` | Connects one model and installation identity. Returns a `ConnectedProvider` or an explicit failure. |
 | `ProviderInstance<I>` | Namespace, literal installation identity, generation, and provider protocol version. |
 | `CredentialHandle<I>` | Host-scoped opaque handle tied to an instance. Contains no secret bytes. `null` requires an explicit operator-configured unauthenticated installation. |

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { invoke } from '@tauri-apps/api/core';
-import { record } from '@openpane/contracts/decode';
+import { record } from '@openpane/core/decode';
 import './setup.css';
 
 type Storage = 'absent' | 'saved' | 'locked' | 'denied' | 'unavailable';

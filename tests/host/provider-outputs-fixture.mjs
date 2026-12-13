@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createProviderRegistry, openLocalHost } from '@openpane/host';
 import { createServerExtensions } from '@openpane/host/extensions';
 import { EXTENSION_SDK_VERSION } from '@openpane/sdk';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 
 export const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 export const turn = () => new Promise(resolve => setImmediate(resolve));

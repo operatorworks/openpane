@@ -2,11 +2,11 @@ import { UiActionsContext, VisualContext, ExperienceBootstrapContext, Experience
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ThemeScope } from '@openpane/ui-primitives/desktop';
-import { canonicalJson, homePaneOrder, type UiClientSnapshot } from '@openpane/contracts';
+import { canonicalJson, homePaneOrder, type UiClientSnapshot } from '@openpane/core';
 import { UiConnection, type UiTransport } from './ui-connection.js';
 import './experience.css';
 import { homeLayout } from '../shell/home-layout.js';
-import type { HomePaneKind } from '@openpane/contracts';
+import type { HomePaneKind } from '@openpane/core';
 import { DisplayTransportContext } from './display-state.js';
 
 interface InstalledAppearance {

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createCodexDriver, openLocalHost } from '@openpane/host';
 import { createConversationStore } from '@openpane/client';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { budgets } from '../../packages/host/dist/durable-model.js';
 import { until } from '../host/fixture.mjs';
 import { fileURLToPath } from 'node:url';

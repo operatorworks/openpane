@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import Ajv from 'ajv';
-import { parseApplyReceipt, parseExperience, experienceSchema, parseWindowContext, parseUiSelection, parseUiContext, parseUiClientSnapshot } from '@openpane/contracts';
+import { parseApplyReceipt, parseExperience, experienceSchema, parseWindowContext, parseUiSelection, parseUiContext, parseUiClientSnapshot } from '@openpane/core';
 
 export const experience = () => ({ schemaVersion: 2, id: 'messenger-2002', label: 'Messenger',
   theme: { density: 'comfortable', mode: 'system', light: {}, dark: {} },

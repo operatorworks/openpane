@@ -1,10 +1,10 @@
 import { matchesValidatedDelivery } from './ui-connection.js';
 import { carriedDraftText, carryRequestEpoch } from './draft-carry-records.js';
 import { createBrowserConnection } from '@openpane/client/service';
-import { canonicalJson, parseWindowContext, sameScope } from '@openpane/contracts';
-import type { ConversationOpenResult, ConversationScope, PlacementTransition, UiContextV1 } from '@openpane/contracts';
+import { canonicalJson, parseWindowContext, sameScope } from '@openpane/core';
+import type { ConversationOpenResult, ConversationScope, PlacementTransition, UiContextV1 } from '@openpane/core';
 import type { AgentDescriptor } from '@openpane/contracts/service';
-import { count, identifier, record } from '@openpane/contracts/decode';
+import { count, identifier, record } from '@openpane/core/decode';
 import { BrowserViewStorage } from './browser-storage.js';
 import { recordNativeEditorOrigin } from './native-editor-origin.js';
 import { createApplicationController } from './application-controller.js';

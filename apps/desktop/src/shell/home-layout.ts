@@ -1,4 +1,4 @@
-import { HOME_PANE_KINDS, homePaneOrder, type HomeComposition, type HomePaneKind } from '@openpane/contracts';
+import { HOME_PANE_KINDS, homePaneOrder, type HomeComposition, type HomePaneKind } from '@openpane/core';
 import type { CSSProperties } from 'react';
 import type { MainDestination } from './HomeSurface.js';
 

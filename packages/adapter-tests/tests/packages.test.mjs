@@ -5,7 +5,7 @@ import { setImmediate } from 'node:timers/promises';
 import { readFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { contractVersion } from '@openpane/contracts';
+import { contractVersion } from '@openpane/core';
 import { contractVersion as sdkVersion } from '@openpane/sdk';
 import { createEventStream, hostRuntime } from '@openpane/host';
 import { clientPlatform as desktop } from '@openpane/desktop';
@@ -26,7 +26,7 @@ test('emitted workspace packages resolve through public exports', async () => {
   assert.equal(ios, 'ios');
   assert.equal(typeof (await import('@openpane/host/frontend-tools')).frontendToolsFor, 'function');
   await import('@openpane/sdk/react');
-  await import('@openpane/theme');
+  await import('@openpane/core/tokens');
   const { EventType } = await import('@openpane/protocol');
   assert.equal(EventType.TEXT_MESSAGE_END, 'TEXT_MESSAGE_END');
   await import('@openpane/theme/react');
@@ -59,7 +59,7 @@ test('host consumes real Switchboard bounded FIFO observation', async () => {
 });
 
 test('package exports reject private implementation imports', async () => {
-  for (const name of ['@openpane/contracts', '@openpane/protocol', '@openpane/sdk', '@openpane/host', '@openpane/theme', '@openpane/ui-primitives', '@operatorworks/switchboard']) {
+  for (const name of ['@openpane/contracts', '@openpane/protocol', '@openpane/sdk', '@openpane/host', '@openpane/core', '@openpane/shell', '@openpane/theme', '@openpane/ui-primitives', '@operatorworks/switchboard']) {
     await assert.rejects(importHostDependency(`${name}/src/index.js`), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
   }
 });
@@ -71,4 +71,20 @@ test('clients and customization declare no host runtime dependency', async () =>
     assert.equal(dependencies['@openpane/host'], undefined, path);
     assert.equal(dependencies['@operatorworks/switchboard'], undefined, path);
   }
+});
+
+
+test('core root stays independent of generated A2UI catalog and validator', () => {
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { registerHooks } from 'node:module';
+    const loaded = [];
+    registerHooks({ resolve(specifier, context, next) { const result = next(specifier, context); loaded.push(result.url); return result; } });
+    await import('@openpane/core');
+    assert(!loaded.some(url => /a2ui-(?:schema|documents)\\.js$/.test(url)), 'ordinary core import loaded generated A2UI code');
+    await import('@openpane/core/a2ui');
+    assert(loaded.some(url => url.endsWith('/a2ui-schema.js')));
+    assert(loaded.some(url => url.endsWith('/a2ui-documents.js')));
+  `], { cwd: root, encoding: 'utf8', timeout: 10000 });
+  assert.equal(result.status, 0, result.error?.message ?? result.stderr);
 });

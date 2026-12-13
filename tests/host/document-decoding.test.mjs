@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { FeedMismatchError, parseFeedItem } from '@openpane/contracts';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { FeedMismatchError, parseFeedItem } from '@openpane/core';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { parseServicePull, parseServiceResponse } from '@openpane/contracts/service';
 import { createBrowserConnection } from '@openpane/client/service';
 import { fixture as clientFixture } from '../client/support.mjs';

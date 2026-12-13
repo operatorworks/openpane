@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { ExperienceV2 } from '@openpane/contracts';
+import type { ExperienceV2 } from '@openpane/core';
 
 export interface VisualSelection { readonly manifest: ExperienceV2; readonly digest: string }
 export const VisualContext = createContext<VisualSelection | null>(null);

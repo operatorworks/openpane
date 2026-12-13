@@ -38,8 +38,8 @@ components to 128 and JSON and tree depth to 16. Components render plain text,
 ordered layout, semantic controls and packaged images from the closed asset
 manifest. Agents supply neither URLs nor renderer styles.
 
-The contracts package exports `decodeA2uiBatch`, `applyA2uiBatch`,
-`a2uiSnapshot` and `decodeA2uiSnapshot` at `@openpane/contracts/a2ui`. They
+The core package exports `decodeA2uiBatch`, `applyA2uiBatch`,
+`a2uiSnapshot` and `decodeA2uiSnapshot` at `@openpane/core/a2ui`. They
 are usable without React. The portable renderer fixtures pair streams with
 expected tree order, strings, semantic accessibility and event context. The
 host-ingress fixture describes revision, scope, receipt and capacity cases for

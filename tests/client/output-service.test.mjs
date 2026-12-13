@@ -6,7 +6,7 @@ import { setImmediate } from 'node:timers/promises';
 import { createBrowserConnection, ServiceError, ServiceProtocolError } from '@openpane/client/service';
 import { createMacConnection } from '@openpane/client/mac';
 import { createServiceConnection } from '../../packages/client/dist/service-engine.js';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { parseServiceRequest, parseServiceResponse, SERVICE_MAX_RESPONSE_BYTES } from '@openpane/contracts/service';
 
 const scope = { hostId: 'host', conversationId: 'chat' }, outputId = `output-${'a'.repeat(64)}`;

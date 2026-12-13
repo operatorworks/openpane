@@ -1,5 +1,5 @@
-import { conversationLabel, conversationPreview } from '@openpane/contracts/conversation';
-import type { Transcript, TranscriptEvent } from '@openpane/contracts/conversation';
+import { conversationLabel, conversationPreview } from '@openpane/core/conversation';
+import type { Transcript, TranscriptEvent } from '@openpane/core/conversation';
 import { SERVICE_CATALOG_PAGE, SERVICE_SEARCH_EXCERPT_LENGTH } from '@openpane/contracts/service';
 import type { ConversationSearchPage } from '@openpane/contracts/service';
 import type { LocalHost } from '@openpane/host';

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { canonicalJson } from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
 import { createConversationStore } from '@openpane/client';
 import { openLocalHost, createRecordedDriver } from '@openpane/host';
 import { scope, other, installed, projection, deferred } from '../host/fixture.mjs';

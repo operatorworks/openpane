@@ -2,10 +2,10 @@ import { UiRefusal } from './ui-protocol.js';
 import type { UiStore } from './ui-store.js';
 import { frontendToolsFor } from '@openpane/host/frontend-tools';
 import { ContinuationRefused, imageFailure, providerUnavailableReasons } from '@openpane/host';
-import type { ConversationScope } from '@openpane/contracts';
+import type { ConversationScope } from '@openpane/core';
 import type { HostCompatibility } from '@openpane/contracts/compatibility';
-import { conversationPreview } from '@openpane/contracts/conversation';
-import type { Transcript, TranscriptEvent } from '@openpane/contracts/conversation';
+import { conversationPreview } from '@openpane/core/conversation';
+import type { Transcript, TranscriptEvent } from '@openpane/core/conversation';
 import type { ExtensionCallRequest, ExtensionCallValue, ExtensionDescriptor, ServiceRequest, ServiceValueMap } from '@openpane/contracts/service';
 import type { Installation, LocalHost, ConversationInstallation, ProviderInstallation, ProviderStatus, DiscoveredProvider, ProviderCreationOperations, UnavailableProvider } from '@openpane/host';
 import type { Principal } from './principal.js';
@@ -14,7 +14,7 @@ import type { FeedRegistry } from './feed-registry.js';
 import { searchConversations } from './conversation-search.js';
 import { conversationProvider, describeAgent, describeProviderAgent, describeUnavailableProvider } from './agents.js';
 import type { InstalledAgent } from './agents.js';
-import { canonicalJson } from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
 
 type ApiAgentSelection =
   | { readonly kind: 'native'; readonly agents: readonly InstalledAgent[]; readonly defaultInstallation: Installation }

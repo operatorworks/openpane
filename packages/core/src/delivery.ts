@@ -1,5 +1,5 @@
-import { canonicalJson, foldDocument, parseFeedItem, FeedMismatchError, parseReceipt, parseScope, sameScope } from '@openpane/contracts';
-import type { ConversationDocument, ConversationScope, FeedItem, Projection, Receipt } from '@openpane/contracts';
+import { canonicalJson, foldDocument, parseFeedItem, FeedMismatchError, parseReceipt, parseScope, sameScope } from './durable.js';
+import type { ConversationDocument, ConversationScope, FeedItem, Projection, Receipt } from './index.js';
 
 const RETAINED_SEQUENCE_IDENTITIES = 256;
 
@@ -18,6 +18,9 @@ export interface DeliveryState<P> {
   readonly document: ConversationDocument<P>;
   readonly cursor: number | null;
   readonly identities: ReadonlyMap<number, string>;
+}
+export function createDeliveryState<P>(document: ConversationDocument<P>): DeliveryState<P> {
+  return { document, cursor: null, identities: new Map() };
 }
 export function applyDelivery<E, P>(state: DeliveryState<P>, item: FeedItem<E, P>, scope: ConversationScope, projection: Projection<E, P>): DeliveryState<P> {
   let input: FeedItem<E, P>;

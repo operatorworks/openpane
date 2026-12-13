@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import { createTheme, defaultTheme, type Theme, type ThemeOptions } from './index.js';
+import { createTheme, defaultTheme, type Theme, type ThemeOptions } from '@openpane/core/tokens';
 
 const ThemeContext = createContext<Theme | undefined>(undefined);
 export interface ThemeProviderProps extends ThemeOptions {

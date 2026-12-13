@@ -6,7 +6,7 @@ import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { openLocalHost } from '@openpane/host';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { createCodexDriver } from '../../packages/host/dist/codex-driver.js';
 import { command, scope, snapshot as genericSnapshot, until } from './fixture.mjs';
 

@@ -1,8 +1,8 @@
 import { initializeDraft } from './initial-draft.js';
 import { commitCarriedDraft, commitCopiedDraft, commitIncomingCopiedDraft } from './draft-carry-records.js';
-import type { ConversationScope, EditorBinding } from '@openpane/contracts';
-import { parseEditorBinding, parseScope, parseCommand, sameScope } from '@openpane/contracts';
-import { identifier, record } from '@openpane/contracts/decode';
+import type { ConversationScope, EditorBinding } from '@openpane/core';
+import { parseEditorBinding, parseScope, parseCommand, sameScope } from '@openpane/core';
+import { identifier, record } from '@openpane/core/decode';
 import type { DraftStoragePort } from '@openpane/client';
 
 import { activateEditor, conversationLock, editorBindingKey, editorViewKey, readEditorBinding, recoverEditor, transferEditor } from './editor-bindings.js';

@@ -1,9 +1,9 @@
 import { nativeEditorOrigin } from './native-editor-origin.js';
 import { pruneDraftCarryHistory, bindDraftCarry, sourceCarries, keptDraft } from './draft-carry.js';
-import { parseConversationOpenResult } from '@openpane/contracts';
-import type { ConversationOpenResult, ConversationScope, EditorBinding, ExperienceV2 } from '@openpane/contracts';
-import { sameScope } from '@openpane/contracts';
-import { count, identifier, record } from '@openpane/contracts/decode';
+import { parseConversationOpenResult } from '@openpane/core';
+import type { ConversationOpenResult, ConversationScope, EditorBinding, ExperienceV2 } from '@openpane/core';
+import { sameScope } from '@openpane/core';
+import { count, identifier, record } from '@openpane/core/decode';
 import { BrowserViewStorage } from './browser-storage.js';
 import { handoffRevision } from './editor-bindings.js';
 import type { PlacementAcquisition, PlacementPort, PlacementPurpose } from './placement-port.js';

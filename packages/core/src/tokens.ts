@@ -1,4 +1,4 @@
-import type { ExperienceTokens, ExperienceDensity, TextMetrics } from '@openpane/contracts';
+import type { ExperienceTokens, ExperienceDensity, TextMetrics } from './index.js';
 import { palettes, type Appearance, type ThemeColors } from './color-tokens.js';
 export { palettes, type Appearance, type ThemeColors } from './color-tokens.js';
 export * from './palette.js';

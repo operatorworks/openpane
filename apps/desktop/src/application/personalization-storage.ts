@@ -1,5 +1,5 @@
 import { hash } from 'fast-sha256';
-import { canonicalPaletteText, parsePaletteDocument, type PaletteDocument } from '@openpane/theme';
+import { canonicalPaletteText, parsePaletteDocument, type PaletteDocument } from '@openpane/core/tokens';
 import { defaultDesktopPreferences, safeDesktopPreferences, parseDesktopPreferences, parsePaletteDigest, isPaletteDigest, patchDesktopPreferences,
   type DesktopPreferencesV1, type PaletteDigest, type PreferencePatch } from './personalization.js';
 

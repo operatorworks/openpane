@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, unlinkSync } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
 import type { Socket } from 'node:net';
-import { record, identifier, count, hex } from '@openpane/contracts/decode';
+import { record, identifier, count, hex } from '@openpane/core/decode';
 import { SelectionRefusal, parseLiveRequest, parseSelectionQuery, parseSelectionCommand, parseOperationSummary, parseSelectionStatus, parseReceiptChunk, chunkReceipt, RECEIPT_LIMIT, operationId } from './selection-protocol.js';
 import type { SelectionControl, SelectionCommand, LiveRequest, SelectionQuery, OperationSummary, SelectionStatus, ReceiptChunk } from './selection-protocol.js';
 import { parseRefreshReceipt, parseRefreshRequest, RefreshRefusal } from './refresh-jobs.js';

@@ -2,8 +2,8 @@ import { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION } from '@openpane/contracts
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash, webcrypto } from 'node:crypto';
-import { canonicalJson, parseReceipt, parseDecision } from '@openpane/contracts';
-import { record, identifier, count, hex, utf8Bytes } from '@openpane/contracts/decode';
+import { canonicalJson, parseReceipt, parseDecision } from '@openpane/core';
+import { record, identifier, count, hex, utf8Bytes } from '@openpane/core/decode';
 import { BROWSER_RUNTIME, manifestPayload, parseArtifactManifest, artifactIdentityText, assertArtifactId } from '@openpane/contracts/artifact';
 
 const digest = text => createHash('sha256').update(text).digest('hex');

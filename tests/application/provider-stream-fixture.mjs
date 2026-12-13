@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { createBrowserConnection } from '@openpane/client/service';
 import { EXTENSION_SDK_VERSION, backendProviderContractVersion } from '@openpane/sdk';
-import { parseTranscript, transcriptProjection } from '@openpane/contracts/conversation';
+import { parseTranscript, transcriptProjection } from '@openpane/core/conversation';
 
 const artifact = new URL('../../apps/host/build/tsc/artifact.js', import.meta.url).href;
 registerHooks({ resolve(specifier, context, next) {

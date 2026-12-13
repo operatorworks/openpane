@@ -1,11 +1,11 @@
 import type { V1Command } from './provider-commands.js';
 import { randomUUID } from 'node:crypto';
 import { codexInstallation } from './native-installations.js';
-import type { ConversationScope } from '@openpane/contracts';
+import type { ConversationScope } from '@openpane/core';
 import type { NativeDispatchObservation } from '@operatorworks/switchboard';
-import { canonicalJson } from '@openpane/contracts';
-import type { RunOutcome, TranscriptEvent } from '@openpane/contracts/conversation';
-import type { ImageAttachment, ImageId } from '@openpane/contracts/image';
+import { canonicalJson } from '@openpane/core';
+import type { RunOutcome, TranscriptEvent } from '@openpane/core/conversation';
+import type { ImageAttachment, ImageId } from '@openpane/core/image';
 import { nonempty, object } from './codec.js';
 import type { CapturedTarget, CommandResult, HostOutput, Installation, NativeRun, ProviderDriver } from './durable-model.js';
 import { CodexRpc, CodexRpcError } from './codex-rpc.js';

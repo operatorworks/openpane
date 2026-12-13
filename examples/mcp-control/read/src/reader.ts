@@ -1,6 +1,6 @@
-import { parseFeedItem } from '@openpane/contracts';
-import type { ConversationScope } from '@openpane/contracts';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { parseFeedItem } from '@openpane/core';
+import type { ConversationScope } from '@openpane/core';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { parseServiceRequest, parseServiceResponse, SERVICE_MAX_RESPONSE_BYTES } from '@openpane/contracts/service';
 import type { ServiceRequest, ServiceValueMap } from '@openpane/contracts/service';
 import { boundedJson, ReadError } from './host.js';

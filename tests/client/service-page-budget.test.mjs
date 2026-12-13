@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canonicalJson } from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
 import { parseServicePull, SERVICE_EVENT_PAGE } from '@openpane/contracts/service';
 
 const scope = { hostId: 'host', conversationId: 'conversation' };

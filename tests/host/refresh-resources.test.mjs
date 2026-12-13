@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canonicalJson } from '@openpane/contracts';
+import { canonicalJson, JSON_MAX_NODES } from '@openpane/core';
 import { realFixture, request, rows } from './refresh-support.mjs';
-import { syntheticResult, assertFits, assertExceeds, JSON_MAX_NODES } from './refresh-resource-support.mjs';
+import { syntheticResult, assertFits, assertExceeds } from './refresh-resource-support.mjs';
 
 test('valid synthetic metadata history exceeds one JSON budget while each row stays usable', async t => {
   const f = await realFixture(t), evidence = [];

@@ -1,5 +1,5 @@
 import type { NativeRuntimeIdentity } from './compatibility.js';
-import { hex, nonempty, record } from './decode.js';
+import { hex, nonempty, record } from '@openpane/core/decode';
 
 export interface ArtifactAsset {
   readonly path: string;

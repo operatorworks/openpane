@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { palettes } from '@openpane/theme';
+import { palettes } from '@openpane/core/tokens';
 import { ThemeScope } from '@openpane/ui-primitives/desktop';
 
 export function BuiltinColors({ children }: { readonly children: ReactNode }) {

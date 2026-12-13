@@ -1,9 +1,9 @@
 import { useExperience } from './experience-state.js';
-import { createTheme, palettes, type Appearance, type ThemeColors } from '@openpane/theme';
+import { createTheme, palettes, type Appearance, type ThemeColors } from '@openpane/core/tokens';
 import { ThemeProvider, useTheme } from '@openpane/theme/react';
 import { toCssVariables } from '@openpane/ui-primitives/desktop';
-import { canRetryObservation } from '@openpane/contracts';
-import type { ConversationClosure, ObservationStopReason } from '@openpane/contracts';
+import { canRetryObservation } from '@openpane/core';
+import type { ConversationClosure, ObservationStopReason } from '@openpane/core';
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { useConversation } from '@openpane/client/react';
 import type { ConversationActions, ConversationContinuation, OpenConversation, ConversationObservation, PermissionState } from './application-controller.js';

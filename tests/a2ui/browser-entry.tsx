@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { ThemeScope } from '@openpane/ui-primitives/desktop';
-import type { DisplayPublication } from '@openpane/contracts';
+import type { DisplayPublication } from '@openpane/core';
 import { ServiceError } from '@openpane/contracts/service';
 import { ConversationSurface } from '../../apps/desktop/src/application/a2ui/Surface.js';
 import type { DispatchSurfaceAction } from '../../apps/desktop/src/application/a2ui/Surface.js';

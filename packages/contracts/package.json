@@ -4,10 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./conversation": {
-      "types": "./dist/conversation.d.ts",
-      "import": "./dist/conversation.js"
-    },
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
@@ -20,36 +16,19 @@
       "types": "./dist/service.d.ts",
       "import": "./dist/service.js"
     },
-    "./decode": {
-      "types": "./dist/decode.d.ts",
-      "import": "./dist/decode.js"
-    },
     "./artifact": {
       "types": "./dist/artifact.d.ts",
       "import": "./dist/artifact.js"
-    },
-    "./image": {
-      "types": "./dist/image.d.ts",
-      "import": "./dist/image.js"
-    },
-    "./output": {
-      "types": "./dist/output.d.ts",
-      "import": "./dist/output.js"
-    },
-    "./a2ui": {
-      "types": "./dist/a2ui.d.ts",
-      "import": "./dist/a2ui.js"
     }
   },
   "files": [
-    "dist",
-    "a2ui"
+    "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && node a2ui/generate.mjs",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit"
   },
-  "devDependencies": {
-    "ajv": "8.20.0"
+  "dependencies": {
+    "@openpane/core": "0.0.0"
   }
 }

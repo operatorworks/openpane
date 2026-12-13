@@ -1,5 +1,5 @@
 import { hash } from 'fast-sha256';
-import type { OutputRead } from '@openpane/contracts';
+import type { OutputRead } from '@openpane/core';
 import type { ServiceValueMap } from '@openpane/contracts/service';
 export function finishOutputRead(value: ServiceValueMap['output-read']): OutputRead {
   if (value.result.kind !== 'available') return value.result;

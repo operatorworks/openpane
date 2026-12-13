@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseDecision, parseHostEvent, parseReceipt } from '@openpane/contracts';
+import { parseDecision, parseHostEvent, parseReceipt } from '@openpane/core';
 import { parseServiceRequest, parseServiceResponse } from '@openpane/contracts/service';
 import { connected, snapshot as clientSnapshot } from '../client/support.mjs';
 import { empty, fixture, installed, question, run, scope } from './fixture.mjs';

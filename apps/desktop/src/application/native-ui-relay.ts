@@ -1,7 +1,7 @@
 import { validatedDelivery, matchesValidatedDelivery, sameDelivery, sameFailureDelivery } from './ui-connection.js';
-import { parseDelivery, parseUiClientSnapshot, parseUiSelection, parseWindowContext, parseDisplaySubscription, parseDisplayReply, sameScope } from '@openpane/contracts';
-import type { ConversationScope, DisplaySubscription, DeliveryEnvelope, UiClientSnapshot, WindowContext } from '@openpane/contracts';
-import { count, hex, identifier, record } from '@openpane/contracts/decode';
+import { parseDelivery, parseUiClientSnapshot, parseUiSelection, parseWindowContext, parseDisplaySubscription, parseDisplayReply, sameScope } from '@openpane/core';
+import type { ConversationScope, DisplaySubscription, DeliveryEnvelope, UiClientSnapshot, WindowContext } from '@openpane/core';
+import { count, hex, identifier, record } from '@openpane/core/decode';
 import type { NativeUiRelayPort, UiConnectionSnapshot, UiTransport } from './ui-connection.js';
 import { DisplayClient, displayPageNeedsFollowUp, NO_DISPLAY } from './display-client.js';
 import { DesktopWindowPort } from './window-context.js';

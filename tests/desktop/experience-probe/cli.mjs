@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { randomUUID } from 'node:crypto';
-import { canonicalJson, parseUiContext } from '@openpane/contracts';
+import { canonicalJson, parseUiContext } from '@openpane/core';
 import { requestUi } from '../../../apps/host/build/tsc/ui-control.js';
 import { create } from '../../a2ui/transport-fixture.mjs';
 import { firstJsonLine, stopChild } from './process.mjs';

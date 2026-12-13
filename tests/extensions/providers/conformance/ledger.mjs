@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
-import { canonicalJson } from '@openpane/contracts';
-import { parseTranscript, transcriptProjection } from '@openpane/contracts/conversation';
+import { canonicalJson } from '@openpane/core';
+import { parseTranscript, transcriptProjection } from '@openpane/core/conversation';
 import { EXTENSION_SDK_VERSION, backendProviderContractVersion } from '@openpane/sdk';
 
 /**

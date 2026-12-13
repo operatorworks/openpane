@@ -1,6 +1,6 @@
-import { canonicalJson } from '@openpane/contracts';
-import type { ConversationScope } from '@openpane/contracts';
-import type { RunOutcome, TranscriptEvent } from '@openpane/contracts/conversation';
+import { canonicalJson } from '@openpane/core';
+import type { ConversationScope } from '@openpane/core';
+import type { RunOutcome, TranscriptEvent } from '@openpane/core/conversation';
 import { createGenAiObserver, instrumentationScope } from '@openpane/host/observability';
 import type { AgentHandle, TerminalOutcome } from '@openpane/host/observability';
 import { ROOT_CONTEXT } from '@opentelemetry/api';

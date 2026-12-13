@@ -1,8 +1,8 @@
 import { ThemeScope } from '@openpane/ui-primitives/desktop';
-import { palettes, type Appearance, type ThemeColors } from '@openpane/theme';
+import { palettes, type Appearance, type ThemeColors } from '@openpane/core/tokens';
 import { Suspense, useEffect, type ReactNode } from 'react';
-import type { ConversationScope, Json } from '@openpane/contracts';
-import { sameScope } from '@openpane/contracts';
+import type { ConversationScope, Json } from '@openpane/core';
+import { sameScope } from '@openpane/core';
 import type { AgentDescriptor, ExtensionCallValue, ServiceMetadata } from '@openpane/contracts/service';
 import { classifyExtensionCall } from '@openpane/contracts/service';
 import type { WorkspaceAgent, WorkspaceContribution, WorkspaceConversation, WorkspaceViewProps } from '@openpane/sdk/react';

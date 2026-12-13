@@ -9,7 +9,7 @@ for (const strict of [false, true]) test(`an active appearance loads its stylesh
   const stylesheet = '[data-openpane-part="header"] { background-color:#abcdef; }';
   const asset = { name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(stylesheet), sha256: createHash('sha256').update(stylesheet).digest('hex') };
   const bundle = await build({ stdin: { resolveDir:root,loader:'tsx',contents: `
-    import { parseExperience } from '@openpane/contracts';
+    import { parseExperience } from '@openpane/core';
     import React from 'react'; import { createRoot } from 'react-dom/client';
     import { ExperienceScope } from './apps/desktop/src/application/ExperienceScope.tsx';
     const digest = 'a'.repeat(64), manifest = parseExperience({ schemaVersion:2,id:'lifetime',label:'Lifetime',theme:{mode:'light',density:'comfortable',light:{},dark:{}},
@@ -71,7 +71,7 @@ test('Restore failures stay visible through rendering and only the latest attemp
 for (const [covered, overflow] of [[false, 'auto'], [true, 'auto'], [false, 'hidden']]) test(`essential controls require user-reachable scrolling (covered ${covered}, overflow ${overflow})`, async t => {
   const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
     import React from 'react'; import { createRoot } from 'react-dom/client';
-    import { parseExperience } from '@openpane/contracts';
+    import { parseExperience } from '@openpane/core';
     import { ExperienceScope } from './apps/desktop/src/application/ExperienceScope.tsx';
     const digest = 'a'.repeat(64), manifest = parseExperience({schemaVersion:2,id:'guard',label:'Guard',theme:{density:'comfortable',mode:'light',light:{},dark:{}},
       presentation:{home:{kind:'stack',panes:['conversation']},transcript:'lines',navigation:'rail',chats:'inline',chatWindow:{width:640,height:720,titlebar:'native',title:'conversation'}},stylesheet:null,assets:[]});

@@ -1,5 +1,5 @@
-import { count, identifier, record } from '@openpane/contracts/decode';
-import type { UiContextV1 } from '@openpane/contracts';
+import { count, identifier, record } from '@openpane/core/decode';
+import type { UiContextV1 } from '@openpane/core';
 
 export const NATIVE_BINDING_REFUSED = 'host-change-with-live-children';
 

@@ -1,6 +1,6 @@
 import { boundedText, count, hex, identifier, record, utf8Bytes } from './decode.js';
 import { copyJson, parseScope, sameScope } from './durable.js';
-import { A2UI_JSON_NODE_LIMIT, a2uiLimits } from './a2ui.js';
+import { A2UI_JSON_NODE_LIMIT, a2uiLimits } from './a2ui-limits.js';
 import type { ConversationScope } from './index.js';
 import type { DisplayChange, DisplayPublication } from './ui-state.js';
 

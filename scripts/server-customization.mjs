@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { build, version as esbuildVersion } from 'esbuild';
 import { fileURLToPath } from 'node:url';
-import { canonicalJson } from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
 import { EXTENSION_SDK_VERSION } from '@openpane/sdk';
 import { CustomizationError, assertSupportedNode, planServerCatalog, serverCatalogFile, parseServerCustomizationArtifact, readServerCustomizationArtifact, serverCustomizationArtifactId } from '@openpane/host/customization';
 import { prepareCustomizationSources } from './prepare-customization-sources.mjs';

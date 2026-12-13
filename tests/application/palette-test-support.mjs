@@ -1,4 +1,4 @@
-import { paletteExtension, starterPalette } from '@openpane/theme';
+import { paletteExtension, starterPalette } from '@openpane/core/tokens';
 
 export function paletteForTest({ namespace, name, label, colors }) {
   const { color } = starterPalette();

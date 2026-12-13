@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canonicalJson, parseCommand } from '@openpane/contracts';
+import { canonicalJson, parseCommand } from '@openpane/core';
 import { createConversationStore } from '@openpane/client';
 import { fakePort, storage, scope, projection, receipt } from './support.mjs';
 

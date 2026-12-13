@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { canonicalJson, parseDisplayPublication, parseDisplayReceipt, sameScope } from '@openpane/contracts';
-import type { ConversationScope, DisplayPublication, DisplayReceipt } from '@openpane/contracts';
-import { count } from '@openpane/contracts/decode';
+import { canonicalJson, parseDisplayPublication, parseDisplayReceipt, sameScope } from '@openpane/core';
+import type { ConversationScope, DisplayPublication, DisplayReceipt } from '@openpane/core';
+import { count } from '@openpane/core/decode';
 import { UiRefusal } from './ui-protocol.js';
 
 export const DISPLAY_HISTORY_BYTES = 32 * 1024 * 1024;

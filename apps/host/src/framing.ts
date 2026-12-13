@@ -1,5 +1,5 @@
 import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http';
-import { canonicalJson } from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
 import { SERVICE_MAX_RESPONSE_BYTES } from '@openpane/contracts/service';
 
 export async function readJson(request: IncomingMessage, limit: number, timeoutMs?: number): Promise<unknown> {

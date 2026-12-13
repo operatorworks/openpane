@@ -1,7 +1,7 @@
 import { PlacementSuperseded } from './placement-port.js';
-import { parseUiClientSnapshot, parseDisplayReply, parseUiContext, parseApplyReceipt, canonicalJson } from '@openpane/contracts';
-import type { ConversationScope, DeliveryEnvelope, NativePlacementTarget, PlacementTransition, UiClientSnapshot, UiContextV1, WindowContext } from '@openpane/contracts';
-import { count, record } from '@openpane/contracts/decode';
+import { parseUiClientSnapshot, parseDisplayReply, parseUiContext, parseApplyReceipt, canonicalJson } from '@openpane/core';
+import type { ConversationScope, DeliveryEnvelope, NativePlacementTarget, PlacementTransition, UiClientSnapshot, UiContextV1, WindowContext } from '@openpane/core';
+import { count, record } from '@openpane/core/decode';
 import { parseUiRecovery, tryParseUiRecovery, reserveRecovery, scopedSupersedes, sameRecoveryOriginator, UI_RECOVERY_KEY, NATIVE_BINDING_REFUSED } from './ui-recovery.js';
 import type { UiRecovery, RecoveryOriginator, UiRecoveryHost } from './ui-recovery.js';
 import { DisplayClient, NO_DISPLAY } from './display-client.js';

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { createTheme } from '@openpane/theme';
+import { createTheme } from '@openpane/core/tokens';
 import { toCssVariables } from '@openpane/ui-primitives/desktop';
 
 test('stylesheets and derived variables reference defined theme tokens', async () => {

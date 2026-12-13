@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { parseServiceRequest } from '@openpane/contracts/service';
-import { parseDisplayPage, parseDisplaySubscription, parseDisplayPublication } from '@openpane/contracts';
+import { parseDisplayPage, parseDisplaySubscription, parseDisplayPublication } from '@openpane/core';
 import { ActivitySnapshotEventSchema } from '@openpane/protocol';
 import { EventEncoder } from '@ag-ui/encoder';
 import { publication as fixture, scope } from '../a2ui/transport-fixture.mjs';

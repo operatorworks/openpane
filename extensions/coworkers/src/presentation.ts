@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { canonicalJson } from '@openpane/contracts';
-import type { RunOutcome, Transcript, TranscriptMessage } from '@openpane/contracts/conversation';
+import { canonicalJson } from '@openpane/core';
+import type { RunOutcome, Transcript, TranscriptMessage } from '@openpane/core/conversation';
 import type { ProviderInstance, ProviderModel, ProviderPresentation } from '@openpane/sdk';
 import { requestStatusSchema, TERMINAL_STATUSES } from './client.js';
 import type { RequestStatus } from './client.js';

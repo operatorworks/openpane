@@ -1,4 +1,4 @@
-import type { DisplayPublication, VerifiedMcpAppReference } from '@openpane/contracts';
+import type { DisplayPublication, VerifiedMcpAppReference } from '@openpane/core';
 import { ConversationSurface } from './Surface.js';
 import type { DispatchSurfaceAction } from './Surface.js';
 

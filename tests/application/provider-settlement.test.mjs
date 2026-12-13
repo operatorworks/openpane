@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createProviderRegistry } from '@openpane/host';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { fixture as hostFixture, scope as hostScope } from '../host/fixture.mjs';
 import { providerService, fixture, saved, send } from './provider-stream-fixture.mjs';
 import { until } from '../host/fixture.mjs';

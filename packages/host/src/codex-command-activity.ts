@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { canonicalJson } from '@openpane/contracts';
-import { COMMAND_OUTPUT_BYTES, COMMAND_TEXT_BYTES, COMMAND_CWD_BYTES, escapedBytes, retainText } from '@openpane/contracts/conversation';
-import type { CommandActivity, CommandObservation, TranscriptEvent } from '@openpane/contracts/conversation';
+import { canonicalJson } from '@openpane/core';
+import { COMMAND_OUTPUT_BYTES, COMMAND_TEXT_BYTES, COMMAND_CWD_BYTES, escapedBytes, retainText } from '@openpane/core/conversation';
+import type { CommandActivity, CommandObservation, TranscriptEvent } from '@openpane/core/conversation';
 import { object, nonempty } from './codec.js';
 
 type Entry = { activity: CommandActivity; authoritative: boolean; published: CommandActivity | null };

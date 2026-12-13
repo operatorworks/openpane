@@ -1,6 +1,6 @@
 import type { ConversationStore } from '@openpane/client';
-import type { ConversationScope } from '@openpane/contracts';
-import type { Transcript } from '@openpane/contracts/conversation';
+import type { ConversationScope } from '@openpane/core';
+import type { Transcript } from '@openpane/core/conversation';
 import type { OwnedViewStorage } from './view-state.js';
 
 type Store = ConversationStore<Transcript>;

@@ -1,4 +1,4 @@
-import { record } from '@openpane/contracts/decode';
+import { record } from '@openpane/core/decode';
 import { readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import { supportedPackageManager, containedPath, CustomizationError, dependencyGroups, hasDependencies, parseCustomizationPackage, npmLockPackages, manifestMatchesLockEntry, npmLocalPath, parentDirectory, byPath, identity, type CustomizationSource } from './contract.js';

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ConversationScope } from '@openpane/contracts';
+import type { ConversationScope } from '@openpane/core';
 import type { WorkspaceAgent, WorkspaceViewProps } from '@openpane/sdk/react';
 import { useTheme } from '@openpane/theme/react';
 import { ThemeScope } from '@openpane/ui-primitives/desktop';

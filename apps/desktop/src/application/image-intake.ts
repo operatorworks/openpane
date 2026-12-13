@@ -1,4 +1,4 @@
-import { IMAGE_MAX_BYTES } from '@openpane/contracts/image';
+import { IMAGE_MAX_BYTES } from '@openpane/core/image';
 
 const IMAGE_TYPES: readonly string[] = ['image/png', 'image/jpeg'];
 const IMAGE_NAME = /\.(png|jpe?g)$/i;

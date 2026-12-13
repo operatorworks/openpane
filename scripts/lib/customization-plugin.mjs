@@ -10,7 +10,7 @@ const tsconfig = fileURLToPath(new URL('../../apps/desktop/tsconfig.json', impor
 const SHARED = Object.freeze({
   react: ['', '/jsx-runtime', '/jsx-dev-runtime'], 'react-dom': ['', '/client'],
   '@openpane/sdk': ['', '/react', '/tools', '/react-tools'], '@openpane/contracts': ['*'], '@openpane/protocol': [''],
-  '@openpane/ui-primitives': ['/desktop'], '@openpane/theme': ['', '/react'],
+  '@openpane/ui-primitives': ['/desktop'], '@openpane/theme': ['/react'], '@openpane/core': ['*'],
 });
 const sharedPackage = specifier => Object.keys(SHARED).find(name => specifier === name || specifier.startsWith(`${name}/`));
 function sharedImport(specifier) {

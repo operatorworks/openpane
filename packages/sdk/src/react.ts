@@ -1,10 +1,10 @@
 import type { ComponentType, ReactNode } from 'react';
-import type { ConversationOpenResult, ConversationDocument, ConversationPermissions, ConversationScope, Json, PermissionScope, SubmitResult } from '@openpane/contracts';
+import type { ConversationOpenResult, ConversationDocument, ConversationPermissions, ConversationScope, Json, PermissionScope, SubmitResult } from '@openpane/core';
 import type { AgentDescriptor, ConversationProvider, ExtensionCallValue, ExtensionInstallationStatus } from '@openpane/contracts/service';
-import type { Transcript } from '@openpane/contracts/conversation';
-import { nonempty } from '@openpane/contracts/decode';
+import type { Transcript } from '@openpane/core/conversation';
+import { nonempty } from '@openpane/core/decode';
 import type { UiExtensionContext } from './tool-contracts.js';
-export type { ConversationOpenResult } from '@openpane/contracts';
+export type { ConversationOpenResult } from '@openpane/core';
 export type { FrontendToolContribution, FrontendToolContributions, UiExtensionContext } from './tool-contracts.js';
 import { behaviour } from './extensions.js';
 import type { EXTENSION_SDK_VERSION, ExtensionLifetime, FrontendPlatform } from './extensions.js';

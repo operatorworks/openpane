@@ -1,5 +1,5 @@
-import { canonicalJson, DEFAULT_MAX_COMMAND_BYTES, HOST_DEFAULT_PAGE_EVENTS, HOST_DEFAULT_PAGE_BYTES, HOST_DEFAULT_SNAPSHOT_BYTES } from '@openpane/contracts';
-import type { ConversationScope, Json, PendingDecision, Receipt, ReceiptState, RunIdentity, OfferedCommand } from '@openpane/contracts';
+import { canonicalJson, DEFAULT_MAX_COMMAND_BYTES, HOST_DEFAULT_PAGE_EVENTS, HOST_DEFAULT_PAGE_BYTES, HOST_DEFAULT_SNAPSHOT_BYTES } from '@openpane/core';
+import type { ConversationScope, Json, PendingDecision, Receipt, ReceiptState, RunIdentity, OfferedCommand } from '@openpane/core';
 import type { MatchedProviderCommand, ProviderObservation, V1Command } from './provider-commands.js';
 import type { DispatchIdentity, NativeDispatchObservation, SessionBinding, SessionReference } from '@operatorworks/switchboard';
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canonicalJson, copyJson, parseProviderBinding, parseRunAuthority, parseRunIdentity, parseCommand, foldDocument } from '@openpane/contracts';
+import { canonicalJson, copyJson, parseProviderBinding, parseRunAuthority, parseRunIdentity, parseCommand, foldDocument } from '@openpane/core';
 const scope = { hostId: 'host', conversationId: 'conversation' };
 const command = (id, body = { kind: 'send', text: 'hello' }, target = scope) =>
   ({ version: 1, scope: target, clientCommandId: id, body });

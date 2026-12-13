@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { canonicalPaletteText, paletteColors, paletteExtension, parsePaletteDocument, starterPalette, type PaletteDocument } from '@openpane/theme';
+import { canonicalPaletteText, paletteColors, paletteExtension, parsePaletteDocument, starterPalette, type PaletteDocument } from '@openpane/core/tokens';
 import { ThemeScope } from '@openpane/ui-primitives/desktop';
 import { parseDesktopPreferences, parseNamespace, type GlobalSlot, type SlotPreference } from './personalization.js';
 import { MAX_PALETTE_BYTES, PALETTE_SIZE_DIAGNOSTIC, type PersonalizationOutcome } from './personalization-storage.js';

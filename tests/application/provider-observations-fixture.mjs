@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createProviderRegistry, openLocalHost } from '@openpane/host';
 import { frontendToolsFor } from '@openpane/host/frontend-tools';
 import { EXTENSION_SDK_VERSION } from '@openpane/sdk';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { controlledProvider, instance } from './fixtures/provider-observations.ts';
 import { until } from '../host/fixture.mjs';
 export const actor = { id: 'owner', platform: 'desktop', authorized: () => true };

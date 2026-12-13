@@ -115,7 +115,7 @@ test('metadata requires sorted extension descriptors without origins or credenti
 
 test('the client keeps an over-limit extension input local and refuses malformed calls without sending', async () => {
   const { createServiceConnection } = await import('../../packages/client/dist/service-engine.js');
-  const { transcriptProjection } = await import('@openpane/contracts/conversation');
+  const { transcriptProjection } = await import('@openpane/core/conversation');
   let sent = 0;
   const connection = createServiceConnection(async () => { sent++; return new Response(JSON.stringify({ ok: true, value: { kind: 'ok', output: 1 } }), { headers: { 'content-type': 'application/json' } }); }, transcriptProjection);
   assert.deepEqual(await connection.extensionCall({ namespace: 'fixture', installationId: 'i', operation: 'echo', input: 'x'.repeat(64_000) }), { kind: 'failed', cause: 'too-large' });
@@ -138,10 +138,10 @@ test('TypeScript and Rust share the extension-call and catalog-filter request go
 });
 
 test('an extension call resolves too-large exactly where the request envelope would exceed its structural limit', async () => {
-  const { canonicalJson } = await import('@openpane/contracts');
+  const { canonicalJson } = await import('@openpane/core');
   const { parseServiceRequest, parseServiceResponse, parseExtensionCallValue, ExtensionCallTooLarge } = await import('@openpane/contracts/service');
   const { createServiceConnection } = await import('../../packages/client/dist/service-engine.js');
-  const { transcriptProjection } = await import('@openpane/contracts/conversation');
+  const { transcriptProjection } = await import('@openpane/core/conversation');
   const bodies = [];
   const connection = createServiceConnection(async body => { bodies.push(body); return new Response(JSON.stringify({ ok: true, value: { kind: 'ok', output: 1 } }), { headers: { 'content-type': 'application/json' } }); }, transcriptProjection);
   const call = input => ({ namespace: 'fixture', installationId: 'i', operation: 'echo', input });

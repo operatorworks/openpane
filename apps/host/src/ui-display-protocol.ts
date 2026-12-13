@@ -1,8 +1,8 @@
-import { parseDisplaySubscription, parseScope } from '@openpane/contracts';
-import type { ConversationScope, DisplaySubscription } from '@openpane/contracts';
-import { decodeA2uiBatch } from '@openpane/contracts/a2ui';
-import type { A2uiMessage } from '@openpane/contracts/a2ui';
-import { count, identifier, record } from '@openpane/contracts/decode';
+import { parseDisplaySubscription, parseScope } from '@openpane/core';
+import type { ConversationScope, DisplaySubscription } from '@openpane/core';
+import { decodeA2uiBatch } from '@openpane/core/a2ui';
+import type { A2uiMessage } from '@openpane/core/a2ui';
+import { count, identifier, record } from '@openpane/core/decode';
 
 type PublicationKey = { readonly scope: ConversationScope; readonly publicationId: string };
 export type DisplayRequest =

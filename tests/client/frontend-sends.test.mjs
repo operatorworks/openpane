@@ -2,7 +2,7 @@ import { assertCompileCases } from '../support/compile.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { canonicalJson, parseCommand } from '@openpane/contracts';
+import { canonicalJson, parseCommand } from '@openpane/core';
 import { parseServiceRequest, parseServiceResponse } from '@openpane/contracts/service';
 import { createMacConnection } from '@openpane/client/mac';
 
@@ -50,8 +50,8 @@ test('public response parsing requires scoped action, binding and output context
   config: new URL('../../packages/contracts/tsconfig.json', import.meta.url).pathname,
   prefix: `import { parseServiceResponse } from '@openpane/contracts/service';
     import type { ServiceRequest, ServiceValueMap, ServiceResponse } from '@openpane/contracts/service';
-    import { parseOutputId } from '@openpane/contracts';
-    import type { FrontendBinding } from '@openpane/contracts';
+    import { parseOutputId } from '@openpane/core';
+    import type { FrontendBinding } from '@openpane/core';
     export type { ServiceRequest, ServiceValueMap, ServiceResponse, FrontendBinding };
     export const scope = { hostId: 'host', conversationId: 'conversation' };
     export const outputId = parseOutputId('output-' + 'a'.repeat(64));`,

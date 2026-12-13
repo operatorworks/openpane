@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canonicalJson, isOutputId, parseOutputId, parseTextMetadata } from '@openpane/contracts';
+import { canonicalJson, isOutputId, parseOutputId, parseTextMetadata } from '@openpane/core';
 import { parseProviderCapture } from '../../packages/host/dist/provider-commands.js';
 import { providerReference } from '../../packages/host/dist/provider-commands.js';
 import { fixture, hash, invalid, missing, secret, unavailable, unsupported } from './provider-outputs-fixture.mjs';

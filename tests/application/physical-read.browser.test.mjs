@@ -14,7 +14,7 @@ async function fixture(t) {
     import { createApplicationController } from './apps/desktop/src/application/application-controller.ts';
     import { createFrontendToolGeneration } from '@openpane/sdk/tools';
     import { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION, RECORDED_RUNTIME } from '@openpane/contracts/compatibility';
-    import { transcriptProjection } from '@openpane/contracts/conversation';
+    import { transcriptProjection } from '@openpane/core/conversation';
     Object.assign(globalThis, { BrowserViewStorage, createApplicationController, createFrontendToolGeneration,
       SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION, RECORDED_RUNTIME, transcriptProjection, createElement, createRoot, ConversationView });
   `, resolveDir: root }, bundle: true, write: false, format: 'iife' });

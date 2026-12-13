@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FeedMismatchError, parseFeedItem } from '@openpane/contracts';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { FeedMismatchError, parseFeedItem } from '@openpane/core';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { parseServicePull } from '@openpane/contracts/service';
 import { createBrowserConnection } from '@openpane/client/service';
 import { connected, events, projection, scope, snapshot } from './support.mjs';

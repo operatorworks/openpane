@@ -1,4 +1,4 @@
-import { canonicalJson } from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
 import type { NotDispatched, ObservedResult, StoredCommand } from './durable-model.js';
 
 interface Evidence<S> {

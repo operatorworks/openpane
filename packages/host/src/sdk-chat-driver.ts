@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { canonicalJson } from '@openpane/contracts';
-import type { ClientCommand, ConversationScope, Envelope } from '@openpane/contracts';
-import type { TranscriptEvent } from '@openpane/contracts/conversation';
+import { canonicalJson } from '@openpane/core';
+import type { ClientCommand, ConversationScope, Envelope } from '@openpane/core';
+import type { TranscriptEvent } from '@openpane/core/conversation';
 import type { NativeDispatchObservation } from '@operatorworks/switchboard';
 import type { CapturedTarget, CommandResult, HostOutput, Installation, NativeRun, ProviderDriver } from './durable-model.js';
 import { budgets } from './durable-model.js';

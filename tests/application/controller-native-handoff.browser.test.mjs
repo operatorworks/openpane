@@ -11,7 +11,7 @@ async function fixture(t) {
     import {BrowserViewStorage} from './apps/desktop/src/application/browser-storage.ts';
     import {WindowCoordinator} from './apps/desktop/src/application/window-coordinator.ts';
     import * as carries from './apps/desktop/src/application/draft-carry.ts';
-    import {createConversationStore} from '@openpane/client';import {transcriptProjection} from '@openpane/contracts/conversation';
+    import {createConversationStore} from '@openpane/client';import {transcriptProjection} from '@openpane/core/conversation';
     import {RECORDED_RUNTIME,SERVICE_WIRE_VERSION,EXTENSION_SDK_VERSION} from '@openpane/contracts/compatibility';
     Object.assign(globalThis,{createApplicationController,BrowserViewStorage,WindowCoordinator,RECORDED_RUNTIME,SERVICE_WIRE_VERSION,EXTENSION_SDK_VERSION,carries,createConversationStore,transcriptProjection});
   ` }, bundle: true, write: false, format: 'iife' });

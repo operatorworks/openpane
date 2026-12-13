@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { canonicalJson, DISPLAY_PAGE_LIMITS, parseDisplayPage } from '@openpane/contracts';
-import type { ConversationScope, DisplayChange, DisplayCursor, DisplayPage, DisplayPublication, DisplaySubscription } from '@openpane/contracts';
-import { count } from '@openpane/contracts/decode';
+import { canonicalJson, DISPLAY_PAGE_LIMITS, parseDisplayPage } from '@openpane/core';
+import type { ConversationScope, DisplayChange, DisplayCursor, DisplayPage, DisplayPublication, DisplaySubscription } from '@openpane/core';
+import { count } from '@openpane/core/decode';
 import { DisplayDatabase, displayScope } from './ui-display-db.js';
 
 interface Snapshot {

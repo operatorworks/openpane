@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { canonicalJson, OUTPUT_MAX_BYTES, OUTPUT_MAX_COUNT, OUTPUT_MAX_LIST_BYTES } from '@openpane/contracts';
-import type { TextMetadata } from '@openpane/contracts';
+import { canonicalJson, OUTPUT_MAX_BYTES, OUTPUT_MAX_COUNT, OUTPUT_MAX_LIST_BYTES } from '@openpane/core';
+import type { TextMetadata } from '@openpane/core';
 import type { CreationIntent, ProviderCommandEffect, ProviderConversation, ProviderOutcome } from '@openpane/sdk';
 
 export const instance = Object.freeze({ namespace: 'reports', installationId: 'reports', generation: '1', protocolVersion: '1' } as const);

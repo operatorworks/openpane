@@ -1,5 +1,5 @@
-import { canonicalJson } from '@openpane/contracts';
-import type { Json } from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
+import type { Json } from '@openpane/core';
 
 export function copyCanonicalJson(value: unknown): Json { return JSON.parse(canonicalJson(value)); }
 export function integer(value: unknown): number {

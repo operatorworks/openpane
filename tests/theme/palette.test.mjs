@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { parseExtensionManifest } from '@openpane/sdk';
-import { canonicalPaletteText, paletteColors, paletteExtension, paletteRoles, palettes, parsePaletteDocument, starterPalette } from '@openpane/theme';
+import { canonicalPaletteText, paletteColors, paletteExtension, paletteRoles, palettes, parsePaletteDocument, starterPalette } from '@openpane/core/tokens';
 
 test('canonical identity ignores key order, label normalization and equivalent channel encodings', () => {
   const palette = starterPalette();

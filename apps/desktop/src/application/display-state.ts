@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
-import { parseWindowContext, sameScope } from '@openpane/contracts';
-import type { ConversationScope } from '@openpane/contracts';
+import { parseWindowContext, sameScope } from '@openpane/core';
+import type { ConversationScope } from '@openpane/core';
 import type { UiTransport } from './ui-connection.js';
 import { NO_DISPLAY } from './display-client.js';
 import type { DisplayView } from './display-client.js';

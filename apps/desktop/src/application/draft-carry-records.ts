@@ -1,6 +1,6 @@
-import { parseEditorBinding, parseScope, sameScope } from '@openpane/contracts';
-import type { ConversationScope } from '@openpane/contracts';
-import { count, identifier, record } from '@openpane/contracts/decode';
+import { parseEditorBinding, parseScope, sameScope } from '@openpane/core';
+import type { ConversationScope } from '@openpane/core';
+import { count, identifier, record } from '@openpane/core/decode';
 import type { DraftTransferCommit, LocalRecords } from '@openpane/client';
 import { editorBindingKey, editorViewKey } from './editor-bindings.js';
 

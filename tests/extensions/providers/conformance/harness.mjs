@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createConversationStore } from '@openpane/client';
 import { createBrowserConnection } from '@openpane/client/service';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { startBrowserHost } from '../../../host/extensions/fixtures.mjs';
 
 export async function until(predicate, message = 'Condition timed out', ms = 5000) {

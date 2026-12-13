@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { canonicalJson } from '@openpane/contracts';
+import { canonicalJson } from '@openpane/core';
 import { frontendToolsFor } from '@openpane/host/frontend-tools';
 import { fixture, installed, run, scope } from '../fixture.mjs';
 const key = { threadId: 'thread', runId: 'run-a' };

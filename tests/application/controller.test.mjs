@@ -1845,7 +1845,7 @@ test('a navigation failure after durable pending creation reports its same reser
 });
 
 test('placement refusal remains within the native result contract when its source error is long', async t => {
-  const { parseConversationOpenResult } = await import('@openpane/contracts');
+  const { parseConversationOpenResult } = await import('@openpane/core');
   const f = fixture({ placement: { async acquire() { throw new Error('x'.repeat(1500)); } } }); t.after(() => f.app.dispose());
   await f.app.start(); const result = await f.app.open(scope);
   assert.equal(result.kind, 'refused'); assert.equal(result.reason.length, 1000); assert.deepEqual(parseConversationOpenResult(result), result);
@@ -1960,7 +1960,7 @@ test('a definitively refused empty creation preserves the previous route without
 });
 
 test('empty placement errors remain valid native refusal results', async t => {
-  const { parseConversationOpenResult } = await import('@openpane/contracts');
+  const { parseConversationOpenResult } = await import('@openpane/core');
   const f = fixture({ placement: { async acquire() { throw new Error(); } } }); t.after(() => f.app.dispose()); await f.app.start();
   assert.deepEqual(parseConversationOpenResult(await f.app.openReserved(scope)).kind, 'refused');
 });
@@ -2621,7 +2621,7 @@ for (const target of ['other-view', 'new-marker']) test(`late confirmed creation
 });
 
 test('storage-blocked placement refusal fits the placement parser and preserves prior identity', async t => {
-  const { parseConversationOpenResult } = await import('@openpane/contracts');
+  const { parseConversationOpenResult } = await import('@openpane/core');
   const x = await failedRestoration(t, 'pending', 'read'), { f, result } = x;
   for (const diagnostic of ['x'.repeat(999) + '😀'.repeat(300), '\uD800']) {
     f.leases.find(owner => !owner.closed).failure(new Error(diagnostic));
@@ -2717,7 +2717,7 @@ test('native readiness settling during a held send clears confirmed creation bef
 });
 
 test('coordinator refusal diagnostics stay nonempty, bounded and valid Unicode for the native boundary', async () => {
-  const { parseConversationOpenResult } = await import('@openpane/contracts');
+  const { parseConversationOpenResult } = await import('@openpane/core');
   for (const diagnostic of ['x'.repeat(999) + '😀', 'bad\uD800diagnostic', '']) {
     const coordinator = new WindowCoordinator({ context: { role: 'main' }, async request() { throw new Error(diagnostic); } });
     const result = await coordinator.acquire({ scope, creation: false, agentId: 'agent', agentLabel: 'Agent', carryFrom: null, initialDraft: null },

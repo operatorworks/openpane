@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { canonicalJson, HOST_DEFAULT_SNAPSHOT_BYTES } from '@openpane/contracts';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { canonicalJson, HOST_DEFAULT_SNAPSHOT_BYTES } from '@openpane/core';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { openLocalHost } from '@openpane/host';
 import { recoverProviderConversations, PROVIDER_RECOVERY } from '../../apps/host/build/tsc/provider-recovery.js';
 

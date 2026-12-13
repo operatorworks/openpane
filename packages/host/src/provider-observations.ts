@@ -1,6 +1,6 @@
 import { EventSchema } from '@ag-ui/core/schemas';
-import { canonicalJson, copyJson } from '@openpane/contracts';
-import { count, identifier, record } from '@openpane/contracts/decode';
+import { canonicalJson, copyJson } from '@openpane/core';
+import { count, identifier, record } from '@openpane/core/decode';
 import type { AguiOriginalRun, AguiRunBatch, AguiRunSnapshot, ProviderConversation, ProviderModel } from '@openpane/sdk';
 import { providerRun } from './provider-commands.js';
 import type { ProviderRun } from './provider-commands.js';

@@ -4,7 +4,7 @@ import { Suspense, useSyncExternalStore } from 'react';
 import { useConversation } from '@openpane/client/react';
 import type { ConversationModule, ConversationModuleProps, ModuleAction } from '@openpane/sdk/react';
 import type { FrontendToolGeneration } from '@openpane/sdk/tools';
-import type { SubmitResult } from '@openpane/contracts';
+import type { SubmitResult } from '@openpane/core';
 import { Button } from '@openpane/ui-primitives/desktop';
 import { refusalMessage } from './application-controller.js';
 import type { ConversationActions, OpenConversation } from './application-controller.js';

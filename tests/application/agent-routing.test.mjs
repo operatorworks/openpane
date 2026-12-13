@@ -11,7 +11,7 @@ import { readArtifactBytes } from '../../apps/host/build/tsc/artifact.js';
 import { serviceEndpoint } from '../../apps/host/build/tsc/service-endpoint.js';
 import { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION, CODEX_RUNTIME, CODEX_SDK_MODEL, CODEX_SDK_RUNTIME, CLAUDE_SDK_RUNTIMES } from '@openpane/contracts/compatibility';
 import { parseServiceRequest, parseServiceResponse } from '@openpane/contracts/service';
-import { transcriptProjection } from '@openpane/contracts/conversation';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { openLocalHost, createRecordedDriver } from '@openpane/host';
 import { ownerPrincipal } from '../../apps/host/build/tsc/principal.js';
 import { openAccessDatabase } from '../../apps/host/build/tsc/access-database.js';

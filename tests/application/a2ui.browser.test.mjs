@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { chromium } from 'playwright';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { A2UI_CATALOG_ID, decodeA2uiBatch } from '@openpane/contracts/a2ui';
+import { A2UI_CATALOG_ID, decodeA2uiBatch } from '@openpane/core/a2ui';
 import { a2uiCatalog } from '../../apps/desktop/dist/application/a2ui/catalog.js';
 import { SurfaceContent } from '../../apps/desktop/dist/application/a2ui/SurfaceContent.js';
 import { fixture, connected, wait } from './browser-support.mjs';
