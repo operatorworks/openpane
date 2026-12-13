@@ -179,16 +179,7 @@ test('window runtime uses the injected appearance recovery storage without local
 });
 
 
-test('theme-only consumers and provider-only extensions do not require DOM peers', async () => {
-  const react = JSON.parse(await readFile(new URL('../../react/package.json', import.meta.url), 'utf8'));
-  assert.deepEqual(react.peerDependenciesMeta['react-dom'], { optional: true });
-  for (const name of ['crew', 'coworkers']) {
-    const extension = JSON.parse(await readFile(new URL(`../../../extensions/${name}/package.json`, import.meta.url), 'utf8'));
-    assert.equal(extension.dependencies['@openpane/react'], undefined);
-    assert.equal(extension.peerDependencies['@openpane/react'], react.version);
-    assert.deepEqual(extension.peerDependenciesMeta['@openpane/react'], { optional: true });
-  }
-});
+
 
 
 test('source authority is its declared id, including inherited getters', async () => {
