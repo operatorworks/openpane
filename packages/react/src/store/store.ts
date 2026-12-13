@@ -365,10 +365,10 @@ export function createConversationStore<E, P>(options: StoreOptions<E, P>): Conv
       });
       return dispatch(entry, 'unknown-or-observed');
     },
-    async refreshReceipt(clientCommandId) {
+    async refreshReceipt(clientCommandId, read) {
       await ready;
       requireOpen();
-      const value = await port.receipt(clientCommandId);
+      const value = read ? await read(clientCommandId) : await port.receipt(clientCommandId);
       requireOpen();
       if (value === null) return null;
       const receipt = immutable(decodeReceipt(copyCanonicalJson(value), scope));

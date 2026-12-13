@@ -1485,7 +1485,11 @@ export function createApplicationController(deps: {
         },
         reconcile: id => run(async owner => {
           requireTarget(owner, target);
-          await current(owner, target.store.refreshReceipt(id));
+          await current(owner, target.store.refreshReceipt(id, async commandId => {
+            const status = await owner.source.status({ scope: target.scope, authority: owner.source.authority }, commandId, owner.requests.signal);
+            if (status.kind !== 'available') throw new ConversationUnavailable('status', status.reason);
+            return status.value;
+          }));
         }),
         abandon: id => run(async owner => {
           requireTarget(owner, target);

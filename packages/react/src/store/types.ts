@@ -102,7 +102,8 @@ export interface ConversationStore<P> {
   revokePermission(permissionId: string, scope: PermissionScope): Promise<SubmitResult>;
   cancel(runId: string): Promise<SubmitResult>;
   retry(clientCommandId: string): Promise<SubmitResult>;
-  refreshReceipt(clientCommandId: string): Promise<Receipt | null>;
+  /** Use a host reconciliation read when recovery must run before settling the receipt. */
+  refreshReceipt(clientCommandId: string, read?: (id: string) => Promise<Receipt | null>): Promise<Receipt | null>;
   connect(): Promise<void>;
   disconnect(): void;
 }
