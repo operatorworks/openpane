@@ -19,4 +19,3 @@ export function WindowApplication({ fileExport, runtime, artifact, customization
       : <BrowserApplication fileExport={fileExport} onReload={runtime.reload} brand={brand} AgentControls={AgentControls} settingsExtras={settingsExtras} customizations={customizations} suspended={state.closing} artifact={artifact} controller={runtime.controller} managedLifecycle windowRecovery={<WindowRecoveryControls runtime={runtime} recovery={state.recovery} />} catalogOnly={state.catalogOnly} placementNotice={notice} />}
   </DesktopCustomizationProvider></PersonalizationProvider></ExperienceScope>;
 }
-

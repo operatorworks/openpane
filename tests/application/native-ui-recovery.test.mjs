@@ -216,7 +216,7 @@ for (const stage of ['wake', 'context', 'post', 'response', 'context-microtask']
   else if (duringResponse) { holdResponse = true; restoring = ui.restore(ui.recoveryHost('host')).then(() => null, error => error.message); await responseEntered.promise; }
   else if (duringPost) { holdPost = true; restoring = ui.restore(ui.recoveryHost('host')).then(() => null, error => error.message); await postEntered.promise; }
   else {
-    
+
     const runtime = Object.assign(new WindowRuntime({ role: 'main', version: 1, label: 'main', brokerInstance: 'broker', documentIncarnation: 'document', viewId: 'catalog', reservation: null, liveRelay: false }), { port, ui });
     restoring = runtime.recoveryWake(); await wakeEntered.promise;
   }

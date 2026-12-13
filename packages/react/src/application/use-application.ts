@@ -7,4 +7,3 @@ export function useApplication(controller: ApplicationController, managedLifecyc
   useOwnedLifetime(controller, { start: () => { void controller.start(); }, close: () => { void controller.dispose(); }, reload: onReload }, !managedLifecycle);
   return { controller, snapshot };
 }
-
