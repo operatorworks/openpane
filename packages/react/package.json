@@ -226,10 +226,6 @@
       "types": "./dist/application/CustomizationContent.d.ts",
       "import": "./dist/application/CustomizationContent.js"
     },
-    "./application/ChatWindowApplication": {
-      "types": "./dist/application/ChatWindowApplication.d.ts",
-      "import": "./dist/application/ChatWindowApplication.js"
-    },
     "./application/AssistantReply": {
       "types": "./dist/application/AssistantReply.d.ts",
       "import": "./dist/application/AssistantReply.js"
