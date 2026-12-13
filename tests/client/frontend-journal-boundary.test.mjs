@@ -103,3 +103,14 @@ for (const malformed of ['outer getter', 'outer prototype', 'array getter', 'spa
     assert.deepEqual(Object.getOwnPropertyDescriptors(input), descriptors);
   });
 }
+
+test('retry capability admission occurs before durable storage writes', async t => {
+  const drafts = storage(), port = fakePort();
+  port.submit = async () => { throw new Error('Reply lost'); };
+  const store = createConversationStore({ scope, projection, drafts, port, createCommandId: () => 'retained' });
+  t.after(() => store.dispose()); await assert.rejects(store.send('Retained text'), /Reply lost/);
+  const before = drafts.writes.length, saved = structuredClone(drafts.value);
+  port.admit = () => { throw new Error('Read-only lane'); };
+  await assert.rejects(store.retry('retained'), /Read-only lane/);
+  assert.equal(drafts.writes.length, before); assert.deepEqual(drafts.value, saved);
+});

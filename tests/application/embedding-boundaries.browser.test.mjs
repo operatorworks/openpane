@@ -44,3 +44,34 @@ test('new-conversation labels and creation use the ready fallback agent', async 
   assert.equal(await button.textContent(),'New conversation');
   await button.click({force:true});await page.waitForFunction(()=>selected.includes('other'));
 });
+
+for (const mode of ['launch', 'fixed', 'recovery']) test(`application controls honor source boundaries: ${mode}`, async t => {
+  const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
+    import React from 'react';import {createRoot} from 'react-dom/client';
+    import {BrowserApplication} from './tests/application/reference-application.jsx';
+    import {PersonalizationProvider} from '@openpane/react/application/use-personalization';
+    import {DesktopCustomizationProvider} from '@openpane/react/application/DesktopCustomizations';
+    import {CommandRecovery} from './packages/react/src/application/CommandRecovery.tsx';
+    import {fixture,scope,empty} from './tests/application/controller-fixture.mjs';
+    import {localConversationSource} from './apps/desktop/src/application/conversation-source.ts';
+    const mode=${JSON.stringify(mode)};
+    void (async()=>{
+      const createSource=connection=>{const source=localConversationSource(connection);return {...source,capabilities:{...source.capabilities,send:{kind:'denied',reason:'Read-only source'}}};};
+      const f=fixture({createSource});
+      if(mode==='fixed'||mode==='ids') f.views.set('original-view/host',{...empty(),route:scope});
+      if(mode==='fixed') {f.behavior.agentLookup=async()=>({...f.descriptor(),availability:{kind:'unavailable',reason:'Agent unavailable'}});f.views.set('original-view/host',{...empty(),route:scope,pendingCreation:{scope:{...scope,conversationId:'pending'},agentId:'default'}});}
+      await f.app.start();globalThis.created=f.created;
+      const App=()=> <BrowserApplication controller={f.app} managedLifecycle fixedChat={mode==='fixed'}/>;
+      const command={version:1,scope,clientCommandId:'retained',body:{kind:'send',text:'Retained'}};
+      const recovery=<CommandRecovery enabled actions={{capabilities:f.app.capabilities}} retry={async()=>{}} view={{outbox:[{command,draftRevision:0}],submitting:[],document:{receipts:{}}}}/>;
+      createRoot(document.getElementById('root')).render(<PersonalizationProvider><DesktopCustomizationProvider>{mode==='recovery'?recovery:mode==='ids'?<><App/><App/></>:<App/>}</DesktopCustomizationProvider></PersonalizationProvider>);
+    })();
+  ` }, bundle:true,write:false,outfile:'controls.js' });
+  const browser=await chromium.launch();t.after(()=>browser.close());const page=await browser.newPage();
+  await page.route('http://localhost/**',route=>route.fulfill({contentType:'text/html',body:'<div id="root"></div>'}));
+  await page.goto('http://localhost/');await page.addScriptTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.js')).text});
+  if(mode==='launch') {await page.getByRole('textbox',{name:'First message',exact:true}).fill('A message');assert.equal(await page.getByRole('button',{name:'Send',exact:true}).isDisabled(),true);assert.ok(await page.getByText('Read-only source',{exact:true}).count());assert.deepEqual(await page.evaluate(()=>created),[]);}
+  if(mode==='fixed') {const button=page.getByRole('button',{name:'New chat',exact:true});await button.waitFor();assert.equal(await button.isDisabled(),true);}
+  if(mode==='recovery') {const button=page.getByRole('button',{name:'Retry original command',exact:true});await button.waitFor();assert.equal(await button.isDisabled(),true);assert.ok(await page.getByText('Read-only source',{exact:true}).count());}
+  if(mode==='ids') {await page.locator('.conversation-panel textarea').nth(1).waitFor();const ids=await page.locator('.conversation-panel textarea').evaluateAll(nodes=>nodes.map(n=>n.id));assert.equal(new Set(ids).size,2);}
+});

@@ -359,6 +359,7 @@ export function createConversationStore<E, P>(options: StoreOptions<E, P>): Conv
         requireCompatible();
         const found = local.outbox.find(value => value.command.clientCommandId === clientCommandId);
         if (!found) throw new Error('Command is not in the outbox');
+        port.admit?.(found.command.body);
         await requireWritableRetryStorage();
         reserve(clientCommandId);
         return found;

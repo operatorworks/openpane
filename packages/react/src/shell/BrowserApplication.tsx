@@ -189,7 +189,7 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
       carried = true;
       // Send only as the conversation's own Send would: connected, and an agent that takes messages. Otherwise the
       // text waits in its draft.
-      if (send && text.trim() && active.agent.commands.includes('send') && await whenConnected(active.store) && controller.canAutomaticallySend(active.scope))
+      if (send && controller.capabilities?.send.kind === 'available' && text.trim() && active.agent.commands.includes('send') && await whenConnected(active.store) && controller.canAutomaticallySend(active.scope))
         await controller.conversationActions(active).submit(() => active.store.send());
     } catch {
       // A failed send leaves the message in the conversation's outbox or draft; a failed draft write keeps the launch text.
@@ -249,14 +249,14 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
   // The footer carries the conversation's disclosure wherever its composer is on screen.
   const composerVisible = Boolean(activeConversation) && (((selectedView === 'chats' || selectedView === 'home' && homePaneOrder(home).includes('conversation')) && !slots.workspace) || (workspaceOpen && Boolean(slots.workspace)));
   const sendAvailability = controller.capabilities?.send;
-  const canStart = enabled && app.saved.pendingCreation === null && !opening;
+  const canStart = enabled && controller.capabilities?.open.kind === 'available' && app.saved.pendingCreation === null && !opening;
   const conversation = catalogOnly ? <section className="chat-catalog-empty" aria-label="Chats in separate windows"><h1>Chats open in their own windows</h1><p>Choose a chat from the catalog or start a new chat with an available agent.</p></section> : slots.workspace ? <p data-openpane-part="status">This conversation is open in its extension workspace.</p> : activeConversation && !opening
     ? activeConversation
     : <NewConversation text={launchText} onText={setLaunchText} placeholder={presentation.placeholder} opening={opening}
         note={app.host.kind === 'ready' && !selected ? 'No agents are available to start a conversation.'
           : app.host.kind !== 'ready' ? 'Connect to your local host, then start a conversation. Your chats and drafts stay here when you come back.'
-            : !selected?.commands.includes('send') ? sendAvailability && sendAvailability.kind !== 'available' ? sendAvailability.reason : 'This agent does not accept messages.' : null}
-        canSend={canStart && Boolean(selected?.commands.includes('send')) && Boolean(launchText.trim())}
+            : sendAvailability?.kind !== 'available' || !selected?.commands.includes('send') ? sendAvailability && sendAvailability.kind !== 'available' ? sendAvailability.reason : 'This agent does not accept messages.' : null}
+        canSend={canStart && sendAvailability?.kind === 'available' && Boolean(selected?.commands.includes('send')) && Boolean(launchText.trim())}
         onSend={() => void startConversation(selected?.id, true)}
         controls={<AgentControls agents={choices} agent={selected ?? null} hasConversation={false} enabled={canStart} onStartConversation={id => void startConversation(id, false)} {...(fixedChat ? {} : { onSetupAgent: setupAgent })} />} />;
   const hostAlerts = <>
@@ -373,7 +373,7 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
   const resolvedAppearance = experience ? (experience.manifest.theme.mode === 'system' ? undefined : experience.manifest.theme.mode) : preferences.appearance === 'system' ? undefined : preferences.appearance;
   if (fixedChat) return <AgentPresentationContext value={controller.presentation}><ThemeScope density={experience?.manifest.theme.density ?? 'comfortable'} inert={suspended} variants={experience?.manifest.theme} appearance={resolvedAppearance} palette={experience ? contentPalette : palettes} className="application-chat-window" data-openpane-part="main">
     <header className="application-chat-header" data-openpane-part="page-header"><h1 data-openpane-part="caption-title">{app.active?.agent.label ?? 'Opening chat'}</h1>
-      <button data-openpane-part="button" type="button" data-openpane-essential="new-chat" disabled={!enabled || !app.active} onClick={() => void controller.create(app.active?.agent.id)}>New chat</button>
+      <button data-openpane-part="button" type="button" data-openpane-essential="new-chat" disabled={!enabled || !app.active || app.active.agent.availability.kind !== 'ready' || app.saved.pendingCreation !== null || controller.capabilities?.open.kind !== 'available'} onClick={() => void controller.create(app.active?.agent.id)}>New chat</button>
     </header>
     {personalizationNotice}{hostAlerts}{creationRecovery}{windowRecovery}{capturedTools}
     {activeConversation ?? <section aria-label="Chat ownership"><p data-openpane-part="status" role="status">Waiting for this window's assigned editor.</p><button data-openpane-part="button" data-openpane-essential="retry-editor" type="button" disabled={!onReload} title={onReload ? undefined : 'Reload is unavailable in this embedding'} onClick={onReload}>Retry assigned editor</button></section>}

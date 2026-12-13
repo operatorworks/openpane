@@ -1,3 +1,4 @@
+import { commandFeature } from '../conversation-source.js';
 import type { ClientView } from '../store/index.js';
 import type { SubmitResult } from '@openpane/core';
 import type { ConversationActions } from './application-controller.js';
@@ -16,14 +17,19 @@ export function CommandRecovery({ view, actions, retry, enabled, canRetry = true
     {(recoverable.length > 0 || uncertain.length > 0) && <section className="outbox" aria-label="Command recovery">
       {!canReadStatus && <p role="status">{actions.capabilities.status.reason}</p>}
       <h2>Command recovery</h2><p>Retry keeps the original command ID. Reconcile checks the host’s recorded result. An absent result or rejected retry cannot rule out an earlier submission; its saved command is kept. Stop waiting releases an unconfirmed message that is holding up new messages; it does not say whether that message ran.</p>
-      {recoverable.map(entry => <article key={entry.command.clientCommandId}>
+      {recoverable.map(entry => {
+        const feature = commandFeature(entry.command.body.kind);
+        const capability = feature === null ? null : actions.capabilities[feature];
+        const available = capability === null || capability.kind === 'available';
+        return <article key={entry.command.clientCommandId}>
         <p><strong>{entry.command.body.kind === 'send' ? entry.command.body.text : entry.command.body.kind}</strong></p>
         <code>{entry.command.clientCommandId}</code><p>{view.document.receipts[entry.command.clientCommandId]?.state.kind ?? 'Result unknown'}</p>
-        <div className="action-row"><button data-openpane-part="button" disabled={!enabled || !canRetry} onClick={() => void actions.submit(() => retry(entry.command.clientCommandId))}>Retry original command</button>
+        {!available && <p role="status">{capability?.reason}</p>}
+        <div className="action-row"><button data-openpane-part="button" disabled={!enabled || !canRetry || !available} onClick={() => void actions.submit(() => retry(entry.command.clientCommandId))}>Retry original command</button>
           <button data-openpane-part="button" disabled={!enabled || !canReadStatus} onClick={() => void actions.reconcile(entry.command.clientCommandId)}>Reconcile command</button>
           {entry.command.body.kind === 'send' &&
             <button data-openpane-part="button" disabled={!enabled} onClick={() => void actions.abandon(entry.command.clientCommandId)}>Stop waiting</button>}</div>
-      </article>)}
+      </article>; })}
       {uncertain.map(receipt => <article key={receipt.clientCommandId}><code>{receipt.clientCommandId}</code><p>{receipt.state.kind}</p>
         <div className="action-row"><button data-openpane-part="button" disabled={!enabled || !canReadStatus} onClick={() => void actions.reconcile(receipt.clientCommandId)}>Reconcile command</button>
           <button data-openpane-part="button" disabled={!enabled} onClick={() => void actions.abandon(receipt.clientCommandId)}>Stop waiting</button></div>
