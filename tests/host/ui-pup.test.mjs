@@ -386,3 +386,35 @@ test('a suspended authorized launcher cannot start Pup after its execution deadl
   assert.equal(await isRunning(launcherPid), false); launcherPid = undefined;
   await assert.rejects(access(started), { code: 'ENOENT' });
 });
+
+test('group cleanup bounds pending procfs work and distinguishes unproven departure', async t => {
+  const { drainKilledGroup } = await import('../../apps/host/build/tsc/ui-pup-process.js');
+  const fs = (await import('node:fs/promises')).default;
+  const { syncBuiltinESMExports } = await import('node:module');
+  const kill = t.mock.method(process, 'kill', () => true);
+  const scan = t.mock.method(fs, 'readdir', () => new Promise(() => {}));
+  syncBuiltinESMExports(); t.after(() => { scan.mock.restore(); kill.mock.restore(); syncBuiltinESMExports(); });
+  const started = Date.now();
+  assert.equal(await drainKilledGroup(987654, 30), false);
+  assert.ok(Date.now() - started < 1000, 'procfs awaits cannot exceed the cleanup budget');
+});
+
+test('unproven guardian cleanup is distinct and blocks another spawn until departure is proven', async t => {
+  const childProcess = (await import('node:child_process')).default, fs = (await import('node:fs/promises')).default;
+  const { EventEmitter } = await import('node:events'), { PassThrough } = await import('node:stream');
+  const { syncBuiltinESMExports } = await import('node:module');
+  let spawns = 0, departed = false;
+  const spawn = t.mock.method(childProcess, 'spawn', () => {
+    spawns++; const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), stdio: [null, null, null, new PassThrough()], kill() {} });
+    queueMicrotask(() => { child.stdio[3].emit('data', Buffer.from('987654\n')); child.emit('close', departed ? 0 : null, departed ? null : 'SIGKILL'); });
+    return child;
+  });
+  const kill = t.mock.method(process, 'kill', () => { if (departed) throw Object.assign(new Error('Gone'), { code: 'ESRCH' }); return true; });
+  const scan = t.mock.method(fs, 'readdir', () => new Promise(() => {}));
+  syncBuiltinESMExports(); t.after(() => { spawn.mock.restore(); kill.mock.restore(); scan.mock.restore(); syncBuiltinESMExports(); });
+  const options = { signal: new AbortController().signal };
+  assert.deepEqual(await runPup('fixture', [], options), { kind: 'failed', reason: 'pup-cleanup-pending' });
+  assert.deepEqual(await runPup('fixture', [], options), { kind: 'failed', reason: 'pup-cleanup-pending' });
+  assert.equal(spawns, 1);
+  departed = true; assert.equal((await runPup('fixture', [], options)).kind, 'completed'); assert.equal(spawns, 2);
+});
