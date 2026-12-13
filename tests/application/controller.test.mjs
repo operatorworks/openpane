@@ -2841,3 +2841,49 @@ test('injected controller source policy rejects send before draft, outbox or fro
   assert.equal(f.submitted.length, 0);
   assert.equal(f.captured.size, capturedBefore);
 });
+
+function policySource(connection, changes = {}) {
+  return createConversationSource({ connection, authority: { id: 'policy' }, readDisplay: async () => [],
+    capabilities: { ...Object.fromEntries(CONVERSATION_FEATURES.map(feature => [feature, { kind: 'available', value: true }])), ...changes } });
+}
+test('synchronous source connection loss is published without a startup reference error', async t => {
+  const f = fixture({ createSource(connection, options) { options.onConnectionLost(new ServiceConnectionLost('lost')); return policySource(connection); } });
+  t.after(() => f.app.dispose());
+  await f.app.start(); assert.equal(f.app.getSnapshot().host.kind, 'unavailable');
+});
+test('a denied catalog does not turn a restored editor into failed placement', async t => {
+  const f = fixture({ createSource: connection => policySource(connection, { list: { kind: 'denied', reason: 'No catalog' } }) });
+  t.after(() => f.app.dispose()); await f.app.start();
+  f.views.set('saved-view/host', { ...empty(), route: scope });
+  assert.equal(await f.app.reopenView('saved-view'), true);
+  assert.deepEqual(f.app.getSnapshot().active.scope, scope);
+});
+test('target opening denial preserves the original editor before placement', async t => {
+  let placements = 0;
+  const f = fixture({ createSource: connection => { const source = policySource(connection); return { ...source, open(target, signal) { return target.scope.conversationId === 'denied' ? { kind: 'denied', reason: 'Target refused' } : source.open(target, signal); } }; },
+    placement: { async acquire() { placements++; return { kind: 'detached' }; } } });
+  t.after(() => f.app.dispose()); await f.app.start();
+  const before = f.app.getSnapshot().active;
+  const result = await f.app.open({ ...scope, conversationId: 'denied' });
+  assert.equal(result.kind, 'refused'); assert.match(result.reason, /Target refused/);
+  assert.equal(placements, 0); assert.equal(f.app.getSnapshot().active, before);
+});
+test('pending creation recovery refuses unavailable opening before remote create', async t => {
+  const f = fixture({ createSource: connection => policySource(connection, { open: { kind: 'denied', reason: 'No opening' } }) });
+  t.after(() => f.app.dispose());
+  f.views.set('original-view/host', { ...empty(), pendingCreation: { scope, agentId: 'default' } });
+  await f.app.start(); await f.app.recoverCreation(); assert.deepEqual(f.created, []);
+});
+
+test('abandon applies its returned receipt when ordinary status reads are denied', async t => {
+  const f = fixture({ createSource: connection => policySource(connection, { status: { kind: 'denied', reason: 'No polling' } }) });
+  t.after(() => f.app.dispose()); f.views.set('original-view/host', { ...empty(), route: scope }); await f.app.start(); await deliver(f);
+  const active = f.app.getSnapshot().active;
+  await active.store.setDraft('Unconfirmed message'); await assert.rejects(active.store.send());
+  const id = active.store.getSnapshot().outbox[0].command.clientCommandId;
+  f.behavior.abandon = async () => ({ scope, clientCommandId: id, hostOperationId: 'operation', sequence: 1, state: { kind: 'abandoned' } });
+  await f.app.conversationActions(active).abandon(id);
+  assert.deepEqual(active.store.getSnapshot().outbox, []);
+  assert.deepEqual(f.drafts.get('original-view/host/conversation').outbox, []);
+  assert.equal(f.app.getSnapshot().error, '');
+});

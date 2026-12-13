@@ -173,7 +173,7 @@ interface ImageTransfers {
 interface ActiveStoreOwner { readonly borrow: StoreBorrow; readonly target: OpenConversation }
 interface CreationConfirmation { readonly scope: ConversationScope; readonly viewId: string; readonly agentId: string; readonly principalId: string }
 interface NavigationConfirmation { readonly storage: OwnedViewStorage; readonly scope: ConversationScope }
-interface Session { readonly requests: AbortController; readonly recovery: ReturnType<typeof createFrontendRecovery>; navigation: NavigationConfirmation | null; hostId: string | null; principalId: string | null; readonly continuationCarries: Set<string>; readonly pendingContinuationCarries: Map<Extract<ConversationOpenResult, { readonly kind: 'pending' }>, string>; quiescingViewId: string | null; catalog: ViewBorrow | null; readonly pool: ReturnType<typeof createViewLeasePool>; activeOwner: ActiveStoreOwner | null; view: OwnedView | null; readonly source: ConversationSource; readonly connection: ServiceConnection; readonly frontend: FrontendSends; readonly images: ImageTransfers }
+interface Session { opening: { readonly scope: ConversationScope; readonly port: import('../conversation-source.js').ConversationSourcePort } | null; readonly requests: AbortController; readonly recovery: ReturnType<typeof createFrontendRecovery>; navigation: NavigationConfirmation | null; hostId: string | null; principalId: string | null; readonly continuationCarries: Set<string>; readonly pendingContinuationCarries: Map<Extract<ConversationOpenResult, { readonly kind: 'pending' }>, string>; quiescingViewId: string | null; catalog: ViewBorrow | null; readonly pool: ReturnType<typeof createViewLeasePool>; activeOwner: ActiveStoreOwner | null; view: OwnedView | null; readonly source: ConversationSource; readonly connection: ServiceConnection; readonly frontend: FrontendSends; readonly images: ImageTransfers }
 const EMPTY_SAVED_VIEW: SavedView = { version: 2, route: null, pendingCreation: null };
 const DETACHED_VIEW = {
   observation: null, continuation: null, permissionState: { kind: 'stale', listing: null, reason: 'Open a conversation to read permissions.' }, catalog: { items: [], after: null }, workspaces: {}, savedViews: { items: [], after: null }, savedViewNotice: '', savedDraftRecovery: null,
@@ -770,11 +770,13 @@ export function createApplicationController(deps: {
     if (!found) { const recovered = await exposeUnsentDraft(owner, scope); throw new Error(`Conversation does not exist.${recovered ? ' Saved unsent text is available to copy.' : ''}`); }
     const agent = compatibleAgent(found, clientCompatibility);
     const carryFrom = predecessor ?? (arrived === 'continue' ? state.active?.scope ?? null : null);
-    const admission = owner.source.capabilities.open;
+    const admission = owner.source.open({ scope, authority: owner.source.authority }, owner.requests.signal);
     if (admission.kind !== 'available') throw new ConversationUnavailable('open', admission.reason);
     const placement = await place(owner, scope, agent, false, carryFrom, null, intentRef, purpose, carryEmptyOnly);
     if (placement.kind !== 'inline') return placement;
-    return activate(owner, scope, agent, { arrived, persistNavigation: carryFrom === null || sameScope(carryFrom, scope) });
+    owner.opening = { scope, port: admission.value };
+    try { return await activate(owner, scope, agent, { arrived, persistNavigation: carryFrom === null || sameScope(carryFrom, scope) }); }
+    finally { owner.opening = null; }
   }
   async function activate(owner: Session, scope: ConversationScope, agent: AgentDescriptor, { arrived = null, followContinuation = true, persistNavigation = true }: {
     readonly arrived?: ConversationContinuation['arrived']; readonly followContinuation?: boolean; readonly persistNavigation?: boolean;
@@ -998,7 +1000,7 @@ export function createApplicationController(deps: {
           else restoring = Promise.reject(new Error('This window cannot replace its assigned conversation.'));
         }
       }
-      const results = await Promise.allSettled([readCatalog(owner, hostId), readSavedViews(owner, hostId), restoring.catch(cause => {
+      const results = await Promise.allSettled([owner.source.capabilities.list.kind === 'available' ? readCatalog(owner, hostId) : Promise.resolve(), readSavedViews(owner, hostId), restoring.catch(cause => {
         if (cause instanceof PlacementSuperseded) return;
         if (!reported) reportRestored({ kind: 'refused', reason: message(cause).slice(0, 1000).replace(/[\uD800-\uDBFF]$/u, '') || 'The conversation could not be opened.' });
         throw cause;
@@ -1124,10 +1126,12 @@ export function createApplicationController(deps: {
       if (session) return Promise.resolve();
       if (disposal?.settled) disposal = null;
       const closing = disposal?.promise;
-      const source = deps.createSource({ onConnectionLost: cause => lose(next, cause) });
+      let startingLoss: ServiceConnectionLost | null = null;
+      let ready = false;
+      const source = deps.createSource({ onConnectionLost: cause => { if (ready) lose(next, cause); else startingLoss = cause; } });
       const connection = source.session(source.authority);
       const next: Session = {
-        requests: new AbortController(), recovery: createFrontendRecovery(), navigation: null, hostId: null, principalId: null, continuationCarries: new Set(), pendingContinuationCarries: new Map(), quiescingViewId: null, catalog: null, activeOwner: null, view: null, images: imageTransfers(connection),
+        opening: null, requests: new AbortController(), recovery: createFrontendRecovery(), navigation: null, hostId: null, principalId: null, continuationCarries: new Set(), pendingContinuationCarries: new Map(), quiescingViewId: null, catalog: null, activeOwner: null, view: null, images: imageTransfers(connection),
         pool: createViewLeasePool({
           createStore: (storage, scope, agentId, capture) => {
             const frontend = next.frontend.forStore({ viewId: storage.viewId, scope, capture, recoveryNeeded: () => next.recovery.wake({ pool: next.pool, storage }), eligibility: () => {
@@ -1136,7 +1140,7 @@ export function createApplicationController(deps: {
               return active?.viewId === storage.viewId && sameScope(active.scope, scope)
                 ? active.agent.frontendOffers : state.host.metadata.agents.find(item => item.id === agentId())?.frontendOffers ?? 'unsupported';
             } });
-            const opened = source.open({ scope, authority: source.authority }, next.requests.signal);
+            const opened = next.opening && sameScope(next.opening.scope, scope) ? { kind: 'available' as const, value: next.opening.port } : source.open({ scope, authority: source.authority }, next.requests.signal);
             if (opened.kind !== 'available') throw new ConversationUnavailable('open', opened.reason);
             const store = createConversationStore({ scope,
             port: opened.value, projection: transcriptProjection,
@@ -1159,6 +1163,8 @@ export function createApplicationController(deps: {
       };
       session = next;
       publish(initialSnapshot());
+      ready = true;
+      if (startingLoss) { lose(next, startingLoss); return Promise.resolve(); }
       return run(async owner => {
         try {
           if (closing) await current(owner, closing);
@@ -1327,6 +1333,8 @@ export function createApplicationController(deps: {
       return { agent, continuation };
     },
     recoverCreation: (selected, intentRef) => !session?.view?.saved?.pendingCreation ? Promise.resolve(undefined) : opening(async owner => {
+      const admission = owner.source.capabilities.open;
+      if (admission.kind !== 'available') throw new ConversationUnavailable('open', admission.reason);
       const view = requireSaved(owner), { saved } = view;
       const pending = saved.pendingCreation;
       if (!pending) throw new PlacementSuperseded();
@@ -1490,7 +1498,7 @@ export function createApplicationController(deps: {
         abandon: id => run(async owner => {
           requireTarget(owner, target);
           const receipt = await current(owner, owner.connection.abandon(target.scope, id));
-          await current(owner, target.store.refreshReceipt(id));
+          await current(owner, target.store.refreshReceipt(id, async () => receipt));
           if (receipt?.state.kind !== 'abandoned' && session === owner) publish({ error: NOTHING_TO_STOP_WAITING });
         }),
       };
