@@ -5,7 +5,7 @@ import { SERVICE_SEARCH_QUERY_LENGTH } from '@openpane/contracts/service';
 import type { ConversationSearchEntry } from '@openpane/contracts/service';
 import type { ApplicationController } from './application-controller.js';
 
-type SearchResult = { readonly query: string; readonly connectionKey: string | null; readonly items: readonly ConversationSearchEntry[] } & (
+type SearchResult = { readonly controller: ApplicationController | null; readonly query: string; readonly connectionKey: string | null; readonly items: readonly ConversationSearchEntry[] } & (
   | { readonly kind: 'loading' | 'ready' }
   | { readonly kind: 'failed'; readonly error: string }
 );
@@ -19,7 +19,7 @@ export function ConversationSearch({ controller, connectionKey, enabled, active,
   readonly onOpen?: (scope: ConversationScope) => Promise<ConversationOpenResult>;
 }) {
   const [input, setInput] = useState('');
-  const [result, setResult] = useState<SearchResult>({ connectionKey: null, query: '', kind: 'ready', items: [] });
+  const [result, setResult] = useState<SearchResult>({ controller, connectionKey: null, query: '', kind: 'ready', items: [] });
   const [selected, setSelected] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const listId = useId();
@@ -27,33 +27,34 @@ export function ConversationSearch({ controller, connectionKey, enabled, active,
   function change(value: string): void {
     setInput(value);
     setSelected(null);
-    if (value.replace(/\s+/gu, ' ').trim() !== query) setResult({ connectionKey: null, query: '', kind: 'ready', items: [] });
+    if (value.replace(/\s+/gu, ' ').trim() !== query) setResult({ controller, connectionKey: null, query: '', kind: 'ready', items: [] });
   }
   useEffect(() => {
-    if (!query || connectionKey === null) { setResult({ connectionKey: null, query: '', kind: 'ready', items: [] }); return; }
+    if (!query || connectionKey === null) { setResult({ controller, connectionKey: null, query: '', kind: 'ready', items: [] }); return; }
     const abort = new AbortController();
     const timer = setTimeout(() => {
       void (async () => {
         const items = new Map<string, ConversationSearchEntry>();
         let after: string | null = null;
-        setResult({ connectionKey, query, kind: 'loading', items: [] });
+        setResult({ controller, connectionKey, query, kind: 'loading', items: [] });
         try {
           do {
             const page = await controller.search(query, after, abort.signal);
             if (abort.signal.aborted) return;
             for (const entry of page.items) items.set(entry.scope.conversationId, entry);
             after = page.after;
-            setResult({ connectionKey, query, kind: after === null ? 'ready' : 'loading', items: [...items.values()] });
+            setResult({ controller, connectionKey, query, kind: after === null ? 'ready' : 'loading', items: [...items.values()] });
           } while (after !== null);
         } catch (cause) {
-          if (!abort.signal.aborted) setResult({ connectionKey, query, kind: 'failed', items: [...items.values()],
+          if (!abort.signal.aborted) setResult({ controller, connectionKey, query, kind: 'failed', items: [...items.values()],
             error: cause instanceof Error ? cause.message : 'Search could not finish.' });
         }
       })();
     }, 200);
     return () => { clearTimeout(timer); abort.abort(); };
   }, [controller, query, connectionKey, retry]);
-  const current = result.query === query && result.connectionKey === connectionKey && connectionKey !== null ? result : null;
+  useEffect(() => setSelected(null), [controller]);
+  const current = result.controller === controller && result.query === query && result.connectionKey === connectionKey && connectionKey !== null ? result : null;
   const items = current?.items ?? [];
   const selectedIndex = items.findIndex(entry => entry.scope.conversationId === selected);
   return <section className="chat-search" aria-label="Saved chat search">
@@ -85,7 +86,7 @@ export function ConversationSearch({ controller, connectionKey, enabled, active,
           : current?.kind !== 'ready' ? `Searching saved chats… ${items.length} found.`
             : items.length === 0 ? 'No matching chats.' : `${items.length} matching ${items.length === 1 ? 'chat' : 'chats'}.`}</p>
       {current?.kind === 'failed' && <div role="alert"><p>{current.error}</p>
-        <button data-openpane-part="button" type="button" onClick={() => { setResult({ connectionKey, query, kind: 'loading', items: [] }); setRetry(value => value + 1); }}>Retry search</button></div>}
+        <button data-openpane-part="button" type="button" onClick={() => { setResult({ controller, connectionKey, query, kind: 'loading', items: [] }); setRetry(value => value + 1); }}>Retry search</button></div>}
     </>}
     <div id={listId} role="listbox" aria-label="Search results" hidden={!query}>
       {items.map((entry, index) => <button data-openpane-part="button" type="button" role="option" id={`${listId}-${index}`} key={entry.scope.conversationId}

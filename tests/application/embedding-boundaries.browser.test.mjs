@@ -8,9 +8,9 @@ test('embedded shell styles stay scoped and search results belong to their sourc
   const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
     import React from 'react'; import {createRoot} from 'react-dom/client'; import {flushSync} from 'react-dom';
     import {ConversationSearch} from './packages/react/src/application/ConversationSearch.tsx'; import '@openpane/react/styles.css';
-    let source='A'; globalThis.opened=[]; const controller={search:async()=>({items:[{scope:{hostId:source,conversationId:'chat'},preview:'Result from '+source,provider:null,excerpt:null}],after:null})};
-    const owner=createRoot(document.getElementById('root')); const render=()=>owner.render(<ConversationSearch controller={controller} connectionKey={source} enabled active={null} onOpen={scope=>opened.push(scope)}>Directory</ConversationSearch>);
-    globalThis.replace=()=>{source='B';flushSync(render);};render();
+    let source='A'; globalThis.opened=[]; let controller={search:async()=>({items:[{scope:{hostId:source,conversationId:'chat'},preview:'Result from '+source,provider:null,excerpt:null}],after:null})};
+    const owner=createRoot(document.getElementById('root')); const render=()=>owner.render(<ConversationSearch controller={controller} connectionKey="same-host-owner" enabled active={null} onOpen={scope=>opened.push(scope)}>Directory</ConversationSearch>);
+    globalThis.replace=()=>{source='B';controller={...controller};flushSync(render);};render();
   ` }, bundle: true, write: false, outfile: 'embed.js' });
   const browser = await chromium.launch(); t.after(() => browser.close()); const page = await browser.newPage();
   const js = bundle.outputFiles.find(file => file.path.endsWith('.js')).text, css = bundle.outputFiles.find(file => file.path.endsWith('.css')).text;
