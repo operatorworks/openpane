@@ -105,32 +105,31 @@ function essentialControls(root: HTMLElement): void {
   if (!controls.length) throw new Error('Essential OpenPane controls are missing');
   for (const control of controls) {
     if (control.closest('[hidden]')) continue;
-    const bounds = control.getBoundingClientRect(), style = getComputedStyle(control);
-    if (!bounds.width || !bounds.height || style.visibility !== 'visible' || style.display === 'none' || Number(style.opacity) === 0) throw new Error('An essential OpenPane control is hidden');
-    if (/^(?:rgba|hsla)\([^)]*[,/]\s*0(?:\.0+)?\s*\)$/u.test(style.color) || style.color === 'transparent') throw new Error('An essential OpenPane control has transparent text');
-    readableText(control, style);
-    let left = bounds.left, top = bounds.top, right = bounds.right, bottom = bounds.bottom, scrollReachable = false;
-    for (let ancestor = control.parentElement; ancestor && ancestor !== root.parentElement; ancestor = ancestor.parentElement) {
-      const clip = ancestor.getBoundingClientRect(), css = getComputedStyle(ancestor);
-      if (left < right && top < bottom) {
-        if (['auto', 'scroll'].includes(css.overflowX) && ancestor.scrollWidth > ancestor.clientWidth) {
-          const shift = Math.max(-(ancestor.scrollWidth - ancestor.clientWidth - ancestor.scrollLeft), Math.min(ancestor.scrollLeft, left >= clip.right ? clip.right - right : right <= clip.left ? clip.left - left : 0));
-          left += shift; right += shift; scrollReachable ||= shift !== 0;
-        }
-        if (['auto', 'scroll'].includes(css.overflowY) && ancestor.scrollHeight > ancestor.clientHeight) {
-          const shift = Math.max(-(ancestor.scrollHeight - ancestor.clientHeight - ancestor.scrollTop), Math.min(ancestor.scrollTop, top >= clip.bottom ? clip.bottom - bottom : bottom <= clip.top ? clip.top - top : 0));
-          top += shift; bottom += shift; scrollReachable ||= shift !== 0;
-        }
-      }
-      if (css.overflowX !== 'visible') { left = Math.max(left, clip.left + ancestor.clientLeft); right = Math.min(right, clip.left + ancestor.clientLeft + ancestor.clientWidth); }
-      if (css.overflowY !== 'visible') { top = Math.max(top, clip.top + ancestor.clientTop); bottom = Math.min(bottom, clip.top + ancestor.clientTop + ancestor.clientHeight); }
+    const scroll = [];
+    for (let ancestor = control.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      const css = getComputedStyle(ancestor), viewport = ancestor === document.scrollingElement;
+      scroll.push({ node: ancestor, top: ancestor.scrollTop, left: ancestor.scrollLeft,
+        userX: ['auto', 'scroll'].includes(css.overflowX) || viewport && css.overflowX === 'visible',
+        userY: ['auto', 'scroll'].includes(css.overflowY) || viewport && css.overflowY === 'visible' });
     }
-    left = Math.max(0, left); top = Math.max(0, top); right = Math.min(innerWidth, right); bottom = Math.min(innerHeight, bottom);
-    if (left >= right || top >= bottom) throw new Error('An essential OpenPane control is clipped');
-    if (scrollReachable) continue;
-    const x = (left + right) / 2, y = (top + bottom) / 2;
-    const hit = document.elementFromPoint(x, y);
-    if (!hit || !control.contains(hit) && !hit.contains(control) && !hit.closest('[data-openpane-transient-overlay]')) throw new Error('An essential OpenPane control is covered');
+    try {
+      control.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+      for (const item of scroll) { if (!item.userX) item.node.scrollLeft = item.left; if (!item.userY) item.node.scrollTop = item.top; }
+      const bounds = control.getBoundingClientRect(), style = getComputedStyle(control);
+      if (!bounds.width || !bounds.height || style.visibility !== 'visible' || style.display === 'none' || Number(style.opacity) === 0) throw new Error('An essential OpenPane control is hidden');
+      if (/^(?:rgba|hsla)\([^)]*[,/]\s*0(?:\.0+)?\s*\)$/u.test(style.color) || style.color === 'transparent') throw new Error('An essential OpenPane control has transparent text');
+      readableText(control, style);
+      let left = bounds.left, top = bounds.top, right = bounds.right, bottom = bounds.bottom;
+      for (let ancestor = control.parentElement; ancestor && ancestor !== root.parentElement; ancestor = ancestor.parentElement) {
+        const clip = ancestor.getBoundingClientRect(), css = getComputedStyle(ancestor);
+        if (css.overflowX !== 'visible') { left = Math.max(left, clip.left + ancestor.clientLeft); right = Math.min(right, clip.left + ancestor.clientLeft + ancestor.clientWidth); }
+        if (css.overflowY !== 'visible') { top = Math.max(top, clip.top + ancestor.clientTop); bottom = Math.min(bottom, clip.top + ancestor.clientTop + ancestor.clientHeight); }
+      }
+      left = Math.max(0, left); top = Math.max(0, top); right = Math.min(innerWidth, right); bottom = Math.min(innerHeight, bottom);
+      if (left >= right || top >= bottom) throw new Error('An essential OpenPane control is clipped');
+      const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+      if (!hit || !control.contains(hit) && !hit.contains(control) && !hit.closest('[data-openpane-transient-overlay]')) throw new Error('An essential OpenPane control is covered');
+    } finally { for (const item of scroll) { item.node.scrollTop = item.top; item.node.scrollLeft = item.left; } }
   }
 }
 async function stage(state: UiClientSnapshot, signal: AbortSignal): Promise<HTMLLinkElement | null> {
@@ -385,6 +384,9 @@ export function ExperienceScope({ children, connection: supplied }: { readonly c
           installedStylesheet.current?.remove(); installedStylesheet.current = null;
           flushSync(() => { setInstalledAppearance(null); setVisual(null); setPhase('failed'); setNotice(message); });
           restoreFrame();
+          void visibleFrame().then(() => {
+            if (content.current === root && root.isConnected && validatedVisual.current === null && mountedVisual.current === null) return connection.rendered(null, true, installedAppearance.context);
+          }).catch(() => {});
         };
         if (composing.current) {
           deferredReadability.current = finish;

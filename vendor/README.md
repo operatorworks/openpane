@@ -1,5 +1,9 @@
 # Dependency provenance
 
+## A2UI desktop SDK
+
+Desktop installs the [local Web Core fork and pinned React renderer](a2ui/README.md).
+
 ## AG-UI fork
 
 The shared protocol and host workspaces install `@ag-ui/core@1.0.4` from the

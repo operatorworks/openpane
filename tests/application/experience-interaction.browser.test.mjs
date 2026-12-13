@@ -6,13 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { fixture, connected, customRuntime, draft, wait, root } from './browser-support.mjs';
 import { createExperienceBundle, readExperienceDirectory, sha256 } from '../../apps/host/build/tsc/experience-bundle.js';
 import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
+import { experienceBundle, applyExperience, waitExperience } from './experience-test-support.mjs';
 
-function bundle(css) {
-  return createExperienceBundle({ schemaVersion: 2, id: 'interaction', label: 'Interaction',
-    theme: { density: 'comfortable', mode: 'system', light: {}, dark: {} },
-    presentation: { home: { kind: 'stack', panes: ['conversations', 'conversation'] }, transcript: 'bubbles', navigation: 'rail', chats: 'inline', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } },
-    stylesheet: 'style.css', assets: [{ name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(css), sha256: sha256(css) }] }, css, []);
-}
+const bundle = css => experienceBundle({ id: 'interaction', label: 'Interaction', css });
 async function application(t) {
   const host = await fixture(t), page = await host.page();
   await page.getByRole('button', { name: 'New recorded conversation', exact: true }).click(); await connected(page);
@@ -22,12 +18,8 @@ async function application(t) {
   return { host, page, editor: page.locator('#message'), socket: join(host.directory, 'ui.sock') };
 }
 async function apply(socket, value) {
-  const context = await requestUi(socket, { op: 'context' });
-  const requestId = `${context.requestEpoch}:${randomUUID()}`;
-  await requestUi(socket, { op: 'apply', requestId, expectedRevision: context.revision, bundle: value });
-  let status;
-  await wait(async () => { status = await requestUi(socket, { op: 'status', requestId }); return status.outcome !== 'pending'; }, 'appearance paint');
-  assert.equal(status.outcome, 'all-rendered', JSON.stringify(status));
+  const result = await applyExperience(socket, value);
+  await waitExperience(socket, result.receipt.requestId, 'all-rendered');
 }
 
 for (const [stylesheet, composition] of [['loaded', 'none'], ['failed', 'none'], ['loaded', 'before-rejection'], ['loaded', 'after-rejection']]) test(`an installed delivery rejected while its PNG restage is held stays rejected (${stylesheet} CSS, ${composition} IME)`, { timeout: 45000 }, async t => {

@@ -1,4 +1,4 @@
-import { LOCAL_FONT_STACK_PATTERN, HOME_PANE_KINDS, EXPERIENCE_COLOR_ROLES, EXPERIENCE_SPACE_ROLES, EXPERIENCE_RADIUS_ROLES, EXPERIENCE_TEXT_ROLES, EXPERIENCE_CHART_ROLES } from './experience.js';
+import { LOCAL_FONT_STACK_PATTERN, HOME_PANE_KINDS, EXPERIENCE_DENSITIES, EXPERIENCE_TRANSCRIPTS, EXPERIENCE_COLOR_ROLES, EXPERIENCE_SPACE_ROLES, EXPERIENCE_RADIUS_ROLES, EXPERIENCE_TEXT_ROLES, EXPERIENCE_CHART_ROLES } from './experience.js';
 const number = (minimum: number, maximum: number) => ({ type: 'number', minimum, maximum });
 const integer = (minimum: number, maximum: number) => ({ type: 'integer', minimum, maximum });
 const text = (maxLength: number) => ({ type: 'string', minLength: 1, maxLength });
@@ -21,8 +21,8 @@ export const experienceSchema = {
   $schema: 'http://json-schema.org/draft-07/schema#',
   ...object({
     schemaVersion: { const: 2 }, id: { ...text(64), pattern: '^[a-z][a-z0-9-]*$' }, label: text(200),
-    theme: object({ mode: { enum: ['system', 'light', 'dark'] }, density: { enum: ['comfortable', 'compact'] }, light: tokens, dark: tokens }, ['mode', 'density', 'light', 'dark']),
-    presentation: object({ home: homeCompositionSchema, transcript: { enum: ['bubbles', 'lines'] }, navigation: { enum: ['rail', 'pages'] }, chats: { enum: ['inline', 'separate'] },
+    theme: object({ mode: { enum: ['system', 'light', 'dark'] }, density: { enum: EXPERIENCE_DENSITIES }, light: tokens, dark: tokens }, ['mode', 'density', 'light', 'dark']),
+    presentation: object({ home: homeCompositionSchema, transcript: { enum: EXPERIENCE_TRANSCRIPTS }, navigation: { enum: ['rail', 'pages'] }, chats: { enum: ['inline', 'separate'] },
       chatWindow: object({ width: integer(360, 1600), height: integer(480, 1200), titlebar: { enum: ['native', 'integrated'] }, title: { enum: ['agent', 'conversation', 'agent-and-conversation'] } }, ['width', 'height', 'titlebar', 'title']),
     }, ['home', 'transcript', 'navigation', 'chats', 'chatWindow']),
     stylesheet: { anyOf: [{ type: 'null' }, text(128)] },

@@ -7,4 +7,4 @@ export type BackendAvailability =
   | { readonly kind: 'unsupported'; readonly reason: string }
   | { readonly kind: 'unavailable'; readonly reason: string };
 
-export { EventSchema } from './event-schema.mjs';
+export { ActivitySnapshotEventSchema, EventSchema } from './event-schema.mjs';

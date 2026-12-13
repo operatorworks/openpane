@@ -35,13 +35,21 @@
     "./output": {
       "types": "./dist/output.d.ts",
       "import": "./dist/output.js"
+    },
+    "./a2ui": {
+      "types": "./dist/a2ui.d.ts",
+      "import": "./dist/a2ui.js"
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "a2ui"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node a2ui/generate.mjs",
     "check": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0"
   }
 }

@@ -5,11 +5,12 @@ import { chromium } from 'playwright';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const bundle = build({ stdin: { contents: `import {PersonalizationStorage,paletteDigest} from './apps/desktop/src/application/personalization-storage.ts';
+const bundle = build({ stdin: { contents: `import {PersonalizationStorage,PERSONALIZATION_DATABASE,paletteDigest} from './apps/desktop/src/application/personalization-storage.ts';
  import {PersonalizationSession} from './apps/desktop/src/application/use-personalization.tsx';
  import {defaultDesktopPreferences} from './apps/desktop/src/application/personalization.ts';
- import {starterPalette,canonicalPaletteText} from '@openpane/theme';
- Object.assign(globalThis,{PersonalizationStorage,PersonalizationSession,defaultDesktopPreferences,starterPalette,canonicalPaletteText,paletteDigest});`, resolveDir: root }, bundle: true, write: false, format: 'iife', jsx: 'automatic' });
+ import {starterPalette,canonicalPaletteText,paletteExtension} from '@openpane/theme';
+ const labeledPalette = (document, label) => ({ ...document, $extensions: { [paletteExtension]: { ...document.$extensions[paletteExtension], label } } });
+ Object.assign(globalThis,{labeledPalette,PersonalizationStorage,PERSONALIZATION_DATABASE,PersonalizationSession,defaultDesktopPreferences,starterPalette,canonicalPaletteText,paletteDigest});`, resolveDir: root }, bundle: true, write: false, format: 'iife', jsx: 'automatic' });
 async function fixture(t) {
   const browser = await chromium.launch();
   t.after(() => browser.close());
@@ -19,9 +20,14 @@ async function fixture(t) {
   await page.goto('http://127.0.0.1/storage');
   await page.addScriptTag({ content: (await bundle).outputFiles[0].text });
   await page.evaluate(() => {
+    globalThis.openRaw = (version, upgrade) => new Promise((resolve, reject) => {
+      const opening = indexedDB.open(PERSONALIZATION_DATABASE.name, version);
+      if (upgrade) opening.onupgradeneeded = () => upgrade(opening.result);
+      opening.onsuccess = () => resolve(opening.result);
+      opening.onerror = () => reject(opening.error);
+    });
     globalThis.writeRaw = async document => {
-      const opening = indexedDB.open('openpane-personalization', 1);
-      const database = await new Promise((resolve, reject) => { opening.onsuccess = () => resolve(opening.result); opening.onerror = () => reject(opening.error); });
+      const database = await openRaw();
       const tx = database.transaction('preferences', 'readwrite');
       tx.objectStore('preferences').put(document, 'current');
       await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onabort = () => reject(tx.error); });
@@ -74,12 +80,12 @@ test('palette capacity permits identical import, corrupt rows require explicit r
   const result = await page.evaluate(async () => {
     const owner = new PersonalizationStorage();
     const original = starterPalette();
-    for (let index = 0; index < 64; index++) await owner.importPalette(JSON.stringify({ ...original, label: `Palette ${index}` }));
-    const duplicate = await owner.importPalette(JSON.stringify({ ...original, label: 'Palette 0' }));
-    const excess = await owner.importPalette(JSON.stringify({ ...original, label: 'Another palette' }));
+    for (let index = 0; index < 64; index++) await owner.importPalette(JSON.stringify(labeledPalette(original, `Palette ${index}`)));
+    const duplicate = await owner.importPalette(JSON.stringify(labeledPalette(original, 'Palette 0')));
+    const excess = await owner.importPalette(JSON.stringify(labeledPalette(original, 'Another palette')));
     const digest = duplicate.snapshot.palettes[0].digest;
-    const open = indexedDB.open('openpane-personalization', 1), db = await new Promise(resolve => { open.onsuccess = () => resolve(open.result); });
-    const tx = db.transaction('palettes', 'readwrite'); tx.objectStore('palettes').put('damaged', digest);
+    const db = await openRaw();
+    const tx = db.transaction(PERSONALIZATION_DATABASE.paletteStore, 'readwrite'); tx.objectStore(PERSONALIZATION_DATABASE.paletteStore).put('damaged', digest);
     await new Promise(resolve => { tx.oncomplete = resolve; }); db.close();
     const corrupted = await owner.readSnapshot();
     const selection = await owner.selectPalette(digest);
@@ -89,7 +95,7 @@ test('palette capacity permits identical import, corrupt rows require explicit r
     const subtle = crypto.subtle;
     Object.defineProperty(crypto, 'subtle', { value: undefined, configurable: true });
     const incapable = await owner.readSnapshot();
-    const refused = await owner.importPalette(JSON.stringify({ ...original, label: 'Palette 0' }));
+    const refused = await owner.importPalette(JSON.stringify(labeledPalette(original, 'Palette 0')));
     Object.defineProperty(crypto, 'subtle', { value: subtle, configurable: true });
     owner.close();
     return { duplicate: duplicate.kind, excess, corrupted: corrupted.palettes.find(row => row.digest === digest), selection, reimport, repaired: repaired.kind, incapable: incapable.palettes[0], refused };
@@ -149,7 +155,7 @@ test('malformed supported records repair only explicitly; future records remain 
     await writeRaw(future);
     const unavailable = await owner.readSnapshot();
     const futureReset = await owner.resetPersonalization();
-    const dbRequest = indexedDB.open('openpane-personalization', 1), db = await new Promise(resolve => { dbRequest.onsuccess = () => resolve(dbRequest.result); });
+    const db = await openRaw();
     const request = db.transaction('preferences').objectStore('preferences').get('current');
     const retained = await new Promise(resolve => { request.onsuccess = () => resolve(request.result); }); db.close();
     owner.close();
@@ -224,19 +230,19 @@ test('startup timeout blocks admission and discards the initial completion until
 test('future database version is unavailable without downgrade', async t => {
   const page = await fixture(t);
   const result = await page.evaluate(async () => {
-    const opening = indexedDB.open('openpane-personalization', 2);
-    opening.onupgradeneeded = () => { opening.result.createObjectStore('future'); };
-    const db = await new Promise(resolve => { opening.onsuccess = () => resolve(opening.result); }); db.close();
+    const expectedVersion = PERSONALIZATION_DATABASE.version + 1;
+    const db = await openRaw(expectedVersion, database => database.createObjectStore('future'));
+    db.close();
     const owner = new PersonalizationStorage();
     const snapshot = await owner.readSnapshot(); const reset = await owner.resetPersonalization(); owner.close();
-    const check = indexedDB.open('openpane-personalization'), current = await new Promise(resolve => { check.onsuccess = () => resolve(check.result); });
+    const current = await openRaw();
     const version = current.version; current.close();
-    return { snapshot, reset, version };
+    return { snapshot, reset, version, expectedVersion };
   });
   assert.equal(result.snapshot.preferences.kind, 'unavailable');
   assert.match(result.snapshot.preferences.diagnostic, /newer version/);
   assert.equal(result.reset.kind, 'unavailable');
-  assert.equal(result.version, 2);
+  assert.equal(result.version, result.expectedVersion);
 });
 
 test('two pages preserve concurrent fields; reload persists choices and another origin starts independently', async t => {
@@ -285,7 +291,7 @@ test('valid envelope revision permits CAS repair while stale unreadable-envelope
   assert.equal(result.saved.preferences.document.appearance, 'dark');
 });
 
-test('full reset keeps palettes and stays UI-off; oversized text is refused before parsing', async t => {
+test('full reset clears the active library and stays UI-off; oversized text is refused before parsing', async t => {
   const page = await fixture(t);
   const result = await page.evaluate(async () => {
     const session = new PersonalizationSession(); session.start(); await until(() => session.getSnapshot().readiness === 'ready');
@@ -300,7 +306,7 @@ test('full reset keeps palettes and stays UI-off; oversized text is refused befo
   assert.equal(result.reset.kind, 'committed');
   assert.equal(result.snapshot.readiness, 'ready');
   assert.equal(result.snapshot.document.ui.enabled, false);
-  assert.equal(result.snapshot.saved.palettes.length, 1);
+  assert.equal(result.snapshot.saved.palettes.length, 0);
 });
 
 test('a pending palette selection cannot undo a later saved appearance recovery', async t => {
@@ -356,13 +362,13 @@ test('malformed palette keys are removed by exact key without harming a valid se
   const result = await page.evaluate(async () => {
     const owner = new PersonalizationStorage(); const imported = await owner.importPalette(JSON.stringify(starterPalette()));
     const digest = imported.snapshot.palettes[0].digest; await owner.selectPalette(digest);
-    const opening = indexedDB.open('openpane-personalization', 1), db = await new Promise(resolve => { opening.onsuccess = () => resolve(opening.result); });
-    const tx = db.transaction('palettes', 'readwrite'); tx.objectStore('palettes').put('array-key corruption', [digest]); tx.objectStore('palettes').put('empty-key corruption', '');
+    const db = await openRaw();
+    const tx = db.transaction(PERSONALIZATION_DATABASE.paletteStore, 'readwrite'); tx.objectStore(PERSONALIZATION_DATABASE.paletteStore).put('array-key corruption', [digest]); tx.objectStore(PERSONALIZATION_DATABASE.paletteStore).put('empty-key corruption', '');
     await new Promise(resolve => { tx.oncomplete = resolve; });
     const corrupted = await owner.readSnapshot();
     for (const row of corrupted.palettes.filter(row => row.kind === 'unavailable')) await owner.removePalette(row.key ?? row.digest);
     const saved = await owner.readSnapshot();
-    const read = db.transaction('palettes').objectStore('palettes').getAllKeys(), keys = await new Promise(resolve => { read.onsuccess = () => resolve(read.result); });
+    const read = db.transaction(PERSONALIZATION_DATABASE.paletteStore).objectStore(PERSONALIZATION_DATABASE.paletteStore).getAllKeys(), keys = await new Promise(resolve => { read.onsuccess = () => resolve(read.result); });
     db.close(); owner.close(); return { digest, saved, keys };
   });
   assert.deepEqual(result.keys, [result.digest]);
@@ -378,7 +384,7 @@ for (const corruption of ['undefined-value', 'sparse-namespaces']) test(`startup
       document: { ...defaultDesktopPreferences, ui: { ...defaultDesktopPreferences.ui, disabledNamespaces: Array(1) } } });
     const session = new PersonalizationSession(); session.start(); await until(() => session.getSnapshot().readiness !== 'loading');
     const initial = session.getSnapshot();
-    const opening = indexedDB.open('openpane-personalization', 1), db = await new Promise(resolve => { opening.onsuccess = () => resolve(opening.result); });
+    const db = await openRaw();
     const count = db.transaction('preferences').objectStore('preferences').count('current');
     const present = await new Promise(resolve => { count.onsuccess = () => resolve(count.result); }); db.close();
     const reset = await session.resetPersonalization(), recovered = session.getSnapshot(); session.close();
@@ -500,7 +506,7 @@ for (const metadata of [undefined, { version: 2, value: 0 }, { version: 1, value
   const page = await fixture(t);
   const result = await page.evaluate(async metadata => {
     const owner = new PersonalizationStorage(); await owner.readSnapshot();
-    const opening = indexedDB.open('openpane-personalization', 1), db = await new Promise(resolve => { opening.onsuccess = () => resolve(opening.result); });
+    const db = await openRaw();
     const tx = db.transaction('preferences', 'readwrite'); tx.objectStore('preferences').put(metadata, 'epoch');
     await new Promise(resolve => { tx.oncomplete = resolve; });
     const saved = await owner.readSnapshot(), reset = await owner.resetPersonalization();
@@ -573,7 +579,7 @@ for (const next of ['palette import', 'appearance patch', 'view restore']) test(
     await session.restoreDefaultView(); IDBObjectStore.prototype.put = original;
     const gate = holdDigests(); const enabling = session.patchPreferences({ kind: 'ui-enabled', enabled: true });
     await until(() => gate.entered === 1);
-    if (next === 'palette import') await session.importPalette(JSON.stringify({ ...starterPalette(), label: 'Another resource' }));
+    if (next === 'palette import') await session.importPalette(JSON.stringify(labeledPalette(starterPalette(), 'Another resource')));
     else if (next === 'appearance patch') await session.patchPreferences({ kind: 'appearance', appearance: 'dark' });
     else await session.restoreDefaultView();
     gate.release(); const enabled = await enabling;
@@ -644,7 +650,7 @@ for (const next of ['stale replacement', 'aborted replacement', 'unrelated remov
   const result = await page.evaluate(async next => {
     const owner = new PersonalizationStorage(); const base = (await owner.readSnapshot()).preferences;
     const first = await owner.importPalette(JSON.stringify(starterPalette())); const digest = first.snapshot.palettes[0].digest;
-    const second = await owner.importPalette(JSON.stringify({ ...starterPalette(), label: 'Other palette' })); const other = second.snapshot.palettes.find(row => row.digest !== digest).key;
+    const second = await owner.importPalette(JSON.stringify(labeledPalette(starterPalette(), 'Other palette'))); const other = second.snapshot.palettes.find(row => row.digest !== digest).key;
     await owner.patchPreferences({ kind: 'appearance', appearance: 'dark' }); const current = (await owner.readSnapshot()).preferences;
     const gate = holdDigests(); const selecting = owner.selectPalette(digest); await until(() => gate.entered === 1);
     let intervening;
@@ -704,7 +710,7 @@ test('unavailable preferences preserve palette resources against import and remo
     const resource = imported.snapshot.palettes[0];
     await writeRaw({ storageVersion: 2, revision: 7, document: { ...defaultDesktopPreferences, palette: { kind: 'imported', digest: resource.digest } } });
     const removed = await owner.removePalette(resource.key);
-    const added = await owner.importPalette(JSON.stringify({ ...starterPalette(), label: 'Another' }));
+    const added = await owner.importPalette(JSON.stringify(labeledPalette(starterPalette(), 'Another')));
     const saved = await owner.readSnapshot(); owner.close(); return { removed, added, saved };
   });
   assert.equal(result.removed.kind, 'refused'); assert.equal(result.added.kind, 'refused');
@@ -795,4 +801,38 @@ test('a selective namespace disable reaches its writer before unrelated palette 
   assert.deepEqual(result.pending.document.ui.disabledNamespaces, ['fixture']);
   assert.equal(result.pending.document.ui.disabledNamespaces.includes('other'), false);
   assert.deepEqual(result.pending.saved.palettes, result.initial.saved.palettes);
+});
+
+test('upgrading a v1 profile preserves raw palette recovery and its selected reference', async t => {
+  const page = await fixture(t);
+  const result = await page.evaluate(async () => {
+    const database = await openRaw(1, archive => {
+      archive.createObjectStore('preferences');
+      archive.createObjectStore('palettes');
+    });
+    const digest = 'a'.repeat(64);
+    const archive = '{"kind":"openpane-palette","version":1}';
+    const tx = database.transaction(['preferences', 'palettes'], 'readwrite');
+    tx.objectStore('preferences').put({ storageVersion: 1, revision: 4, document: {
+      version: 1, appearance: 'dark', palette: { kind: 'imported', digest },
+      ui: { enabled: true, disabledNamespaces: [], slots: {
+        transcript: { kind: 'automatic' }, activity: { kind: 'automatic' }, contentLayout: { kind: 'automatic' },
+      } },
+    } }, 'current');
+    tx.objectStore('palettes').put(archive, digest);
+    await new Promise(resolve => { tx.oncomplete = resolve; });
+    database.close();
+    const owner = new PersonalizationStorage();
+    const upgraded = await owner.readSnapshot();
+    await owner.importPalette(JSON.stringify(starterPalette()));
+    const reset = await owner.resetPersonalization();
+    const exported = JSON.parse(await owner.exportArchivedPalettes());
+    owner.close();
+    return { upgraded, reset, exported, archive, digest };
+  });
+  assert.deepEqual(result.upgraded.palettes, []);
+  assert.deepEqual(result.upgraded.preferences.document.palette, { kind: 'imported', digest: result.digest });
+  assert.equal(result.upgraded.preferences.document.appearance, 'dark');
+  assert.deepEqual(result.reset.snapshot.palettes, []);
+  assert.deepEqual(result.exported, [{ key: result.digest, value: result.archive }]);
 });

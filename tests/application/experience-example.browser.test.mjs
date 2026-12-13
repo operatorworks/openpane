@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { readExperienceDirectory } from '../../apps/host/build/tsc/experience-bundle.js';
 import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
 import { fixture, connected, draft, root, wait } from './browser-support.mjs';
+import { waitExperience } from './experience-test-support.mjs';
 
 test('optional messenger experience validates, preserves keyboard controls and follows system accessibility preferences', { timeout: 45000 }, async t => {
   const bundle = await readExperienceDirectory(join(root, 'examples/experiences/messenger-2002'));
@@ -12,7 +13,7 @@ test('optional messenger experience validates, preserves keyboard controls and f
   await page.getByRole('button', { name: 'New recorded conversation', exact: true }).click(); await connected(page); await draft(page, 'Example keeps my draft');
   const context = await requestUi(socket, { op: 'context' }); assert.equal(context.selection.selected.kind, 'builtin');
   const result = await requestUi(socket, { op: 'apply', expectedRevision: context.revision, requestId: `${context.requestEpoch}:${randomUUID()}`, bundle });
-  await wait(async () => (await requestUi(socket, { op: 'status', requestId: result.receipt.requestId })).outcome === 'all-rendered', 'optional example painted');
+  await waitExperience(socket, result.receipt.requestId, 'all-rendered');
   for (const name of ['Chats', 'Extensions', 'Settings']) {
     const button = page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name, exact: true });
     assert.equal(await button.isVisible(), true); await button.focus(); assert.equal(await button.evaluate(node => node === document.activeElement), true);

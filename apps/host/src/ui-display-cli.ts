@@ -1,10 +1,9 @@
 import { parseDisplayCursor, parseDisplayPage, parseScope, parseUiContext } from '@openpane/contracts';
-import { boundedText, count, identifier } from '@openpane/contracts/decode';
+import { count, identifier } from '@openpane/contracts/decode';
 import { requestUi, uiInput } from './ui-control.js';
 import { displayDigest } from './ui-display-db.js';
-import { displayStatus, publishDatadog } from './ui-display-client.js';
 import { UiRefusal } from './ui-protocol.js';
-import { validateDisplayEvent } from './ui-display-protocol.js';
+import { decodeA2uiBatch } from '@openpane/contracts/a2ui';
 
 export async function runDisplayCli(action: string | undefined, socket: string, values: Readonly<Record<string, string | boolean | undefined>>, stdin: () => Promise<unknown>): Promise<unknown> {
   const required = (name: string): string => { const value = values[name]; if (typeof value !== 'string' || !value) throw new UiRefusal('invalid-input', `Provide --${name}`); return value; };
@@ -22,19 +21,15 @@ export async function runDisplayCli(action: string | undefined, socket: string, 
   }
   const publicationId = uiInput(() => identifier(required('publication-id'), 128));
   switch (action) {
-    case 'status': return displayStatus(socket, scope, publicationId);
+    case 'status': return requestUi(socket, { op: 'display-status', scope, publicationId });
     case 'publish': {
-      if (values.stdin !== true) throw new UiRefusal('invalid-input', 'Display publication requires --stdin with one named CUSTOM event');
-      const event = await stdin();
-      return requestUi(socket, { op: 'display-publish', scope, publicationId, event: uiInput(() => validateDisplayEvent(event)) });
+      if (values.stdin !== true) throw new UiRefusal('invalid-input', 'Display publication requires --stdin with an A2UI message array');
+      const input = await stdin();
+      return requestUi(socket, { op: 'display-publish', scope, publicationId,
+        expectedRevision: integer('expected-revision'), operations: uiInput(() => decodeA2uiBatch(input)) });
     }
-    case 'remove': return requestUi(socket, { op: 'display-remove', scope, publicationId, requestId: required('request-id') });
-    case 'retry': return publishDatadog({ socket, scope, publicationId, action: { kind: 'retry', expectedAttempt: integer('expected-attempt') } });
-    case 'datadog': {
-      const from = optional('from') ?? '1h', to = optional('to') ?? 'now';
-      if (![from, to].every(value => value.length <= 32 && /^(?:now|\d+[mhd]?)$/.test(value))) throw new UiRefusal('invalid-input', 'Use now, whole epoch seconds or a relative range such as 1h');
-      return publishDatadog({ socket, scope, publicationId, action: { kind: 'query', query: uiInput(() => boundedText(required('query'), 4096)), title: uiInput(() => boundedText(optional('title') ?? 'Datadog metrics', 200)), from, to, pup: optional('pup') ?? null } });
-    }
-    default: throw new UiRefusal('invalid-input', 'Use display schema, publish, datadog, list, status, remove or retry');
+    case 'remove': return requestUi(socket, { op: 'display-remove', scope, publicationId,
+      surfaceId: required('surface-id'), expectedRevision: integer('expected-revision') });
+    default: throw new UiRefusal('invalid-input', 'Use display schema, publish, list, status or remove');
   }
 }

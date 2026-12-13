@@ -1,16 +1,29 @@
+import { parseExperienceBundle } from './experience-bundle.js';
 import type { DeliveryEnvelope, ExperienceBundle, WindowContext, NativePlacementTarget, DisplaySubscription } from '@openpane/contracts';
 import { parseWindowContext, parseDelivery, parseNativePlacementTarget, parseDisplaySubscription, sameScope } from '@openpane/contracts';
 import { count, identifier, record } from '@openpane/contracts/decode';
-import { parseExperienceBundle } from './experience-bundle.js';
 import { parseDisplayRequest } from './ui-display-protocol.js';
 import type { DisplayRequest } from './ui-display-protocol.js';
 
 export const UI_FRAME_BYTES = 4 * 1024 * 1024;
+const UI_REFUSAL_CODES = ['invalid-input', 'forbidden-scope', 'wrong-host', 'conflict', 'stale-revision', 'expired', 'capacity', 'unavailable', 'not-found'] as const;
+type UiRefusalCode = typeof UI_REFUSAL_CODES[number];
+export function isUiRefusalCode(value: unknown): value is UiRefusalCode {
+  return UI_REFUSAL_CODES.some(code => code === value);
+}
 export class UiRefusal extends Error {
-  constructor(readonly code: 'invalid-input' | 'wrong-host' | 'conflict' | 'stale-revision' | 'expired' | 'capacity' | 'unavailable' | 'not-found', message: string) { super(message); }
+  constructor(readonly code: UiRefusalCode, message: string) { super(message); }
 }
 export class UiTimeout extends UiRefusal {
   constructor(message: string) { super('unavailable', message); }
+}
+export function requestEpochOf(id: string): string {
+  const prefix = /^(\d+):[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.exec(id)?.[1];
+  if (prefix === undefined) throw new UiRefusal('invalid-input', 'Request ID must be EPOCH:UUID from ui context');
+  return prefix;
+}
+export function checkRequestEpoch(id: string, epoch: number): void {
+  if (requestEpochOf(id) !== String(epoch)) throw new UiRefusal('expired', 'Request epoch expired; inspect ui context');
 }
 
 export type UiRequest = DisplayRequest

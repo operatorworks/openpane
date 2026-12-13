@@ -1,0 +1,407 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json",
+  "protocolVersion": "1.0",
+  "catalogId": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json",
+  "components": {
+    "Column": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
+        },
+        "component": {
+          "const": "Column"
+        },
+        "children": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/childList"
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "children"
+      ],
+      "additionalProperties": false
+    },
+    "Row": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
+        },
+        "component": {
+          "const": "Row"
+        },
+        "children": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/childList"
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "children"
+      ],
+      "additionalProperties": false
+    },
+    "List": {
+      "description": "Contains only ListItem children.",
+      "allowedChildren": [
+        "ListItem"
+      ],
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
+        },
+        "component": {
+          "const": "List"
+        },
+        "children": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/childList"
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "children"
+      ],
+      "additionalProperties": false
+    },
+    "Text": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
+        },
+        "component": {
+          "const": "Text"
+        },
+        "text": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/binding"
+            }
+          ]
+        },
+        "variant": {
+          "enum": [
+            "body",
+            "heading",
+            "muted"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Panel": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
+        },
+        "component": {
+          "const": "Panel"
+        },
+        "child": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "child"
+      ],
+      "additionalProperties": false
+    },
+    "Card": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
+        },
+        "component": {
+          "const": "Card"
+        },
+        "title": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/label"
+        },
+        "child": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "title",
+        "child"
+      ],
+      "additionalProperties": false
+    },
+    "ListItem": {
+      "description": "Must be a direct child of a List.",
+      "allowedParents": [
+        "List"
+      ],
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
+        },
+        "component": {
+          "const": "ListItem"
+        },
+        "child": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "child"
+      ],
+      "additionalProperties": false
+    },
+    "TextField": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
+        },
+        "component": {
+          "const": "TextField"
+        },
+        "label": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/label"
+        },
+        "value": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/field"
+        },
+        "placeholder": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "label",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Button": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
+        },
+        "component": {
+          "const": "Button"
+        },
+        "label": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/label"
+        },
+        "action": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/action"
+        },
+        "tone": {
+          "enum": [
+            "primary",
+            "secondary"
+          ]
+        },
+        "disabled": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/binding"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "label",
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    "Image": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
+        },
+        "component": {
+          "const": "Image"
+        },
+        "assetId": {
+          "const": "openpane-mark"
+        },
+        "alt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "assetId",
+        "alt"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "functions": {},
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "label": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "childList": {
+      "type": "array",
+      "items": {
+        "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
+      },
+      "maxItems": 128
+    },
+    "binding": {
+      "type": "object",
+      "properties": {
+        "@path": {
+          "type": "string",
+          "pattern": "^/(?:[^~/]|~[01])*(?:/(?:[^~/]|~[01])*)*$"
+        }
+      },
+      "required": [
+        "@path"
+      ],
+      "additionalProperties": false
+    },
+    "field": {
+      "type": "object",
+      "properties": {
+        "@path": {
+          "type": "string",
+          "pattern": "^/form/[A-Za-z0-9_-]{1,64}$"
+        }
+      },
+      "required": [
+        "@path"
+      ],
+      "additionalProperties": false
+    },
+    "action": {
+      "type": "object",
+      "properties": {
+        "event": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "const": "submit"
+                },
+                "context": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/field"
+                    }
+                  },
+                  "required": [
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "name",
+                "context"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "const": "select"
+                },
+                "context": {
+                  "type": "object",
+                  "properties": {
+                    "itemId": {
+                      "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/$defs/identifier"
+                    }
+                  },
+                  "required": [
+                    "itemId"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "name",
+                "context"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "event"
+      ],
+      "additionalProperties": false
+    },
+    "anyComponent": {
+      "oneOf": [
+        {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/components/Column"
+        },
+        {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/components/Row"
+        },
+        {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/components/List"
+        },
+        {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/components/Text"
+        },
+        {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/components/Panel"
+        },
+        {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/components/Card"
+        },
+        {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/components/ListItem"
+        },
+        {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/components/TextField"
+        },
+        {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/components/Button"
+        },
+        {
+          "$ref": "https://operatorworks.github.io/openpane/a2ui/catalog/v1/catalog.json#/components/Image"
+        }
+      ]
+    },
+    "anyFunction": false
+  }
+}
