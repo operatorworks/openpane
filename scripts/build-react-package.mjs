@@ -21,7 +21,9 @@ const external = ['@openpane/core', '@openpane/shell', 'react', 'react-dom', ...
 const isExternal = specifier => external.some(name => specifier === name || specifier.startsWith(name + '/'));
 const output = await build({ absWorkingDir: directory, entryPoints: entries.map(name => `src/${name}.${existsSync(join(directory, `src/${name}.tsx`)) ? 'tsx' : 'ts'}`),
   outdir: 'dist', outbase: 'src', bundle: true, splitting: true, format: 'esm', platform: 'browser', target: 'es2023',
-  external, alias: { zod: zodRoot }, metafile: true, sourcemap: false, jsx: 'automatic', loader: { '.css': 'empty' }, logLevel: 'warning' });
+  // The browser decoder touches document during import. Use the same pure
+  // entity table in browser and server consumers of these shared chunks.
+  external, alias: { zod: zodRoot, 'decode-named-character-reference': rendererRequire.resolve('decode-named-character-reference') }, metafile: true, sourcemap: false, jsx: 'automatic', loader: { '.css': 'empty' }, logLevel: 'warning' });
 for (const input of Object.keys(output.metafile.inputs)) {
   assertNoServiceDependency(input);
   if (/node:/iu.test(input) || relative(root, resolve(directory, input)).startsWith('apps/')) throw new Error(`Forbidden browser input: ${input}`);

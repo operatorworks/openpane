@@ -1,12 +1,32 @@
 import { assertNoServiceDependency } from './library-boundaries.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 
 export async function verifyReactConsumer({ consumer, root, entryCount }) {
+  writeFileSync(join(consumer, 'ssr-consumer.mjs'), `
+import assert from 'node:assert/strict';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ConversationView, CONVERSATION_FEATURES } from '@openpane/react';
+import { ConversationView as FocusedView } from '@openpane/react/application/ConversationView';
+const scope = { hostId: 'fixture', conversationId: 'ssr' };
+const snapshot = { draft: '', outbox: [], submitting: [], connection: { kind: 'connected' }, document: { receipts: {}, decisions: {}, domain: { messages: [{ id: 'message', role: 'assistant', text: 'SSR &copy; fixture', complete: true }], currentRun: null } } };
+const active = { scope, viewId: 'ssr', store: { getSnapshot() { return snapshot; }, subscribe() { return () => {}; } }, agent: { label: 'Fixture', commands: ['send'], availability: { kind: 'ready' }, imageInput: { kind: 'unsupported', reason: 'No images' } } };
+const actions = { capabilities: Object.fromEntries(CONVERSATION_FEATURES.map(feature => [feature, { kind: 'available', value: true }])), commands: {}, presentation: { assistant: 'Assistant', placeholder: 'Message', live: false } };
+for (const View of [ConversationView, FocusedView]) {
+  const html = renderToStaticMarkup(React.createElement(View, { active, actions, enabled: true, storageFailure: '' }));
+  assert.match(html, /Your conversation/);
+}
+console.log('PASS: packed root and ConversationView server render without DOM globals using a PNG loader.');
+`);
+  await build({ absWorkingDir: consumer, entryPoints: ['ssr-consumer.mjs'], outfile: 'ssr-bundle.mjs', bundle: true,
+    platform: 'node', format: 'esm', packages: 'bundle', external: ['react', 'react-dom', 'react-dom/server'], loader: { '.png': 'file' }, logLevel: 'silent' });
+  console.log(execFileSync(process.execPath, ['ssr-bundle.mjs'], { cwd: consumer, encoding: 'utf8' }).trim());
   writeFileSync(join(consumer, 'reference-consumer.jsx'), `import './all-entries.mjs';\n` + readFileSync(join(root, 'tests/library/reference-consumer.jsx'), 'utf8'));
   const built = await build({ absWorkingDir: consumer, entryPoints: ['reference-consumer.jsx'], outfile: 'consumer.js', bundle: true,
     loader: { '.png': 'file' }, platform: 'browser', format: 'esm', jsx: 'automatic', metafile: true, write: false, define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'silent' });
