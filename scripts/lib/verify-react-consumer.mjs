@@ -15,12 +15,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { ConversationView, CONVERSATION_FEATURES } from '@openpane/react';
 import { ConversationView as FocusedView } from '@openpane/react/application/ConversationView';
 const scope = { hostId: 'fixture', conversationId: 'ssr' };
-const snapshot = { draft: '', outbox: [], submitting: [], connection: { kind: 'connected' }, document: { receipts: {}, decisions: {}, domain: { messages: [{ id: 'message', role: 'assistant', text: 'SSR &copy; fixture', complete: true }], currentRun: null } } };
+const snapshot = { draft: '', outbox: [], submitting: [], connection: { kind: 'connected' }, document: { receipts: {}, decisions: {}, domain: { messages: [{ messageId: 'message', revision: 1, role: 'assistant', text: 'SSR &copy; fixture', complete: true }], currentRun: null } } };
 const active = { scope, viewId: 'ssr', store: { getSnapshot() { return snapshot; }, subscribe() { return () => {}; } }, agent: { label: 'Fixture', commands: ['send'], availability: { kind: 'ready' }, imageInput: { kind: 'unsupported', reason: 'No images' } } };
 const actions = { capabilities: Object.fromEntries(CONVERSATION_FEATURES.map(feature => [feature, { kind: 'available', value: true }])), commands: {}, presentation: { assistant: 'Assistant', placeholder: 'Message', live: false } };
 for (const View of [ConversationView, FocusedView]) {
   const html = renderToStaticMarkup(React.createElement(View, { active, actions, enabled: true, storageFailure: '' }));
   assert.match(html, /Your conversation/);
+  assert.match(html, /SSR © fixture/);
 }
 console.log('PASS: packed root and ConversationView server render without DOM globals using a PNG loader.');
 `);
@@ -35,7 +36,7 @@ console.log('PASS: packed root and ConversationView server render without DOM gl
     assert(!/(?:node:|\/apps\/|\/packages\/)/iu.test(input), `Forbidden browser dependency: ${input}`);
   }
   const files = new Map(built.outputFiles.map(file => [file.path.split('/').at(-1), file.contents]));
-  files.set('index.html', Buffer.from('<!doctype html><html lang="en"><meta charset="utf-8"><title>Packed reference consumer</title><link rel="stylesheet" href="consumer.css"><div id="root"></div><script type="module" src="consumer.js"></script></html>'));
+  files.set('index.html', Buffer.from('<!doctype html><html lang="en"><meta charset="utf-8"><title>Packed reference consumer</title><link rel="stylesheet" href="consumer.css"><div id="root"></div><div id="host-isolation"><div class="composer"><textarea aria-label="Host composer"></textarea></div><p class="message">Host notice</p><div class="action-row">Host actions</div></div><script type="module" src="consumer.js"></script></html>'));
   const server = createServer((request, response) => {
     const pathname = request.url.split('?')[0];
     const name = pathname === '/' ? 'index.html' : pathname.slice(1);
@@ -63,6 +64,14 @@ console.log('PASS: packed root and ConversationView server render without DOM gl
     if (proof) { mkdirSync(proof, { recursive: true }); await page.screenshot({ path: join(proof, 'packed-themed-home.png'), fullPage: true }); }
     await page.evaluate(() => globalThis.packedConsumer.open());
     await page.getByText('Packed conversation fixture', { exact: true }).last().waitFor();
+    const isolation = await page.evaluate(() => ({
+      hostComposer: getComputedStyle(document.querySelector('#host-isolation .composer')).display,
+      hostTextarea: getComputedStyle(document.querySelector('#host-isolation .composer textarea')).resize,
+      hostMessage: getComputedStyle(document.querySelector('#host-isolation .message')).fontSize,
+      hostActionRow: getComputedStyle(document.querySelector('#host-isolation .action-row')).display,
+      openpaneComposer: getComputedStyle(document.querySelector('[data-openpane-part="composer"]')).display,
+    }));
+    assert.deepEqual(isolation, { hostComposer: 'block', hostTextarea: 'both', hostMessage: '16px', hostActionRow: 'block', openpaneComposer: 'grid' });
     await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Packed composer submission');
     if (proof) await page.locator('.composer').screenshot({ path: join(proof, 'packed-composer.png') });
     await page.getByRole('button', { name: 'Send', exact: true }).click();

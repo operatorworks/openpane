@@ -5,8 +5,8 @@
 .application-controls button, .conversation-panel button:not(:where(.a2ui-surface button)) { border: 1px solid var(--aui-color-border); border-radius: .5rem; padding: .6rem .9rem; background: var(--aui-color-surface); color: inherit; font: inherit; cursor: pointer; }
 .application-controls button:hover:not(:disabled), .conversation-panel button:not(:where(.a2ui-surface button)):hover:not(:disabled) { border-color: var(--aui-color-accent); }
 .application-controls button:disabled, .conversation-panel button:not(:where(.a2ui-surface button)):disabled { opacity: .45; cursor: default; }
-.application-controls button:focus-visible, .conversation-panel button:not(:where(.a2ui-surface button)):focus-visible, .application-controls input:focus-visible, .composer textarea:focus-visible { outline: 2px solid var(--aui-color-accent); outline-offset: 3px; }
-.action-row { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+.application-controls button:focus-visible, .conversation-panel button:not(:where(.a2ui-surface button)):focus-visible, .application-controls input:focus-visible, .composer:where([data-openpane-part="composer"]) textarea:focus-visible { outline: 2px solid var(--aui-color-accent); outline-offset: 3px; }
+:where(.application-controls, .chat-navigation, .conversation-panel, .decision-card, .outbox, .continuation-choices) .action-row { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
 .application-alert, .creation-recovery { padding: 1rem; margin: 1rem 0; border: 1px solid var(--aui-color-border); border-left: 3px solid var(--aui-color-accent); border-radius: .5rem; overflow-wrap: anywhere; }
 .application-alert p:last-child { margin-bottom: 0; }
 .conversation-catalog { display: flex; gap: .5rem; overflow-x: auto; margin-top: 1rem; padding-bottom: .25rem; }
@@ -24,8 +24,8 @@
 @media (max-width: 760px) {
   .application-controls { padding: 1.25rem; }
   .desktop-shell:has(.application-controls) #main-content { padding: 1.5rem 1.25rem; }
-  .message-user { margin-left: 1rem; }
-  .message-assistant { margin-right: 1rem; }
+  .message-user:where([data-openpane-part="transcript-row"]) { margin-left: 1rem; }
+  .message-assistant:where([data-openpane-part="transcript-row"]) { margin-right: 1rem; }
 }
 
 /* Keep navigation and the composer in place while the conversation scrolls. */
@@ -80,12 +80,12 @@
 .conversation-panel > header { flex: none; }
 .conversation-panel > header .eyebrow, .conversation-panel > header .scope-label { display: none; }
 .conversation-panel h1 { margin: 0; font-size: 15px; font-weight: 600; }
-.transcript { display: flex; flex-direction: column; gap: 28px; margin: 0; flex: 1; min-height: 80px; overflow-y: auto; padding: 32px 4px; }
-.message { min-width: 0; border: 0; border-radius: 0; padding: 0; font-size: 14px; line-height: 1.75; }
-.message-user p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; }
-.message-user { margin-left: 2rem; align-self: flex-end; max-width: 85%; margin: 0; padding: 12px 18px; border-radius: 20px; background: var(--aui-color-raised); }
-.message-assistant { margin-right: 2rem; margin: 0 20px 0 0; }
-.message > strong { font-size: 11px; color: var(--aui-color-muted); font-weight: 500; }
+.transcript:where([data-openpane-part="transcript"]) { display: flex; flex-direction: column; gap: 28px; margin: 0; flex: 1; min-height: 80px; overflow-y: auto; padding: 32px 4px; }
+.message:where([data-openpane-part="transcript-row"]) { min-width: 0; border: 0; border-radius: 0; padding: 0; font-size: 14px; line-height: 1.75; }
+.message-user:where([data-openpane-part="transcript-row"]) p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; }
+.message-user:where([data-openpane-part="transcript-row"]) { margin-left: 2rem; align-self: flex-end; max-width: 85%; margin: 0; padding: 12px 18px; border-radius: 20px; background: var(--aui-color-raised); }
+.message-assistant:where([data-openpane-part="transcript-row"]) { margin-right: 2rem; margin: 0 20px 0 0; }
+.message:where([data-openpane-part="transcript-row"]) > strong { font-size: 11px; color: var(--aui-color-muted); font-weight: 500; }
 .assistant-reply { min-width: 0; overflow-wrap: anywhere; }
 .assistant-reply p, .assistant-reply ul, .assistant-reply ol, .assistant-reply blockquote { margin: .65rem 0; }
 .assistant-reply > :last-child { margin-bottom: 0; }
@@ -102,10 +102,10 @@
 .reply-code-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .5rem; font-size: .75rem; }
 .conversation-panel .reply-code-actions button { padding: .3rem .5rem; font-size: inherit; }
 .reply-code-actions span, .reply-destination { color: var(--aui-color-muted); }
-.composer { display: grid; gap: 8px; margin-top: 1.5rem; flex: none; margin: 12px 0 16px; padding: 12px 14px 10px; border-radius: 22px; background: var(--aui-color-raised); }
-.composer > .composer-message-label { font-size: .85rem; font-weight: 600; position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-.composer textarea { box-sizing: border-box; width: 100%; resize: none; overflow-y: auto; padding: 4px 2px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; min-height: 24px; max-height: 40vh; font-size: 14px; line-height: 1.5; }
-.composer textarea:focus-visible { outline: none; }
+.composer:where([data-openpane-part="composer"]) { display: grid; gap: 8px; margin-top: 1.5rem; flex: none; margin: 12px 0 16px; padding: 12px 14px 10px; border-radius: 22px; background: var(--aui-color-raised); }
+.composer:where([data-openpane-part="composer"]) > .composer-message-label { font-size: .85rem; font-weight: 600; position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.composer:where([data-openpane-part="composer"]) textarea { box-sizing: border-box; width: 100%; resize: none; overflow-y: auto; padding: 4px 2px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; min-height: 24px; max-height: 40vh; font-size: 14px; line-height: 1.5; }
+.composer:where([data-openpane-part="composer"]) textarea:focus-visible { outline: none; }
 .composer-footer span { font-size: 10px; color: var(--aui-color-muted); }
 .composer-image { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-self: start; max-width: 100%; padding: 3px 4px 3px 10px; border: 1px solid var(--aui-color-border); border-radius: 10px; font-size: 12px; overflow-wrap: anywhere; }
 .composer-image [role="status"] { color: var(--aui-color-muted); }
@@ -117,9 +117,9 @@
 .composer-note { margin: 0; font-size: 12px; color: var(--aui-color-muted); }
 .composer-note[role="alert"] { color: var(--aui-color-text); }
 .composer-drop-hint { margin: 0; font-size: 12px; color: var(--aui-color-accent); }
-.composer[data-drop="reject"] .composer-drop-hint { color: var(--aui-color-muted); }
-.composer[data-drop="accept"] { outline: 2px dashed var(--aui-color-accent); outline-offset: 2px; }
-.composer[data-drop="reject"] { outline: 2px dashed var(--aui-color-muted); outline-offset: 2px; }
+.composer:where([data-openpane-part="composer"])[data-drop="reject"] .composer-drop-hint { color: var(--aui-color-muted); }
+.composer:where([data-openpane-part="composer"])[data-drop="accept"] { outline: 2px dashed var(--aui-color-accent); outline-offset: 2px; }
+.composer:where([data-openpane-part="composer"])[data-drop="reject"] { outline: 2px dashed var(--aui-color-muted); outline-offset: 2px; }
 .image-attachment { margin: 8px 0 0; }
 .image-attachment img { display: block; max-width: min(240px, 100%); max-height: 240px; border-radius: 8px; }
 .image-attachment figcaption, .image-preview-status { font-size: 12px; color: var(--aui-color-muted); overflow-wrap: anywhere; }
@@ -146,7 +146,7 @@
   .application-status, .application-controls .artifact-identity { padding: 0 4px; }
   .application-status > span { display: none; }
   .conversation-catalog button { font-size: 11px; padding: 8px 4px; }
-  .message-user { max-width: 100%; }
+  .message-user:where([data-openpane-part="transcript-row"]) { max-width: 100%; }
   .composer-footer span { max-width: 100px; }
 }
 .view-rail {

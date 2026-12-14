@@ -6,7 +6,11 @@ React DOM **19.3.1**. TypeScript DOM consumers also use the optional exact peers
 `@types/react` **19.3.0** and `@types/react-dom` **19.3.0**. Import
 `@openpane/react/styles.css` once in the application entry. Renderer consumers,
 including SSR builds, need a bundler that handles PNG imports (for example,
-esbuild with a `.png` file loader); Vite handles these imports directly.
+esbuild with a `.png` file loader). Vite handles these imports directly in
+client builds; for Vite SSR builds, add `@openpane/react` to `ssr.noExternal`
+(for example, `ssr: { noExternal: ['@openpane/react'] }`) so Vite processes the
+renderer's `?no-inline` PNG import instead of leaving `@openpane/react`
+external to Node at server startup.
 
 The root exports `BrowserApplication`, `ConversationView`, `ConversationStatus`,
 `Composer`, `ConversationPermissions`, `ConversationSurface`, `HomeSurface`,
