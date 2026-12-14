@@ -318,7 +318,7 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
 
   </div>;
   const directory = <div className="chat-navigation">
-      <div className="action-row">
+      <div className="action-row" data-openpane-part="action-row">
         <button data-openpane-part="button" disabled={!canOpen || opening || app.saved.pendingCreation !== null || selected?.availability.kind !== 'ready'} onClick={() => void (catalogOnly || app.active ? openFromPane(() => controller.create(selected?.id)) : startConversation(selected?.id, false))}>{agentPresentation(selected ? ('runtime' in selected ? selected.runtime : selected) : null, controller.presentation).presentation.newConversationLabel ?? 'New conversation'}</button>
       </div>
       <ConversationSearch searchUnavailable={listReason} openUnavailable={openReason} onOpen={scope => openFromPane(() => controller.open(scope))} controller={controller} connectionKey={searchConnection} enabled={enabled} active={app.active?.scope ?? null}>

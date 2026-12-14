@@ -20,7 +20,7 @@ export function ContinuationChoices({ continuation, actions, enabled }: {
     {notice.status && <p>{notice.status}</p>}
     {notice.disclosure && <p className="continuation-disclosure">{BEFORE_CONTINUE}</p>}
     {openUnavailable !== null && hasOpeningChoice && <p role="status">{openUnavailable}</p>}
-    {notice.choices.length > 0 && <div className="action-row">{notice.choices.map(choice =>
+    {notice.choices.length > 0 && <div className="action-row" data-openpane-part="action-row">{notice.choices.map(choice =>
       <button data-openpane-part="button" key={choice} type="button" disabled={!ready || (choice !== 'Check again' && openUnavailable !== null)} onClick={() => void run[choice]()}>{choice}</button>)}</div>}
     {notice.choices.includes('Start a new chat') && <p>{NEW_CHAT_NOTE}</p>}
     {continuation.error && continuation.error !== notice.status && <p role="alert">{continuation.error}</p>}

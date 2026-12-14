@@ -1054,6 +1054,15 @@ export function createApplicationController(deps: {
     carried ??= view.saved.pendingCreation?.carryFrom;
     const matches = () => session === owner && state.host.kind === 'ready' && state.host.metadata.principalId === host.principalId && state.host.metadata.hostId === host.hostId && owner.view?.borrow.storage === view.borrow.storage && owner.view.saved !== null && owner.view.hostId === scope.hostId &&
       owner.view.saved?.pendingCreation?.agentId === agentId && sameScope(owner.view.saved.pendingCreation.scope, scope);
+    try { owner.gate.require('open'); }
+    catch (error) {
+      if (matches()) {
+        await exposeUnsentDraft(owner, scope);
+        const saved = requireSaved(owner).saved;
+        await save(owner, { ...saved, pendingCreation: null });
+      }
+      throw error;
+    }
     try { await current(owner, owner.connection.create(scope, agentId)); }
     catch (error) {
       if (error instanceof ServiceError && error.kind === 'create-rejected' && matches()) {

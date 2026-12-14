@@ -638,8 +638,9 @@ test('aborting after a clean guardian exit while group cleanup drains cancels wi
   const fs = (await import('node:fs/promises')).default, syncFs = (await import('node:fs')).default;
   const { EventEmitter } = await import('node:events'), { PassThrough } = await import('node:stream');
   const { syncBuiltinESMExports } = await import('node:module');
-  let releaseDrain, departed = false;
+  let releaseDrain, departed = false, started;
   const drainStarted = new Promise(resolve => {
+    started = resolve;
     t.mock.method(fs, 'readdir', () => {
       if (departed) return Promise.resolve([]);
       resolve();
@@ -655,7 +656,7 @@ test('aborting after a clean guardian exit while group cleanup drains cancels wi
     });
     return child;
   });
-  t.mock.method(process, 'kill', () => { if (departed) throw Object.assign(new Error('Gone'), { code: 'ESRCH' }); return true; });
+  t.mock.method(process, 'kill', (_pid, signal) => { if (departed) throw Object.assign(new Error('Gone'), { code: 'ESRCH' }); if (signal === 0) started(); return true; });
   t.mock.method(fs, 'readFile', async () => '987656 (fixture) ' + ['S', '1', '987656', ...Array(16).fill('0'), '100'].join(' '));
   t.mock.method(syncFs, 'readFileSync', () => '987656 (fixture) ' + ['S', '1', '987656', ...Array(16).fill('0'), '100'].join(' '));
   syncBuiltinESMExports();
@@ -666,6 +667,6 @@ test('aborting after a clean guardian exit while group cleanup drains cancels wi
   await drainStarted;
   abort.abort();
   departed = true;
-  releaseDrain();
+  releaseDrain?.();
   assert.deepEqual(await pending, { kind: 'failed', reason: 'cancelled' });
 });

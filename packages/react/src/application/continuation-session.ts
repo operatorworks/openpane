@@ -245,9 +245,10 @@ export function createContinuationSession<Owner extends ContinuationOwner>(port:
   async function moveToSuccessor(owner: Owner, record: ContinuationRecord<Owner>, successor: ConversationScope, purpose: PlacementPurpose = record.purpose): Promise<void> {
     if (!liveContinuation(record)) return;
     const from = record.target;
-    record.action = 'move';
-    publishContinuation(record);
     try {
+      owner.gate.require('open');
+      record.action = 'move';
+      publishContinuation(record);
       const newest = await newestSegment(owner, successor);
       const permission = carry(owner, from.scope);
       const opened = await port.current(owner, port.install(owner, newest, 'continue', purpose, !permission.explicit));
@@ -284,7 +285,8 @@ export function createContinuationSession<Owner extends ContinuationOwner>(port:
       if (liveContinuation(record)) {
         clearTimeout(record.timer);
         record.action = null;
-        if (++record.moves < CONTINUATION_MOVE_ATTEMPTS) pollContinuation(record);
+        record.error = port.message(cause);
+        if (!(cause instanceof ConversationUnavailable) && ++record.moves < CONTINUATION_MOVE_ATTEMPTS) pollContinuation(record);
         publishContinuation(record);
       }
       throw cause;

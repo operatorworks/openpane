@@ -36,7 +36,7 @@ console.log('PASS: packed root and ConversationView server render without DOM gl
     assert(!/(?:node:|\/apps\/|\/packages\/)/iu.test(input), `Forbidden browser dependency: ${input}`);
   }
   const files = new Map(built.outputFiles.map(file => [file.path.split('/').at(-1), file.contents]));
-  files.set('index.html', Buffer.from('<!doctype html><html lang="en"><meta charset="utf-8"><title>Packed reference consumer</title><link rel="stylesheet" href="consumer.css"><div id="root"></div><div id="host-isolation"><div class="composer"><textarea aria-label="Host composer"></textarea></div><p class="message">Host notice</p><div class="action-row">Host actions</div></div><script type="module" src="consumer.js"></script></html>'));
+  files.set('index.html', Buffer.from('<!doctype html><html lang="en"><meta charset="utf-8"><title>Packed reference consumer</title><link rel="stylesheet" href="consumer.css"><div id="root"></div><div id="host-isolation"><div class="composer"><textarea aria-label="Host composer"></textarea><div class="composer-footer"><span>Host hint</span></div></div><div class="outbox"><div class="action-row">Host outbox actions</div></div><p class="message">Host notice</p><div class="action-row">Host actions</div></div><script type="module" src="consumer.js"></script></html>'));
   const server = createServer((request, response) => {
     const pathname = request.url.split('?')[0];
     const name = pathname === '/' ? 'index.html' : pathname.slice(1);
@@ -68,12 +68,19 @@ console.log('PASS: packed root and ConversationView server render without DOM gl
       hostComposer: getComputedStyle(document.querySelector('#host-isolation .composer')).display,
       hostTextarea: getComputedStyle(document.querySelector('#host-isolation .composer textarea')).resize,
       hostMessage: getComputedStyle(document.querySelector('#host-isolation .message')).fontSize,
+      hostFooter: getComputedStyle(document.querySelector('#host-isolation .composer-footer')).display,
+      hostHint: getComputedStyle(document.querySelector('#host-isolation .composer-footer span')).fontSize,
+      hostOutboxActionRow: getComputedStyle(document.querySelector('#host-isolation .outbox .action-row')).display,
+      openpaneActionRows: [...document.querySelectorAll('[data-openpane-part="action-row"]')].map(node => getComputedStyle(node).display),
       hostActionRow: getComputedStyle(document.querySelector('#host-isolation .action-row')).display,
       openpaneComposer: getComputedStyle(document.querySelector('[data-openpane-part="composer"]')).display,
     }));
-    assert.deepEqual(isolation, { hostComposer: 'block', hostTextarea: 'both', hostMessage: '16px', hostActionRow: 'block', openpaneComposer: 'grid' });
+    assert(isolation.openpaneActionRows.length > 0);
+    assert(isolation.openpaneActionRows.every(display => display === 'flex'));
+    delete isolation.openpaneActionRows;
+    assert.deepEqual(isolation, { hostFooter: 'block', hostHint: '16px', hostOutboxActionRow: 'block', hostComposer: 'block', hostTextarea: 'both', hostMessage: '16px', hostActionRow: 'block', openpaneComposer: 'grid' });
     await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Packed composer submission');
-    if (proof) await page.locator('.composer').screenshot({ path: join(proof, 'packed-composer.png') });
+    if (proof) await page.locator('[data-openpane-part="composer"]').screenshot({ path: join(proof, 'packed-composer.png') });
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.waitForFunction(() => globalThis.packedConsumer.submissions === 1);
     await page.getByText('Packed composer submission', { exact: true }).last().waitFor();

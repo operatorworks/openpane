@@ -314,7 +314,7 @@ function ConversationViewContent({ composerId: suppliedComposerId, contentPalett
           <h2>Sent images</h2>{sentImages.map(sent => <ImageAttachmentCard key={sent.messageId} attachment={sent.image} read={actions.readImage} />)}
         </section>} />} />
     {Object.keys(view.document.decisions).length > 0 && <div className="conversation-approvals" role="region" aria-label="Pending approvals">{Object.values(view.document.decisions).map(decision => <section className="decision-card" data-openpane-part="approval-panel" key={decision.pendingId} aria-label="Approval required">
-      <h2>Approval required</h2>{!commandEnabled('approve') && <p role="status">{actions.capabilities.decide.kind !== 'available' ? actions.capabilities.decide.reason : 'Approvals are unavailable for this agent.'}</p>}<p tabIndex={0} role="region" aria-label="Approval request details">{decision.prompt}</p><div className="action-row">
+      <h2>Approval required</h2>{!commandEnabled('approve') && <p role="status">{actions.capabilities.decide.kind !== 'available' ? actions.capabilities.decide.reason : 'Approvals are unavailable for this agent.'}</p>}<p tabIndex={0} role="region" aria-label="Approval request details">{decision.prompt}</p><div className="action-row" data-openpane-part="action-row">
         {decision.choices.map(choice => <button data-openpane-essential="approval" data-openpane-part="button" data-openpane-role="approval" key={choice} disabled={!connected || !commandEnabled('approve') || decision.reserved || approving.has(decision.pendingId)} onClick={() => approve(decision.pendingId, choice)}>{decision.choiceLabels?.[choice] ?? presentation.decisionLabels?.[choice] ?? choice}</button>)}
       </div>
     </section>)}</div>}

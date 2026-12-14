@@ -4,7 +4,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ServiceConnectionLost } from '@openpane/core';
 import { transcriptProjection } from '@openpane/core/conversation';
-import { CONVERSATION_FEATURES, ConversationUnavailable, createConversationSource } from '@openpane/react/source';
+import { CONVERSATION_FEATURES, ConversationUnavailable, createSourceSessionGate, createConversationSource } from '@openpane/react/source';
 import { createConversationStore } from '@openpane/react/store';
 import { ContinuationChoices, ContinuationHistory } from '@openpane/react/application/ContinuationNotice';
 import { CustomizationModules } from '@openpane/react/application/CustomizationModules';
@@ -358,4 +358,127 @@ test('ContinuationChoices, ContinuationHistory and CustomizationModules reflect 
   const modulesHtml = renderToStaticMarkup(React.createElement(CustomizationModules, { owner, active, actions: sendDeniedActions, enabled: true, surface: 'all' }));
   assert.match(modulesHtml, /<fieldset disabled="" class="customization-modules">/);
   assert.match(modulesHtml, /Read-only source/);
+});
+
+function gateFixture(overrides = {}) {
+  const session = new AbortController(), call = new AbortController();
+  const capabilities = allAvailable();
+  let disposed = false, admissions = 0, submissions = 0;
+  const port = { scope, admit() { admissions++; }, async submit() { submissions++; return { kind: 'rejected', reason: 'fixture' }; },
+    watch() { return { ended: new Promise(() => {}), close() {} }; }, ...overrides };
+  const source = { authority: { id: 'fixture' }, capabilities, session: () => ({}), open: () => ({ kind: 'available', value: port }) };
+  const gate = createSourceSessionGate(source, { signal: session.signal, isDisposed: () => disposed });
+  return { gate, source, session, call, capabilities, dispose() { disposed = true; session.abort(); }, admissions: () => admissions, submissions: () => submissions };
+}
+
+for (const failure of ['dispose', 'open-abort', 'throw', 'feed-end']) test(`snapshot settles synchronous ${failure} without an unhandled rejection`, async () => {
+  const f = gateFixture({ watch() {
+    if (failure === 'dispose') f.dispose();
+    if (failure === 'dispose' || failure === 'throw') throw new Error('Watch failed');
+    return { ended: Promise.resolve({ reason: 'Feed ended' }), close() {} };
+  } });
+  if (failure === 'open-abort') {
+    const open = f.source.open;
+    f.source.open = () => { f.call.abort(); return open(); };
+  }
+  await assert.rejects(f.gate.readTranscriptSnapshot(scope, f.call.signal),
+    failure === 'dispose' ? /This application has closed/ : failure === 'open-abort' ? /Observation or request cancelled/ : failure === 'throw' ? /Watch failed/ : /Feed ended/);
+  await turn(); // node:test also fails on any unhandledRejection after the caller catches.
+});
+
+for (const cancellation of ['port', 'session', 'disposed']) for (const kind of ['send', 'revoke-permission']) test(`${cancellation} cancellation blocks ${kind} admission and dispatch`, async () => {
+  const f = gateFixture();
+  const port = f.gate.openPort(scope, f.call.signal);
+  if (cancellation === 'port') f.call.abort();
+  else if (cancellation === 'session') f.session.abort();
+  else f.dispose();
+  const body = kind === 'send' ? { kind, text: 'message' } : { kind, permissionId: 'permission' };
+  assert.throws(() => port.admit(body), /cancelled|closed/);
+  await assert.rejects(port.submit({ version: 1, scope, clientCommandId: 'command', body }), /cancelled|closed/);
+  assert.equal(f.admissions(), 0);
+  assert.equal(f.submissions(), 0);
+});
+
+test('store admits a structural source once per send and retry while dispatch rechecks capability', async t => {
+  let admissions = 0, submissions = 0;
+  const f = gateFixture({ admit() { if (++admissions > 1) throw new Error('admission already completed'); },
+    async submit() { submissions++; throw new Error('Reply lost'); } });
+  const store = createConversationStore({ scope, port: f.gate.openPort(scope), projection: transcriptProjection,
+    drafts: { load: async () => null, save: async () => {}, loadImage: async () => null }, createCommandId: () => 'command' });
+  t.after(() => store.dispose());
+  await store.ready;
+  await store.setDraft('Message');
+  await assert.rejects(store.send(), /Reply lost/);
+  assert.equal(admissions, 1);
+  assert.equal(submissions, 1);
+  admissions = 0;
+  await assert.rejects(store.retry('command'), /Reply lost/);
+  assert.equal(admissions, 1);
+  assert.equal(submissions, 2);
+  const port = f.gate.openPort(scope);
+  admissions = 0;
+  port.admit({ kind: 'send', text: 'Message' });
+  f.capabilities.send = { kind: 'denied', reason: 'Sending denied' };
+  await assert.rejects(port.submit({ version: 1, scope, clientCommandId: 'second', body: { kind: 'send', text: 'Message' } }), /Sending denied/);
+  assert.equal(admissions, 1);
+  assert.equal(submissions, 2);
+});
+
+test('cancellation after dispatch preserves the admitted outcome', async () => {
+  const result = deferred();
+  const f = gateFixture({ submit: () => result.promise });
+  const pending = f.gate.openPort(scope, f.call.signal).submit({ version: 1, scope, clientCommandId: 'command', body: { kind: 'send', text: 'Message' } });
+  f.call.abort(); f.session.abort();
+  result.resolve({ kind: 'rejected', reason: 'Admitted outcome' });
+  assert.deepEqual(await pending, { kind: 'rejected', reason: 'Admitted outcome' });
+});
+
+test('open refusal after saving a creation reservation releases it and preserves the prepared draft', async t => {
+  const capabilities = allAvailable();
+  const f = fixture({ createSource: conn => ({ authority: { id: 'mutable' }, capabilities, session: () => conn,
+    open: target => ({ kind: 'available', value: { ...conn.conversation(target.scope), admit() {} } }),
+    list: async () => ({ kind: 'available', value: { entries: [], after: null } }) }) });
+  t.after(() => f.app.dispose());
+  await f.app.start();
+  const draft = { version: 3, scope, draft: 'Prepared text', draftRevision: 1, outbox: [], frontendSends: [], image: null };
+  f.drafts.set('original-view/host/conversation', draft);
+  const lease = f.leases[0], saveView = lease.saveView.bind(lease);
+  t.mock.method(lease, 'saveView', async (host, saved) => {
+    await saveView(host, saved);
+    if (saved.pendingCreation) capabilities.open = { kind: 'denied', reason: 'Opening denied' };
+  });
+  assert.deepEqual(await f.app.createReserved(scope, 'default'), { kind: 'refused', reason: 'Opening denied' });
+  assert.equal(f.created.length, 0);
+  assert.equal(f.views.get('original-view/host').pendingCreation, null);
+  assert.equal(f.drafts.get('original-view/host/conversation'), draft);
+  capabilities.open = { kind: 'available', value: true };
+  t.mock.restoreAll();
+  assert.equal((await f.app.create('default')).kind, 'inline');
+  assert.equal(f.created.length, 1);
+});
+
+test('confirmed successor check publishes open refusal without chain reads or automatic retries', async t => {
+  const capabilities = allAvailable(), calls = [];
+  let confirmed = false;
+  const f = fixture({ createSource: conn => ({ authority: { id: 'mutable' }, capabilities, session: () => conn,
+    open: target => ({ kind: 'available', value: { ...conn.conversation(target.scope), admit() {} } }),
+    list: async () => ({ kind: 'available', value: { entries: [], after: null } }) }) });
+  t.after(() => f.app.dispose());
+  f.views.set('original-view/host', { ...empty(), route: scope });
+  f.behavior.continuation = async input => {
+    calls.push([input.scope.conversationId, input.action]);
+    return { predecessor: null, carried: null, closure: 'cancelled', successor: confirmed ? { kind: 'confirmed', scope: { ...scope, conversationId: 'successor' } } : null };
+  };
+  await f.app.start();
+  await eventually(() => Boolean(f.app.getSnapshot().continuation?.view));
+  capabilities.open = { kind: 'denied', reason: 'Opening denied' };
+  confirmed = true;
+  const before = calls.length, active = f.app.getSnapshot().active;
+  await f.app.conversationActions(active).checkContinuation();
+  assert.deepEqual(calls.slice(before), [[scope.conversationId, 'check']]);
+  assert.equal(f.app.getSnapshot().continuation.error, 'Opening denied');
+  assert.equal(f.app.getSnapshot().error, 'Opening denied');
+  assert.equal(f.app.getSnapshot().active, active);
+  await new Promise(resolve => setTimeout(resolve, 1100));
+  assert.deepEqual(calls.slice(before), [[scope.conversationId, 'check']]);
 });

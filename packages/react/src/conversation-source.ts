@@ -138,9 +138,8 @@ export function createSourceSessionGate(source: ConversationSource, options: {
     const scope = Object.freeze(parseScope(expectedScope));
     if (!sameScope(port.scope, scope)) throw new Error('Conversation port scope mismatch');
     const admit = (body: CommandBody): void => {
-      if (isDisposed()) throw new Error('This application has closed.');
       const feature = commandFeature(body.kind);
-      if (feature) checkState([feature]);
+      checkState(feature ? [feature] : [], signal);
       port.admit?.(body);
     };
     return {
@@ -149,7 +148,8 @@ export function createSourceSessionGate(source: ConversationSource, options: {
       submit: async command => {
         if (isDisposed()) throw new Error('This application has closed.');
         if (!sameScope(command.scope, scope)) throw new Error('Command scope mismatch');
-        admit(command.body);
+        const feature = commandFeature(command.body.kind);
+        checkState(feature ? [feature] : [], signal);
         // Once dispatched, cancellation cannot hide the admitted command outcome.
         const result = await port.submit(command);
         if (result.kind === 'receipt') validateReceipt(result.receipt, scope, command.clientCommandId);
@@ -220,10 +220,7 @@ export function createSourceSessionGate(source: ConversationSource, options: {
     const scope = Object.freeze(parseScope(expectedScope));
     checkState(['open', 'observe'], signal);
     const port = openPort(scope, signal);
-    const abort = new AbortController();
-    const onAbort = () => abort.abort();
-    sessionSignal.addEventListener('abort', onAbort, { once: true });
-    if (signal && signal !== sessionSignal) signal.addEventListener('abort', onAbort, { once: true });
+    checkState(['open', 'observe'], signal);
     let feed: Feed | null = null;
     let settled = false;
     let resolveSnapshot!: (transcript: Transcript) => void;
@@ -232,38 +229,40 @@ export function createSourceSessionGate(source: ConversationSource, options: {
       resolveSnapshot = value => { if (!settled) { settled = true; resolve(value); } };
       rejectSnapshot = error => { if (!settled) { settled = true; reject(error); } };
     });
+    // A synchronous source can cancel or throw before watch returns.
+    void snapshot.catch(() => {});
     const initial = createDeliveryState({ domain: transcriptProjection.initial(), receipts: {}, decisions: {} });
-    const cancelled = new Promise<never>((_resolve, reject) => {
-      const stop = () => {
-        feed?.close();
-        reject(isDisposed() ? new Error('This application has closed.') : new Error('Earlier segment load cancelled'));
-      };
-      abort.signal.addEventListener('abort', stop, { once: true });
-      if (abort.signal.aborted || sessionSignal.aborted || signal?.aborted) stop();
-    });
+    const stop = () => {
+      rejectSnapshot(isDisposed() ? new Error('This application has closed.') : new Error('Earlier segment load cancelled'));
+      feed?.close();
+    };
+    sessionSignal.addEventListener('abort', stop, { once: true });
+    if (signal && signal !== sessionSignal) signal.addEventListener('abort', stop, { once: true });
+    if (sessionSignal.aborted || signal?.aborted) stop();
     try {
-      feed = port.watch({ after: null, projectionVersion: transcriptProjection.version }, async item => {
-        if (settled) return;
-        try {
-          const next = applyDelivery(initial, item, scope, transcriptProjection);
-          resolveSnapshot(next.document.domain);
-        } catch (error) {
-          feed?.close();
-          rejectSnapshot(error);
-        }
-      });
-      if (abort.signal.aborted) feed.close();
-      const transcript = await Promise.race([
-        snapshot,
-        cancelled,
-        feed.ended.then(end => { throw new Error(end.reason); }),
-      ]);
+      try {
+        feed = port.watch({ after: null, projectionVersion: transcriptProjection.version }, async item => {
+          if (settled) return;
+          try {
+            const next = applyDelivery(initial, item, scope, transcriptProjection);
+            resolveSnapshot(next.document.domain);
+          } catch (error) {
+            feed?.close();
+            rejectSnapshot(error);
+          }
+        });
+      } catch (error) { rejectSnapshot(error); }
+      if (feed) {
+        void feed.ended.then(end => rejectSnapshot(new Error(end.reason)), rejectSnapshot);
+        if (settled) feed.close();
+      }
+      const transcript = await snapshot;
       if (isDisposed()) throw new Error('This application has closed.');
       return transcript;
     } finally {
       settled = true;
-      sessionSignal.removeEventListener('abort', onAbort);
-      if (signal && signal !== sessionSignal) signal.removeEventListener('abort', onAbort);
+      sessionSignal.removeEventListener('abort', stop);
+      if (signal && signal !== sessionSignal) signal.removeEventListener('abort', stop);
       feed?.close();
     }
   }
