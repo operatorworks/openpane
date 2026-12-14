@@ -16,13 +16,20 @@ process.stdin.once('end', () => { if (!started) process.exitCode = 14; });
 /** The independent process owns termination even if the publishing CLI is killed. */
 export const PUP_GUARDIAN = String.raw`
 const { spawn } = require('node:child_process');
-const { writeSync } = require('node:fs');
+const { writeSync, readFileSync } = require('node:fs');
 const config = JSON.parse(process.argv[1]);
 const failures = { 'pup-unavailable': 10, 'pup-failed': 11, 'pup-timeout': 12, 'pup-output-limit': 13, cancelled: 14 };
-let child, failure = null, escalation, stdoutBytes = 0, stderrBytes = 0;
+let child, leaderStart = null, failure = null, escalation, stdoutBytes = 0, stderrBytes = 0;
 const group = process.platform !== 'win32';
 function signal(value) {
   if (!child || child.pid === undefined) return;
+  if (process.platform === 'linux' && leaderStart !== null) {
+    try {
+      const stat = readFileSync('/proc/' + child.pid + '/stat', 'utf8');
+      const start = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+      if (start && start !== leaderStart) return;
+    } catch { /* A missing leader can leave original helpers. */ }
+  }
   try { if (group) process.kill(-child.pid, value); else child.kill(value); } catch {}
 }
 function stop(reason) {
@@ -41,6 +48,12 @@ try {
   child = group
     ? spawn(process.execPath, ['-e', config.launcher, config.executable, JSON.stringify(config.args), String(config.deadlineMs)], { stdio: ['pipe', 'pipe', 'pipe', 'pipe'], detached: true })
     : spawn(config.executable, config.args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  if (process.platform === 'linux' && child.pid !== undefined) {
+    try {
+      const stat = readFileSync('/proc/' + child.pid + '/stat', 'utf8');
+      leaderStart = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19] ?? null;
+    } catch {}
+  }
   if (child.pid !== undefined) writeSync(3, String(child.pid) + '\n');
 }
 catch { process.exit(failures['pup-unavailable']); }

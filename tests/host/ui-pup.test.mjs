@@ -457,3 +457,63 @@ test('a reused Linux group leader cannot retain an old cleanup fence', async t =
   assert.equal(await drainKilledGroup(987654, 50, '100'), true);
   assert.equal(await drainKilledGroup(987654, 50, '200'), false, 'the original live group still blocks admission');
 });
+
+test('cancelled group drain stops polling and releases its budget timer', async t => {
+  const { drainKilledGroup } = await import('../../apps/host/build/tsc/ui-pup-process.js');
+  const fs = (await import('node:fs/promises')).default, { syncBuiltinESMExports } = await import('node:module');
+  let scans = 0;
+  t.mock.method(process, 'kill', () => true);
+  t.mock.method(fs, 'readdir', async () => { scans++; return ['987654']; });
+  const fields = ['S', '1', '987654', ...Array(16).fill('0'), '100'];
+  t.mock.method(fs, 'readFile', async () => '987654 (fixture) ' + fields.join(' '));
+  syncBuiltinESMExports(); t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  const abort = new AbortController();
+  const drain = drainKilledGroup(987654, 1500, '100', abort.signal);
+  await new Promise(resolve => setTimeout(resolve, 20)); abort.abort();
+  const started = Date.now(); assert.equal(await drain, false);
+  assert.ok(Date.now() - started < 200, 'abort releases the budget wait');
+  const after = scans; await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(scans, after, 'no procfs polling survives cancellation');
+});
+
+for (const forced of [false, true]) test(`fallback kill rejects a reused Linux group (forced ${forced})`, async t => {
+  const childProcess = (await import('node:child_process')).default;
+  const fs = (await import('node:fs/promises')).default, syncFs = (await import('node:fs')).default;
+  const { EventEmitter } = await import('node:events'), { PassThrough } = await import('node:stream');
+  const { syncBuiltinESMExports } = await import('node:module');
+  let leader = '100', child;
+  const signals = [];
+  const stat = () => '987654 (fixture) ' + ['S', '1', '987654', ...Array(16).fill('0'), leader].join(' ');
+  t.mock.method(childProcess, 'spawn', () => {
+    child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), stdio: [null, null, null, new PassThrough()], kill() { child.emit('close', null, 'SIGKILL'); } });
+    queueMicrotask(() => child.stdio[3].emit('data', Buffer.from('987654\n'))); return child;
+  });
+  t.mock.method(process, 'kill', (pid, signal) => { signals.push([pid, signal]); return true; });
+  t.mock.method(fs, 'readFile', async () => stat());
+  t.mock.method(syncFs, 'readFileSync', () => stat());
+  syncBuiltinESMExports(); t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  const pending = runPup('fixture', [], { signal: new AbortController().signal, timeoutMs: 10 });
+  await new Promise(resolve => setImmediate(resolve)); leader = '200';
+  if (!forced) child.emit('close', null, 'SIGKILL');
+  const result = await pending;
+  assert.equal(result.kind, 'failed');
+  assert.deepEqual(signals.filter(([, signal]) => signal === 'SIGKILL'), [], 'replacement group never receives fallback SIGKILL');
+});
+
+for (const reused of [false, true]) test(`independent guardian fences every group signal (reused ${reused})`, async () => {
+  const { runInNewContext } = await import('node:vm');
+  const { EventEmitter } = await import('node:events');
+  const { PassThrough } = await import('node:stream');
+  const { PUP_GUARDIAN } = await import('../../apps/host/build/tsc/ui-pup-guardian.js');
+  let leader = '100'; const signals = [], timers = [];
+  const child = Object.assign(new EventEmitter(), { pid: 987654, stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), stdio: [null, null, null, new PassThrough()] });
+  const process = Object.assign(new EventEmitter(), { argv: ['fixture', JSON.stringify({ deadlineMs: Date.now() + 30000, args: [], stdoutBytes: 100 })], platform: 'linux', execPath: 'node', stdin: new PassThrough(), stdout: new PassThrough(), kill(pid, signal) { signals.push([pid, signal]); } });
+  runInNewContext(PUP_GUARDIAN, { process, Date, JSON, String, Math, setTimeout: callback => { timers.push(callback); return timers.length; }, clearTimeout() {}, require(name) {
+    if (name === 'node:child_process') return { spawn: () => child };
+    if (name === 'node:fs') return { writeSync() {}, readFileSync: () => '987654 (fixture) ' + ['S', '1', '987654', ...Array(16).fill('0'), leader].join(' ') };
+    throw new Error('Unexpected guardian dependency');
+  } });
+  if (reused) leader = '200';
+  process.emit('SIGTERM'); timers.at(-1)(); child.emit('exit'); child.emit('close', 11, null);
+  assert.deepEqual(signals.map(([, signal]) => signal), reused ? [] : ['SIGTERM', 'SIGKILL', 'SIGKILL', 'SIGKILL']);
+});
