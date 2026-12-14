@@ -2858,6 +2858,7 @@ test('synchronous source connection loss is published without a startup referenc
   const f = fixture({ createSource(connection, options) { options.onConnectionLost(new ServiceConnectionLost('lost')); return policySource(connection); } });
   t.after(() => f.app.dispose());
   await f.app.start(); assert.equal(f.app.getSnapshot().host.kind, 'unavailable');
+  await f.app.reconnect(); assert.equal(f.app.getSnapshot().host.kind, 'ready');
 });
 test('a denied catalog does not turn a restored editor into failed placement', async t => {
   const f = fixture({ createSource: connection => policySource(connection, { list: { kind: 'denied', reason: 'No catalog' } }) });
@@ -2919,4 +2920,16 @@ for (const create of [false, true]) test(`unavailable observation preserves a co
   const state = f.app.getSnapshot();
   assert.deepEqual(state.saved.route, state.active.scope); assert.equal(state.saved.pendingCreation, null);
   assert.equal(state.active.store.getSnapshot().connection.kind, 'failed');
+});
+
+for (const qualified of [true, false]) test(`creation checks open policy before agent availability and delegation (qualified ${qualified})`, async t => {
+  let delegated = 0;
+  const f = fixture({ createSource(connection) {
+    const source = policySource(connection, qualified ? { open: { kind: 'denied', reason: 'Opening denied by policy' } } : {});
+    return qualified ? source : { ...source, capabilities: { ...source.capabilities, open: { kind: 'denied', reason: 'Opening denied by policy' } } };
+  }, placement: { async delegateCreate() { delegated++; return { kind: 'pending', scope: null, reason: 'delegated' }; } } });
+  t.after(() => f.app.dispose()); await f.app.start();
+  const result = await f.app.create('default');
+  assert.equal(result.kind, 'refused'); assert.equal(result.reason, 'Opening denied by policy');
+  assert.equal(delegated, 0); assert.deepEqual(f.created, []);
 });

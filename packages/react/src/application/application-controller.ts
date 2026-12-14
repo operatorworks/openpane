@@ -725,6 +725,8 @@ export function createApplicationController(deps: {
   }
   async function createConversation(owner: Session, agentId?: string, carried?: ConversationScope, arrived: ConversationContinuation['arrived'] = null, reserved?: ConversationScope, initialDraft: string | null = null, intentRef?: PlacementIntentRef): Promise<ConversationOpenResult> {
     const host = requireHost(owner);
+    const capability = owner.source.capabilities.open;
+    if (capability.kind !== 'available') throw new ConversationUnavailable('open', capability.reason);
     const { saved } = requireSaved(owner);
     if (saved.pendingCreation) throw new Error('Recover the pending creation before creating another conversation.');
     const selected = agentId ?? host.defaultAgentId;
@@ -1171,14 +1173,14 @@ export function createApplicationController(deps: {
       session = next;
       publish(initialSnapshot());
       ready = true;
-      if (startingLoss) { lose(next, startingLoss); return Promise.resolve(); }
+      if (startingLoss) lose(next, startingLoss);
       return run(async owner => {
         try {
           if (closing) await current(owner, closing);
           await current(owner, acquire(owner, null));
         }
         catch (cause) { failStorage(owner, null, cause); if (session === owner) publish({ host: { kind: 'unavailable' } }); return; }
-        await refresh(owner);
+        if (!startingLoss) await refresh(owner);
       });
     },
     canAutomaticallySend(scope) { return Boolean(state.active && sameScope(state.active.scope, scope) && (deps.placement?.canAutomaticallySend?.() ?? true)); },
