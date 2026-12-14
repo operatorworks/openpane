@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { SavedDraftRecovery as Recovery } from './view-state.js';
 
-export function SavedDraftRecovery({ recovery, onOpen, onRemainingWork, onSelectScope, onDismiss }: { readonly recovery: Recovery; readonly onOpen: () => void; readonly onRemainingWork: () => void; readonly onSelectScope: (scope: Recovery['scope']) => void; readonly onDismiss: () => void }) {
+export function SavedDraftRecovery({ recovery, openEnabled, openReason, onOpen, onRemainingWork, onSelectScope, onDismiss }: { readonly recovery: Recovery; readonly openEnabled: boolean; readonly openReason?: string | undefined; readonly onOpen: () => void; readonly onRemainingWork: () => void; readonly onSelectScope: (scope: Recovery['scope']) => void; readonly onDismiss: () => void }) {
   const text = useRef<HTMLTextAreaElement>(null), [notice, setNotice] = useState('');
   async function copy(): Promise<void> {
     try { await navigator.clipboard.writeText(recovery.text); setNotice('Draft copied. Paste it into the chat when ready.'); }
@@ -16,9 +16,10 @@ export function SavedDraftRecovery({ recovery, onOpen, onRemainingWork, onSelect
     {recovery.image && <button data-openpane-part="button" type="button" onClick={() => { if (!recovery.image) return; const url = URL.createObjectURL(new Blob([new Uint8Array(recovery.image.bytes)])); const link = document.createElement('a'); link.href = url; link.download = recovery.image.name; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }}>Save original image</button>}
     <textarea data-openpane-part="textarea" ref={text} readOnly aria-label="Recovered unsent draft" value={recovery.text} />
     <div><button data-openpane-part="button" type="button" disabled={!recovery.text} onClick={() => void copy()}>Copy recovered draft</button>
-      <button data-openpane-part="button" type="button" onClick={onOpen}>{recovery.kind === 'bound' ? 'Start a new chat' : recovery.kind === 'continued' ? 'Open newest chat to paste' : 'Open chat to paste'}</button>
+      <button data-openpane-part="button" type="button" disabled={!openEnabled} onClick={onOpen}>{recovery.kind === 'bound' ? 'Start a new chat' : recovery.kind === 'continued' ? 'Open newest chat to paste' : 'Open chat to paste'}</button>
       {recovery.kind === 'independent' && <button data-openpane-part="button" type="button" onClick={onRemainingWork}>Open other saved work</button>}
       <button data-openpane-part="button" type="button" onClick={onDismiss}>Dismiss recovery</button></div>
+    {openReason !== undefined && <p data-openpane-part="status" role="status">{openReason}</p>}
     {notice && <p data-openpane-part="status" role="status">{notice}</p>}
   </section>;
 }

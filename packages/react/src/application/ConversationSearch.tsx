@@ -10,7 +10,9 @@ type SearchResult = { readonly controller: ApplicationController | null; readonl
   | { readonly kind: 'failed'; readonly error: string }
 );
 
-export function ConversationSearch({ controller, connectionKey, enabled, active, children, onOpen }: {
+export function ConversationSearch({ controller, connectionKey, enabled, active, children, onOpen, searchUnavailable, openUnavailable }: {
+  readonly searchUnavailable?: string | undefined;
+  readonly openUnavailable?: string | undefined;
   readonly controller: ApplicationController;
   readonly connectionKey: string | null;
   readonly enabled: boolean;
@@ -30,7 +32,7 @@ export function ConversationSearch({ controller, connectionKey, enabled, active,
     if (value.replace(/\s+/gu, ' ').trim() !== query) setResult({ controller, connectionKey: null, query: '', kind: 'ready', items: [] });
   }
   useEffect(() => {
-    if (!query || connectionKey === null) { setResult({ controller, connectionKey: null, query: '', kind: 'ready', items: [] }); return; }
+    if (!query || connectionKey === null || searchUnavailable !== undefined) { setResult({ controller, connectionKey: null, query: '', kind: 'ready', items: [] }); return; }
     const abort = new AbortController();
     const timer = setTimeout(() => {
       void (async () => {
@@ -52,15 +54,15 @@ export function ConversationSearch({ controller, connectionKey, enabled, active,
       })();
     }, 200);
     return () => { clearTimeout(timer); abort.abort(); };
-  }, [controller, query, connectionKey, retry]);
+  }, [controller, query, connectionKey, retry, searchUnavailable]);
   useEffect(() => setSelected(null), [controller]);
-  const current = result.controller === controller && result.query === query && result.connectionKey === connectionKey && connectionKey !== null ? result : null;
+  const current = searchUnavailable === undefined && result.controller === controller && result.query === query && result.connectionKey === connectionKey && connectionKey !== null ? result : null;
   const items = current?.items ?? [];
   const selectedIndex = items.findIndex(entry => entry.scope.conversationId === selected);
   return <section className="chat-search" aria-label="Saved chat search">
     <label data-openpane-part="field-label" htmlFor={`${listId}-input`}>Search chats</label>
     <input data-openpane-part="input" id={`${listId}-input`} type="search" role="combobox" autoComplete="off" maxLength={SERVICE_SEARCH_QUERY_LENGTH}
-      placeholder="Search messages and chats" value={input} disabled={connectionKey === null}
+      placeholder="Search messages and chats" value={input} disabled={connectionKey === null || searchUnavailable !== undefined}
       aria-controls={listId} aria-expanded={Boolean(query)} aria-autocomplete="list"
       aria-activedescendant={selectedIndex < 0 ? undefined : `${listId}-${selectedIndex}`}
       onChange={event => change(event.target.value)}
@@ -74,11 +76,13 @@ export function ConversationSearch({ controller, connectionKey, enabled, active,
           const next = items[index];
           if (next) { setSelected(next.scope.conversationId); document.getElementById(`${listId}-${index}`)?.scrollIntoView({ block: 'nearest' }); }
         }
-        if (event.key === 'Enter' && enabled) {
+        if (event.key === 'Enter' && enabled && openUnavailable === undefined) {
           const entry = items[selectedIndex < 0 ? 0 : selectedIndex];
           if (entry) { event.preventDefault(); void (onOpen ?? (scope => controller.open(scope)))(entry.scope); }
         }
       }} />
+    {searchUnavailable !== undefined && <p role="status">{searchUnavailable}</p>}
+    {openUnavailable !== undefined && <p role="status">{openUnavailable}</p>}
     {input && <button data-openpane-part="button" type="button" onClick={() => change('')}>Clear search</button>}
     {query && <>
       <p data-openpane-part="status" role="status" className="search-status">{connectionKey === null ? 'Connect to the host to search saved chats.'
@@ -90,7 +94,7 @@ export function ConversationSearch({ controller, connectionKey, enabled, active,
     </>}
     <div id={listId} role="listbox" aria-label="Search results" hidden={!query}>
       {items.map((entry, index) => <button data-openpane-part="button" type="button" role="option" id={`${listId}-${index}`} key={entry.scope.conversationId}
-        disabled={!enabled} aria-selected={selectedIndex === index} aria-current={entry.scope.conversationId === active?.conversationId ? 'page' : undefined}
+        disabled={!enabled || openUnavailable !== undefined} aria-selected={selectedIndex === index} aria-current={entry.scope.conversationId === active?.conversationId ? 'page' : undefined}
         onFocus={() => setSelected(entry.scope.conversationId)} onClick={() => void (onOpen ?? (scope => controller.open(scope)))(entry.scope)}>
         <span>{conversationLabel(entry)}</span>{entry.excerpt && <small>{entry.excerpt}</small>}
       </button>)}

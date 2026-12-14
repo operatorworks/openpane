@@ -211,6 +211,11 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
   const options = choices.map(agent => <option key={agent.id} value={agent.id} disabled={agent.availability.kind !== 'ready'}>
     {agent.label}{agent.availability.kind !== 'ready' ? ' · Unavailable' : ''}
   </option>);
+  const listCapability = controller.capabilities?.list;
+  const openCapability = controller.capabilities?.open;
+  const canOpen = enabled && openCapability?.kind === 'available';
+  const listReason = listCapability && listCapability.kind !== 'available' ? listCapability.reason : undefined;
+  const openReason = openCapability && openCapability.kind !== 'available' ? openCapability.reason : undefined;
   const searchConnection = app.host.kind === 'ready' && !app.storageFailure
     ? JSON.stringify([app.host.metadata.hostId, app.host.metadata.principalId]) : null;
   const displayedAgent = app.active?.agent ?? selected;
@@ -237,7 +242,7 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
     ? <ConversationView composerId={composerId}
         key={`${app.active.viewId}/${app.active.scope.hostId}/${app.active.scope.conversationId}`}
         contentPalette={contentPalette} transcript={slots.transcript} activity={custom.activity} contentLayout={slots.contentLayout} modules={slots.modules} permissionState={app.permissionState} observation={app.observation} continuation={app.continuation} actions={activeActions} active={app.active} enabled={enabled} storageFailure={app.storageFailure} customizationNotices={customizationNotices}
-        composerControls={canSwitch => <AgentControls agents={composerAgents} agent={app.active?.agent ?? null} hasConversation enabled={canSwitch && app.saved.pendingCreation === null} onStartConversation={id => void openFromPane(() => controller.create(id))} {...(fixedChat ? {} : { onSetupAgent: setupAgent })} />}
+        composerControls={canSwitch => <><AgentControls agents={composerAgents} agent={app.active?.agent ?? null} hasConversation enabled={canSwitch && canOpen && app.saved.pendingCreation === null} onStartConversation={id => void openFromPane(() => controller.create(id))} {...(fixedChat ? {} : { onSetupAgent: setupAgent })} />{openReason !== undefined && <p role="status">{openReason}</p>}</>}
       />
     : null;
   const workspaceConversation = slots.workspace ? activeConversation : null;
@@ -259,11 +264,11 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
             : sendAvailability?.kind !== 'available' || !selected?.commands.includes('send') ? sendAvailability && sendAvailability.kind !== 'available' ? sendAvailability.reason : 'This agent does not accept messages.' : null}
         canSend={canStart && sendAvailability?.kind === 'available' && Boolean(selected?.commands.includes('send')) && Boolean(launchText.trim())}
         onSend={() => void startConversation(selected?.id, true)}
-        controls={<AgentControls agents={choices} agent={selected ?? null} hasConversation={false} enabled={canStart} onStartConversation={id => void startConversation(id, false)} {...(fixedChat ? {} : { onSetupAgent: setupAgent })} />} />;
+        controls={<><AgentControls agents={choices} agent={selected ?? null} hasConversation={false} enabled={canStart} onStartConversation={id => void startConversation(id, false)} {...(fixedChat ? {} : { onSetupAgent: setupAgent })} />{openReason !== undefined && <p role="status">{openReason}</p>}</>} />;
   const hostAlerts = <>
     {launchNotice && <p data-openpane-part="status" role="status">{launchNotice}</p>}
     {catalogOnly && launchText && !opening && <details><summary>Unsent launch text</summary><textarea data-openpane-part="textarea" readOnly aria-label="Unsent launch text" value={launchText} /></details>}
-    {app.savedDraftRecovery && <SavedDraftRecovery
+    {app.savedDraftRecovery && <SavedDraftRecovery openEnabled={canOpen} openReason={openReason}
       key={`${app.savedDraftRecovery.viewId}/${app.savedDraftRecovery.scope.conversationId}`} recovery={app.savedDraftRecovery}
       onSelectScope={scope => { if (app.savedDraftRecovery) void controller.inspectSavedDraft(app.savedDraftRecovery.viewId, scope); }}
       onOpen={() => { const saved = app.savedDraftRecovery; if (saved) void openFromPane(() => saved.kind === 'bound' ? controller.create() : controller.open(saved.scope)); }}
@@ -278,10 +283,11 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
     </div>}
   </>;
   const creationRecovery = app.saved.pendingCreation && <div className="creation-recovery"><p>Creation of {app.saved.pendingCreation.scope.conversationId} needs confirmation. Recovery uses the saved conversation and agent.</p>
-    {app.saved.pendingCreation.agentId === null && <label data-openpane-part="field-label" className="agent-choice">Agent if this chat was not created<select data-openpane-part="select" aria-label="Agent for pending creation" disabled={!enabled} value={recoveryAgent ?? ''} onChange={event => setRecoveryChoice(event.target.value ? { scopeKey: pendingScopeKey, agentId: event.target.value } : null)}>
+    {app.saved.pendingCreation.agentId === null && <label data-openpane-part="field-label" className="agent-choice">Agent if this chat was not created<select data-openpane-part="select" aria-label="Agent for pending creation" disabled={!canOpen} value={recoveryAgent ?? ''} onChange={event => setRecoveryChoice(event.target.value ? { scopeKey: pendingScopeKey, agentId: event.target.value } : null)}>
       <option value="">Check the saved chat first</option>{options}
     </select></label>}
-    <button data-openpane-part="button" disabled={!enabled} onClick={() => void openFromPane(() => controller.recoverCreation(recoveryAgent ?? undefined))}>Recover creation</button>
+    <button data-openpane-part="button" disabled={!canOpen} onClick={() => void openFromPane(() => controller.recoverCreation(recoveryAgent ?? undefined))}>Recover creation</button>
+    {openReason && <p role="status">{openReason}</p>}
   </div>;
   const personalizationNotice = <>{personalization.diagnostic && <p className="application-alert" role="alert">{personalization.diagnostic}</p>}
     {selectedPalette.kind === 'imported' && !paletteResource && <p role="alert">Selected palette is unavailable. Reimport it or choose builtin in Settings.</p>}
@@ -313,18 +319,18 @@ export function BrowserApplication({ fileExport, onReload, children, artifact, c
   </div>;
   const directory = <div className="chat-navigation">
       <div className="action-row">
-        <button data-openpane-part="button" disabled={!enabled || opening || app.saved.pendingCreation !== null || selected?.availability.kind !== 'ready'} onClick={() => void (catalogOnly || app.active ? openFromPane(() => controller.create(selected?.id)) : startConversation(selected?.id, false))}>{agentPresentation(selected ? ('runtime' in selected ? selected.runtime : selected) : null, controller.presentation).presentation.newConversationLabel ?? 'New conversation'}</button>
+        <button data-openpane-part="button" disabled={!canOpen || opening || app.saved.pendingCreation !== null || selected?.availability.kind !== 'ready'} onClick={() => void (catalogOnly || app.active ? openFromPane(() => controller.create(selected?.id)) : startConversation(selected?.id, false))}>{agentPresentation(selected ? ('runtime' in selected ? selected.runtime : selected) : null, controller.presentation).presentation.newConversationLabel ?? 'New conversation'}</button>
       </div>
-      <ConversationSearch onOpen={scope => openFromPane(() => controller.open(scope))} controller={controller} connectionKey={searchConnection} enabled={enabled} active={app.active?.scope ?? null}>
+      <ConversationSearch searchUnavailable={listReason} openUnavailable={openReason} onOpen={scope => openFromPane(() => controller.open(scope))} controller={controller} connectionKey={searchConnection} enabled={enabled} active={app.active?.scope ?? null}>
       {app.catalog.items.length > 0 && <nav className="conversation-catalog" data-openpane-part="chat-directory" aria-label="Host conversations">
         {app.catalog.items.map(({ scope, preview }) => {
           const label = conversationLabel({ scope, preview });
-          return <button data-openpane-part="button" data-openpane-role="directory-row" data-openpane-state={scope.conversationId === app.active?.scope.conversationId ? 'selected' : undefined} key={scope.conversationId} disabled={!enabled}
+          return <button data-openpane-part="button" data-openpane-role="directory-row" data-openpane-state={scope.conversationId === app.active?.scope.conversationId ? 'selected' : undefined} key={scope.conversationId} disabled={!canOpen}
             title={scope.conversationId} aria-label={`${label} · Open conversation ${scope.conversationId}`}
             aria-current={scope.conversationId === app.active?.scope.conversationId ? 'page' : undefined}
             onClick={() => void openFromPane(() => controller.open(scope))}>{label}</button>;
         })}
-        {app.catalog.after !== null && <button data-openpane-part="button" disabled={!enabled} onClick={() => void controller.moreConversations()}>More conversations</button>}
+        {app.catalog.after !== null && <button data-openpane-part="button" disabled={!enabled || listCapability?.kind !== 'available'} onClick={() => void controller.moreConversations()}>More conversations</button>}
       </nav>}
       {(app.savedViews.items.length > 0 || app.savedViews.after !== null) && <nav className="conversation-catalog" data-openpane-part="chat-directory" aria-label="Saved local views">
         {app.savedViews.items.map(viewId => <button data-openpane-part="button" key={viewId} disabled={!enabled} onClick={() => void reopenFromPane(viewId)}>Reopen saved view {viewId}</button>)}
