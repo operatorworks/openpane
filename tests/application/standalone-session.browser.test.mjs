@@ -4,7 +4,7 @@ import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 import { root } from './browser-support.mjs';
 
-for (const mode of ['theme', 'action', 'denied', 'foreign', 'ambient', 'foreign-ambient', 'replace', 'late-replace', 'foreign-publication']) test(`standalone conversation retains embedding ${mode}`, async t => {
+for (const mode of ['theme', 'receiver', 'action', 'denied', 'foreign', 'ambient', 'foreign-ambient', 'replace', 'late-replace', 'foreign-publication']) test(`standalone conversation retains embedding ${mode}`, async t => {
   const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
     import React from 'react';import {createRoot} from 'react-dom/client';
     import {ConversationView} from './packages/react/src/application/ConversationView.tsx';
@@ -19,7 +19,8 @@ for (const mode of ['theme', 'action', 'denied', 'foreign', 'ambient', 'foreign-
     const active={scope,viewId:'view',store:{getSnapshot:()=>view,subscribe:()=>()=>{},setDraft:async()=>{}},agent:{commands:['send'],label:'Fixture',availability:{kind:'ready'},imageInput:{kind:'unsupported',reason:'No images'}}};
     const mode=${JSON.stringify(mode)};globalThis.dispatched=[];globalThis.reads=0;
     const actions={capabilities:{...fixtureCapabilities,displayAction:{kind:'available',value:true}},presentation:fixturePresentation(),commands:{},readDisplay:async()=>[publication]};
-    const displaySession={scope:mode.startsWith('foreign') && mode!=='foreign-publication'?{...scope,conversationId:'other'}:scope,read:async signal=>{reads++;globalThis.oldSignal=signal;if(mode==='late-replace')return new Promise(resolve=>globalThis.resolveOld=()=>resolve([publication]));return [{...publication,scope:mode==='foreign-publication'?{...scope,conversationId:'other'}:scope}];},action:mode==='denied'?{kind:'denied',reason:'Read-only surface'}:{kind:'available',value:async action=>{dispatched.push(action);return {kind:'rejected',reason:'Fixture response'};}}};
+    let displaySession={scope:mode.startsWith('foreign') && mode!=='foreign-publication'?{...scope,conversationId:'other'}:scope,read:async signal=>{reads++;globalThis.oldSignal=signal;if(mode==='late-replace')return new Promise(resolve=>globalThis.resolveOld=()=>resolve([publication]));return [{...publication,scope:mode==='foreign-publication'?{...scope,conversationId:'other'}:scope}];},action:mode==='denied'?{kind:'denied',reason:'Read-only surface'}:{kind:'available',value:async action=>{dispatched.push(action);return {kind:'rejected',reason:'Fixture response'};}}};
+    if(mode==='receiver'){class Session {scope=displaySession.scope;action=displaySession.action;publication=publication;async read(){reads++;return [this.publication];}}displaySession=new Session();}
     globalThis.selects=[];const transport={subscribe:()=>()=>{},getSnapshot:()=>transport.snapshot, snapshot:{displayView:{kind:'ready',scope,publications:[{...publication,surfaceId:'ambient'}],subscriptionId:'ambient'},deliveryContext:null}, selectScope:s=>selects.push(s),refreshDisplay(){}};
     const owner=createRoot(document.getElementById('root'));const render=session=>owner.render(<DisplayTransportContext value={mode.includes('ambient')?transport:null}><ThemeScope colors={{surface:'#123456'}}><ConversationView active={active} actions={actions} displaySession={session} enabled storageFailure=""/></ThemeScope></DisplayTransportContext>);render(displaySession);
     globalThis.replace=()=>render({...displaySession,read:async()=>{globalThis.newReads=(globalThis.newReads??0)+1;return [{...publication,revision:2}];}});
@@ -34,7 +35,7 @@ for (const mode of ['theme', 'action', 'denied', 'foreign', 'ambient', 'foreign-
     for(const selector of ['.conversation-panel','[data-openpane-part=transcript-surface]']) assert.equal(await page.locator(selector).evaluate(node=>node.style.getPropertyValue('--aui-color-surface')),'#123456');
   } else if(mode==='foreign'||mode==='foreign-ambient') {assert.equal(await page.getByRole('button',{name:'Standalone action',exact:true}).count(),0);assert.equal(await page.evaluate(()=>reads),0);assert.deepEqual(await page.evaluate(()=>selects),[]);
   } else {
-    const button=page.getByRole('button',{name:'Standalone action',exact:true});await button.waitFor();if(mode==='denied'){assert.equal(await button.isDisabled(),true);await page.getByText('Read-only surface',{exact:true}).waitFor();return;}assert.equal(await button.isEnabled(),true);await button.click();
+    const button=page.getByRole('button',{name:'Standalone action',exact:true});await button.waitFor({timeout:2000});if(mode==='denied'){assert.equal(await button.isDisabled(),true);await page.getByText('Read-only surface',{exact:true}).waitFor();return;}assert.equal(await button.isEnabled(),true);await button.click();
     await page.waitForFunction(()=>dispatched.length===1);assert.equal((await page.evaluate(()=>dispatched))[0].surfaceId,'surface');if(mode==='ambient'){assert.equal(await page.evaluate(()=>reads),1);assert.deepEqual(await page.evaluate(()=>selects),[]);}
   }
 });
