@@ -78,10 +78,10 @@ function ConversationViewContent({ composerId: suppliedComposerId, contentPalett
 }) {
   const generatedComposerId = useId();
   const composerId = suppliedComposerId ?? generatedComposerId;
-  const readable = actions.capabilities.displayRead.kind === 'available';
+  const readable = actions.capabilities.displayRead.kind === 'available' && (!displaySession || sameScope(displaySession.scope, active.scope));
   const session = displaySession && sameScope(displaySession.scope, active.scope) ? displaySession : null;
   const readDisplay = displaySession ? session?.read : actions.readDisplay;
-  const display = useDisplayView(active.scope, { readable, ...(readDisplay ? { read: readDisplay } : {}) });
+  const display = useDisplayView(active.scope, { readable, owner: displaySession ?? active, explicit: Boolean(displaySession), ...(readDisplay ? { read: readDisplay } : {}) });
   const surfaces = !readable || display.view.kind === 'none' ? [] : display.view.publications;
   const displaySubscription = readable && display.view.kind === 'ready' ? display.view.subscriptionId : null;
   const hasSurfaces = readable && (surfaces.length > 0 || display.view.kind === 'unavailable');

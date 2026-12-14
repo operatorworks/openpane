@@ -10,7 +10,8 @@ test('standalone display reads use the source and denied reads never select a tr
     import {useDisplayView,DisplayTransportContext} from './packages/react/src/application/display-state.ts';
     const scope={hostId:'host',conversationId:'chat'}; globalThis.reads=0; globalThis.selected=[];
     const transport={subscribe:()=>()=>{},getSnapshot:()=>({displayView:{kind:'none'},deliveryContext:null}),selectScope:scope=>selected.push(scope),refreshDisplay(){}};
-    function View({denied}) { const display=useDisplayView(scope,{readable:!denied,read:async()=>{reads++;return [{scope,surfaceId:'source-surface'}]}});return <p>{JSON.stringify(display.view)}</p>; }
+    const read=async()=>{reads++;return [{scope,surfaceId:'source-surface'}]};
+    function View({denied}) { const display=useDisplayView(scope,{readable:!denied,read});return <p>{JSON.stringify(display.view)}</p>; }
     const owner=createRoot(document.getElementById('root')); globalThis.deny=()=>owner.render(<DisplayTransportContext value={transport}><View denied/></DisplayTransportContext>);owner.render(<View denied={false}/>);
   ` }, bundle: true, write: false, outfile: 'display.js' });
   const browser = await chromium.launch(); t.after(() => browser.close()); const page = await browser.newPage();

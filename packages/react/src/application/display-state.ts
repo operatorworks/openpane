@@ -11,26 +11,33 @@ export function useDisplayScope(scope: ConversationScope | null): void {
   const transport = useContext(DisplayTransportContext);
   useEffect(() => { transport?.selectScope(scope); return () => transport?.selectScope(null); }, [transport, scope?.hostId, scope?.conversationId]);
 }
-export function useDisplayView(scope: ConversationScope, source?: { readonly readable: boolean; readonly read?: (signal: AbortSignal) => Promise<readonly DisplayPublication[]> }): { readonly view: DisplayView; readonly refresh: () => void; readonly documentIncarnation: string | null } {
-  const transport = useContext(DisplayTransportContext);
+export function useDisplayView(scope: ConversationScope, source?: { readonly owner?: object; readonly explicit?: boolean; readonly readable: boolean; readonly read?: (signal: AbortSignal) => Promise<readonly DisplayPublication[]> }): { readonly view: DisplayView; readonly refresh: () => void; readonly documentIncarnation: string | null } {
+  const ambient = useContext(DisplayTransportContext);
+  const transport = source?.explicit ? null : ambient;
+  const owner = source?.owner ?? source?.read;
   const hasReader = Boolean(source?.read);
   const readable = source?.readable ?? true;
   const reader = useRef(source?.read); reader.current = source?.read;
-  const [snapshot, setSnapshot] = useState<DisplayView>(NO_DISPLAY);
+  const [snapshot, setSnapshot] = useState<{ owner: unknown; view: DisplayView }>({ owner: null, view: NO_DISPLAY });
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
+    const commit = (view: DisplayView) => setSnapshot({ owner, view });
     if (transport) { transport.selectScope(readable ? scope : null); return () => transport.selectScope(null); }
-    if (!readable || !reader.current) { setSnapshot(NO_DISPLAY); return; }
+    if (!readable || !reader.current) { commit(NO_DISPLAY); return; }
     const abort = new AbortController();
-    setSnapshot({ kind: 'loading', scope, publications: [], subscriptionId: '' });
+    commit({ kind: 'loading', scope, publications: [], subscriptionId: '' });
     void reader.current(abort.signal).then(publications => {
-      if (!abort.signal.aborted) setSnapshot({ kind: 'ready', scope, publications, subscriptionId: '' });
-    }, error => { if (!abort.signal.aborted) setSnapshot({ kind: 'unavailable', scope, publications: [], subscriptionId: null, reason: error instanceof Error ? error.message : 'Surface read failed' }); });
+      if (abort.signal.aborted) return;
+      if (publications.some(publication => !sameScope(publication.scope, scope))) {
+        commit({ kind: 'unavailable', scope, publications: [], subscriptionId: null, reason: 'Display scope mismatch' }); return;
+      }
+      commit({ kind: 'ready', scope, publications, subscriptionId: '' });
+    }, error => { if (!abort.signal.aborted) commit({ kind: 'unavailable', scope, publications: [], subscriptionId: null, reason: error instanceof Error ? error.message : 'Surface read failed' }); });
     return () => abort.abort();
-  }, [transport, readable, hasReader, scope.hostId, scope.conversationId, refresh]);
+  }, [transport, readable, hasReader, owner, scope.hostId, scope.conversationId, refresh]);
   const subscribe = useMemo(() => transport ? (listener: () => void) => transport.subscribe(listener) : noSubscription, [transport]);
   const live = useSyncExternalStore(subscribe, () => transport?.getSnapshot().displayView ?? NO_DISPLAY, () => NO_DISPLAY);
-  const view = !readable ? NO_DISPLAY : transport ? live : snapshot;
+  const view = !readable ? NO_DISPLAY : transport ? live : snapshot.owner === owner ? snapshot.view : NO_DISPLAY;
   const context = useSyncExternalStore(subscribe, () => transport?.getSnapshot().deliveryContext ?? null, () => null);
   const window = useMemo(() => context ? parseWindowContext(JSON.parse(context)) : null, [context]);
   return {
