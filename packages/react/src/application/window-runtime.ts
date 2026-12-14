@@ -579,7 +579,7 @@ export class WindowRuntime {
           if (!transition.slot.target) await this.hostStep(hostId, this.ui.idlePlacement(transition).catch(() => {}));
         }
       }
-      if (this.catalogDirty) { this.catalogDirty = false; await this.hostStep(hostId, this.controller.refreshCatalog()); }
+      if (this.catalogDirty) { this.catalogDirty = false; if (this.controller.capabilities?.list.kind === 'available') await this.hostStep(hostId, this.controller.refreshCatalog()); }
       const value = await this.hostStep(hostId, this.port.request({ kind: 'pending-intents' }));
       if (!Array.isArray(value) || value.length > 32) throw new Error('Invalid native intent queue');
       for (const raw of value) await this.hostStep(hostId, this.processIntent(parseNativePlacementIntent(raw)));
@@ -941,7 +941,7 @@ export class WindowRuntime {
       if (result.kind === 'pending' || result.kind === 'refused') this.updateForHost(hostId, { placementNotice: result.reason });
       else if (this.diagnosticNotice === diagnosticBeforePlacement) this.updateForHost(hostId, { placementNotice: null });
       if (result.kind === 'inline' || result.kind === 'detached') await this.hostStep(hostId, this.syncDraftCarries()).catch(error => { if (error instanceof HostSuperseded) throw error; this.reportFailure(error, placementReason(error), hostId); });
-      await this.hostStep(hostId, this.controller.refreshCatalog()); await this.hostStep(hostId, this.refreshRecovery());
+      if (this.controller.capabilities?.list.kind === 'available') await this.hostStep(hostId, this.controller.refreshCatalog()); await this.hostStep(hostId, this.refreshRecovery());
     } catch (error) { this.reportFailure(error, error instanceof Error ? error.message : String(error), hostId); }
     finally { this.finishProcessing(settlementBefore, this.catalogDirty); }
   }

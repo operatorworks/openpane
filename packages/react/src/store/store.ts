@@ -224,6 +224,7 @@ export function createConversationStore<E, P>(options: StoreOptions<E, P>): Conv
     void edits?.catch(() => {});
     const entry = await enqueue(async () => {
       await edits;
+      requireOpen();
       requireCompatible();
       const intent = body ?? composerBody();
       port.admit?.(intent);
@@ -356,6 +357,7 @@ export function createConversationStore<E, P>(options: StoreOptions<E, P>): Conv
     async retry(clientCommandId) {
       await ready;
       const entry = await enqueue(async () => {
+        requireOpen();
         requireCompatible();
         const found = local.outbox.find(value => value.command.clientCommandId === clientCommandId);
         if (!found) throw new Error('Command is not in the outbox');

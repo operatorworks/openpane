@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ServiceError } from '@openpane/core';
+import { transcriptProjection } from '@openpane/core/conversation';
 import { scope, empty, deferred, fixture } from './controller-fixture.mjs';
 import { continuationNotice, earlierLabel } from '@openpane/react/application/continuation-copy';
 
 const none = { predecessor: null, carried: null, closure: null, successor: null };
 const carried = { carriedTurns: 2, omittedTurns: 1, uncertainTurns: 0, carriedBytes: 900, limitBytes: 65536 };
 const segment = conversationId => ({ ...scope, conversationId });
+const snapshotFor = (target, messages = []) => ({
+  kind: 'snapshot',
+  snapshot: { scope: target, projectionVersion: transcriptProjection.version, cursor: 1, document: { domain: { messages, currentRun: null }, receipts: {}, decisions: {} } },
+});
 const turn = () => new Promise(resolve => setImmediate(resolve));
 async function eventually(predicate, turns = 200) {
   for (let count = 0; count < turns; count++) { if (predicate()) return; await turn(); }
@@ -51,8 +56,8 @@ test('opening any segment follows confirmed successors to the newest, then loads
   const actions = f.app.conversationActions(f.app.getSnapshot().active), closes = f.feedCloses();
   const loading = actions.loadEarlierSegment();
   await eventually(() => f.feeds.some(feed => feed.scope.conversationId === 'second'));
-  const messages = [{ messageId: 'earlier', role: 'user', text: 'Text from the second segment', complete: true }];
-  await f.feeds.find(feed => feed.scope.conversationId === 'second').receive({ kind: 'snapshot', snapshot: { document: { domain: { messages, currentRun: null } } } });
+  const messages = [{ messageId: 'earlier', revision: 1, role: 'user', text: 'Text from the second segment', complete: true }];
+  await f.feeds.find(feed => feed.scope.conversationId === 'second').receive(snapshotFor(second, messages));
   await loading;
   const loaded = f.app.getSnapshot().continuation;
   assert.deepEqual(loaded.earlier, [{ scope: second, messages, boundary: { closure: 'cancelled', carried } }]);
@@ -162,7 +167,7 @@ test('a poll that fires while an earlier segment loads is armed again, so Contin
   await eventually(() => f.feeds.some(feed => feed.scope.conversationId === 'earlier'));
   t.mock.timers.tick(500); await turn(); await turn();
   confirmed = true;
-  await f.feeds.find(feed => feed.scope.conversationId === 'earlier').receive({ kind: 'snapshot', snapshot: { document: { domain: { messages: [], currentRun: null } } } });
+  await f.feeds.find(feed => feed.scope.conversationId === 'earlier').receive(snapshotFor(earlier));
   await loading;
   assert.equal(f.app.getSnapshot().continuation.earlier.length, 1);
   assert.equal(f.app.getSnapshot().active.scope.conversationId, 'conversation');
@@ -640,8 +645,8 @@ for (const placement of ['detached', 'pending']) test(`restored source history r
   const feed = f.feeds.find(item => item.scope.conversationId === predecessor.conversationId);
   assert.ok(feed, 'the advertised earlier history opens a transcript feed');
   if (placement === 'pending') assert.equal(f.app.settlePlacement(outcome, { kind: 'detached', scope: successor, label: 'history-child' }), true);
-  const messages = [{ messageId: 'earlier-history', role: 'user', text: 'Earlier source history', complete: true }];
-  await feed.receive({ kind: 'snapshot', snapshot: { document: { domain: { messages, currentRun: null } } } });
+  const messages = [{ messageId: 'earlier-history', revision: 1, role: 'user', text: 'Earlier source history', complete: true }];
+  await feed.receive(snapshotFor(predecessor, messages));
   await loading;
   assert.equal(f.app.getSnapshot().continuation.action, null);
   assert.deepEqual(f.app.getSnapshot().continuation.earlier, [{ scope: predecessor, messages, boundary: null }]);

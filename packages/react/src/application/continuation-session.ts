@@ -1,9 +1,10 @@
+import { ConversationUnavailable, type SourceSessionGate } from '../conversation-source.js';
 import type { PlacementPurpose } from './placement-port.js';
 import { carriedDraftText, copiedDraftPresent } from './draft-carry-records.js';
 import { ServiceError } from '@openpane/core';
 import { sameScope } from '@openpane/core';
 import type { ConversationOpenResult, ConversationScope } from '@openpane/core';
-import { conversationPreview, transcriptProjection } from '@openpane/core/conversation';
+import { conversationPreview } from '@openpane/core/conversation';
 import type { Transcript } from '@openpane/core/conversation';
 import type { ContinuationAction, ContinuationView, ConversationCatalogEntry, ServiceConnection } from '@openpane/contracts/service';
 import type { SavedView } from './view-state.js';
@@ -17,6 +18,7 @@ const CONTINUATION_POLL_MS = 500, CONTINUATION_POLL_MAX_MS = 4_000, CONTINUATION
 interface ContinuationOwner {
   readonly continuationCarries: Set<string>;
   readonly pendingContinuationCarries: Map<Extract<ConversationOpenResult, { readonly kind: 'pending' }>, string>;
+  readonly gate: SourceSessionGate;
   readonly connection: ServiceConnection;
   readonly pool: { recovery(view: ViewBorrow, scope: ConversationScope): Promise<StoreBorrow> };
   readonly view: { readonly borrow: ViewBorrow } | null;
@@ -75,7 +77,7 @@ export function createContinuationSession<Owner extends ContinuationOwner>(port:
     continuation = null;
   }
   function readContinuation(owner: Owner, scope: ConversationScope, action: ContinuationAction = 'read'): Promise<ContinuationView> {
-    return port.current(owner, Promise.resolve().then(() => owner.connection.continuation({ scope, action })));
+    return port.current(owner, owner.gate.connection.continuation({ scope, action }));
   }
   /** Follows confirmed successors to the newest segment. An unreadable link ends the walk; a loop or 64 confirmed hops throws. */
   async function newestSegment(owner: Owner, scope: ConversationScope): Promise<ConversationScope> {
@@ -292,6 +294,14 @@ export function createContinuationSession<Owner extends ContinuationOwner>(port:
     port.requireTarget(owner, target);
     const record = continuation;
     if (!record || !liveContinuation(record) || record.action || placementBlocks(record)) return;
+    if (action === 'start') {
+      try { owner.gate.require('open'); }
+      catch (cause) {
+        record.error = port.message(cause);
+        publishContinuation(record);
+        throw cause;
+      }
+    }
     clearTimeout(record.timer);
     record.action = action;
     record.follow = true;
@@ -309,7 +319,7 @@ export function createContinuationSession<Owner extends ContinuationOwner>(port:
     catch (cause) {
       if (port.owner() !== owner) throw cause;
       error = port.message(cause);
-      lost = !(cause instanceof ServiceError && cause.kind === 'invalid');
+      lost = !(cause instanceof ServiceError && cause.kind === 'invalid') && !(cause instanceof ConversationUnavailable);
       // A lost or late reply says nothing about what the host did, so its saved record decides.
       if (lost) view = await readContinuation(owner, target.scope).catch(() => null);
     }
@@ -326,19 +336,14 @@ export function createContinuationSession<Owner extends ContinuationOwner>(port:
     const successor = await settleContinuation(record, view);
     if (successor) await moveToSuccessor(owner, record, successor);
   }
-  /** Reads one earlier segment's saved messages through a short-lived watch. */
+  /** Reads one earlier segment's saved messages through the gated source session. */
   async function readSegment(owner: Owner, scope: ConversationScope): Promise<Transcript> {
-    let resolve: (transcript: Transcript) => void = () => {};
-    const snapshot = new Promise<Transcript>(done => { resolve = done; });
-    const feed = owner.connection.conversation(scope).watch({ after: null, projectionVersion: transcriptProjection.version }, async item => {
-      if (item.kind === 'snapshot') resolve(item.snapshot.document.domain);
-    });
-    let cancel = () => {};
-    const cancelled = new Promise<never>((_resolve, reject) => { cancel = () => { feed.close(); reject(new Error('Earlier segment load cancelled')); }; });
+    const abort = new AbortController();
+    const cancel = () => abort.abort();
     segmentReads.add(cancel);
     try {
-      return await port.current(owner, Promise.race([snapshot, cancelled, feed.ended.then(end => { throw new Error(end.reason); })]));
-    } finally { if (segmentReads.delete(cancel)) feed.close(); }
+      return await port.current(owner, owner.gate.readTranscriptSnapshot(scope, abort.signal));
+    } finally { segmentReads.delete(cancel); }
   }
   async function readEarlier(owner: Owner, target: OpenConversation): Promise<void> {
     const record = continuation;
