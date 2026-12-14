@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { createBrowserConnection } from '@openpane/client/service';
-import { createConversationStore } from '@openpane/client';
+import { createConversationStore } from '@openpane/react/store';
 import { transcriptProjection } from '@openpane/core/conversation';
 import { DatabaseSync } from 'node:sqlite';
 

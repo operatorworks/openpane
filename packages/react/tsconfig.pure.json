@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": [
+      "react"
+    ],
+    "jsx": "react-jsx"
+  },
+  "files": [
+    "src/sdk/react.ts",
+    "src/theme.tsx"
+  ]
+}

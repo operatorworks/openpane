@@ -5,7 +5,8 @@ import { SERVICE_MAX_RESPONSE_BYTES } from '@openpane/contracts/service';
 import { transcriptProjection } from '@openpane/core/conversation';
 import { projection, events, scope as textScope, snapshot as textSnapshot } from './support.mjs';
 import { createServiceConnection } from '../../packages/client/dist/service-engine.js';
-import { ServiceConnectionLost, ServiceError, ServiceProtocolError } from '@openpane/client/service';
+import { ServiceError } from '@openpane/core';
+import { ServiceConnectionLost, ServiceProtocolError } from '@openpane/core';
 
 const scope = { hostId: 'host', conversationId: 'conversation' };
 const snapshot = { kind: 'snapshot', snapshot: { scope, projectionVersion: 4, cursor: 0,

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { EXTENSION_SDK_VERSION, SERVICE_WIRE_VERSION } from '@openpane/contracts/compatibility';
+import { EXTENSION_SDK_VERSION, SERVICE_WIRE_VERSION } from '@openpane/core';
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -18,10 +18,21 @@ export async function assertSourceMapFresh(path, originalPath = path) {
   }
   return sources;
 }
+export const compatibilitySourcePath = 'packages/core/src/index.ts';
+export async function sourceCompatibility() {
+  const source = await readFile(resolve(root, compatibilitySourcePath), 'utf8');
+  return parseSourceCompatibility(source);
+}
+export function parseSourceCompatibility(source) {
+  const sdk = /EXTENSION_SDK_VERSION\s*=\s*(['"])(.*?)\1/u.exec(source)?.[2];
+  const wire = /SERVICE_WIRE_VERSION\s*=\s*(\d+)/u.exec(source)?.[1];
+  assert.ok(sdk && wire, 'Compatibility declarations missing from source');
+  return { sdk, wire: Number(wire) };
+}
 export async function assertInstalledFresh() {
-  const source = await readFile(resolve(root, 'packages/contracts/src/compatibility.ts'), 'utf8');
-  assert.equal(EXTENSION_SDK_VERSION, /EXTENSION_SDK_VERSION = '([^']+)'/u.exec(source)?.[1], 'Stale loaded SDK compatibility');
-  assert.equal(SERVICE_WIRE_VERSION, Number(/SERVICE_WIRE_VERSION = (\d+)/u.exec(source)?.[1]), 'Stale loaded wire compatibility');
+  const source = await sourceCompatibility();
+  assert.equal(EXTENSION_SDK_VERSION, source.sdk, 'Stale loaded SDK compatibility');
+  assert.equal(SERVICE_WIRE_VERSION, source.wire, 'Stale loaded wire compatibility');
   const distribution = resolve(root, 'apps/host/dist'), artifact = JSON.parse(await readFile(resolve(distribution, 'artifact.json'), 'utf8'));
   assert.equal(artifact.sourceRevision, execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), 'Stale installed source revision');
   assert.equal(artifact.lockSha256, hash(await readFile(resolve(root, 'package-lock.json'))), 'Stale installed dependency lock');
@@ -33,5 +44,5 @@ export async function assertInstalledFresh() {
     assert.equal(hash(await readFile(path)), asset.sha256, `Installed output changed: ${output}`);
     if (output.endsWith('.map')) for (const source of await assertSourceMapFresh(path)) sources.add(source);
   }
-  for (const path of ['apps/host/src/main.ts', 'apps/host/src/control.ts', 'apps/host/src/refresh-jobs.ts', 'packages/contracts/src/compatibility.ts']) assert.ok(sources.has(path), `Missing installed source binding: ${path}`);
+  for (const path of ['apps/host/src/main.ts', 'apps/host/src/control.ts', 'apps/host/src/refresh-jobs.ts', compatibilitySourcePath]) assert.ok(sources.has(path), `Missing installed source binding: ${path}`);
 }

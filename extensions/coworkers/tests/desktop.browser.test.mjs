@@ -61,11 +61,11 @@ for (const colorScheme of ['light', 'dark']) {
       }
     }
     await directory.getByRole('button', { name: 'Chat with Ada' }).click();
-    await workspace.locator('#message').waitFor();
+    await workspace.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
     const header = workspace.locator('.coworkers-header');
     assert.deepEqual(await header.getByRole('group', { name: 'Conversation views' }).getByRole('button').allTextContents(), ['Chat', 'About']);
     assert.deepEqual(await appBar.getByRole('group', { name: 'Coworkers sections' }).getByRole('button').allTextContents(), ['Chat', 'Coworkers']);
-    await workspace.locator('#message').fill('Hello Ada');
+    await workspace.locator('textarea:is([aria-label=Conversation] textarea)').fill('Hello Ada');
     await wait(() => workspace.getByRole('button', { name: 'Send', exact: true }).isEnabled(), 'send enabled');
     await workspace.getByRole('button', { name: 'Send', exact: true }).click();
     await workspace.getByRole('status', { name: 'Ada is working on a reply' }).waitFor({ timeout: 10_000 });
@@ -82,7 +82,7 @@ for (const colorScheme of ['light', 'dark']) {
     await audit(view.page, `Coworkers workspace ${colorScheme}`);
     if (shots) await view.page.screenshot({ path: `${shots}/coworkers-workspace-${colorScheme}.png` });
 
-    await workspace.locator('#message').fill('This one fails');
+    await workspace.locator('textarea:is([aria-label=Conversation] textarea)').fill('This one fails');
     await wait(() => workspace.getByRole('button', { name: 'Send', exact: true }).isEnabled(), 'send enabled again');
     await workspace.getByRole('button', { name: 'Send', exact: true }).click();
     await workspace.getByRole('status', { name: 'Ada is working on a reply' }).waitFor({ timeout: 10_000 });
@@ -101,7 +101,7 @@ test('Chat on a coworker card opens the first of several chats in list order; Ne
   const workspace = view.page.locator('[data-extension-workspace="coworkers"]');
   await workspace.getByRole('button', { name: 'Coworkers', exact: true }).click();
   await workspace.getByRole('button', { name: 'Chat with Grace' }).click();
-  await workspace.locator('#message').waitFor();
+  await workspace.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
   for (let created = 1; created < 3; created++) {
     await workspace.getByRole('button', { name: 'New chat', exact: true }).click();
     await wait(async () => (await workspace.locator('.coworkers-chat-card').count()) === created + 1, 'another chat');
@@ -237,13 +237,13 @@ test('with two Coworkers installations the workspace shows the first available o
 
   // The composer offers every agent of the namespace; a chat with the second installation's coworker shows there.
   await directory.getByRole('button', { name: 'Chat with Grace' }).click();
-  await workspace.locator('#message').waitFor();
+  await workspace.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
   await workspace.getByRole('button', { name: /^Model,/ }).click();
   await workspace.getByRole('button', { name: /^Start new chat with .*Linus/ }).click();
   await wait(async () => (await workspace.locator('.coworkers-header h2').textContent().catch(() => '')) === 'Linus', 'the second installation\'s coworker is shown');
-  await workspace.locator('#message').waitFor();
+  await workspace.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
   assert.equal(await workspace.locator('.coworkers-empty-state').count(), 0, 'the new chat is shown, not an empty state');
-  assert.equal(await view.page.locator('#message').count(), 1);
+  assert.equal(await view.page.locator('textarea:is([aria-label=Conversation] textarea)').count(), 1);
   // The first installation's coworker filter does not carry over: the Linus chat is listed and no filter is offered.
   const chats = workspace.getByRole('region', { name: 'Chats' });
   await chats.locator('.coworkers-chat-card', { hasText: 'Linus' }).waitFor();
@@ -268,7 +268,7 @@ test('a chat of an unavailable Coworkers installation does not hide the availabl
   }));
   await workspace.getByRole('button', { name: 'Coworkers', exact: true }).click();
   await directory.getByRole('button', { name: 'Chat with Grace' }).click();
-  await workspace.locator('#message').waitFor();
+  await workspace.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
   await workspace.getByRole('button', { name: /^Model,/ }).click();
   await workspace.getByRole('button', { name: /^Start new chat with .*Linus/ }).click();
   await wait(() => other.conversations.size === 1, 'the chat was created in the second installation');
@@ -305,7 +305,7 @@ test('the selected chat still shows when its coworker is no longer listed', { ti
   const workspace = view.page.locator('[data-extension-workspace="coworkers"]');
   await workspace.getByRole('button', { name: 'Coworkers', exact: true }).click();
   await workspace.getByRole('button', { name: 'Chat with Ada' }).click();
-  await workspace.locator('#message').waitFor();
+  await workspace.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
   // After a reload the host no longer lists Ada, as when she was removed from the service; her chat stays selected.
   await view.page.route('**/api/v1', async route => {
     if (route.request().postDataJSON()?.op !== 'metadata') return route.continue();
@@ -316,10 +316,10 @@ test('the selected chat still shows when its coworker is no longer listed', { ti
   });
   await view.page.reload();
   await openWorkspace(view, 'Coworkers');
-  await workspace.locator('#message').waitFor();
+  await workspace.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
   assert.equal(await workspace.locator('.coworkers-header h2').textContent(), 'ada', 'named by its coworker ID');
   assert.equal(await workspace.getByText('Choose a chat, or open the Coworkers tab to start one.').count(), 0);
-  assert.equal(await view.page.locator('#message').count(), 1);
+  assert.equal(await view.page.locator('textarea:is([aria-label=Conversation] textarea)').count(), 1);
 });
 
 test('without a Coworkers installation the workspace names the configuration and token variable', { timeout: 60_000 }, async t => {
@@ -346,7 +346,7 @@ test('with both extensions each workspace renders its own transcript style and C
   const view = await page(t, host);
   const chatsComposer = async () => view.page.locator('.chat-view .composer').evaluate(node => { const style = getComputedStyle(node); return [style.backgroundColor, style.borderRadius, style.padding].join('|'); });
   await view.page.getByRole('button', { name: 'New recorded conversation' }).click();
-  await view.page.locator('.chat-view #message').waitFor();
+  await view.page.locator('.chat-view textarea:is([aria-label=Conversation] textarea)').waitFor();
   const before = await chatsComposer();
   // The host owns the composer: a workspace stylesheet must not restyle its controls.
   const controlStyle = (locator, keys) => locator.evaluate((node, keys) => { const style = getComputedStyle(node); return keys.map(key => style[key]).join('|'); }, keys);
@@ -357,9 +357,9 @@ test('with both extensions each workspace renders its own transcript style and C
   await openWorkspace(view, 'Crew');
   const crewSpace = view.page.locator('[data-extension-workspace="crew"]');
   await crewSpace.getByRole('button', { name: 'Start conversation' }).click();
-  await crewSpace.locator('#message').waitFor();
+  await crewSpace.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
   assert.equal(await controlStyle(send(crewSpace), [...shape, 'color', 'backgroundColor']), chatsSend, 'the Crew stylesheet leaves the host Send button alone');
-  await crewSpace.locator('#message').fill('Hello crew');
+  await crewSpace.locator('textarea:is([aria-label=Conversation] textarea)').fill('Hello crew');
   await wait(() => crewSpace.getByRole('button', { name: 'Send', exact: true }).isEnabled(), 'crew send');
   await crewSpace.getByRole('button', { name: 'Send', exact: true }).click();
   await wait(() => crew.receipts.size === 1, 'crew request');
@@ -371,11 +371,11 @@ test('with both extensions each workspace renders its own transcript style and C
   const coworkers = view.page.locator('[data-extension-workspace="coworkers"]');
   await coworkers.getByRole('button', { name: 'Coworkers', exact: true }).click();
   await coworkers.getByRole('button', { name: 'Chat with Ada' }).click();
-  await coworkers.locator('#message').waitFor();
+  await coworkers.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
   // Authored workspace colors stay outside the host-owned composer, including all button colors.
   assert.equal(await controlStyle(send(coworkers), [...shape, 'color', 'backgroundColor']), chatsSend,
     'the Coworkers workspace leaves the complete builtin Send appearance intact');
-  await coworkers.locator('#message').fill('Hello coworker');
+  await coworkers.locator('textarea:is([aria-label=Conversation] textarea)').fill('Hello coworker');
   await wait(() => coworkers.getByRole('button', { name: 'Send', exact: true }).isEnabled(), 'coworkers send');
   await coworkers.getByRole('button', { name: 'Send', exact: true }).click();
   await coworkers.getByRole('region', { name: 'Coworker messages' }).getByText('Reply: Hello coworker').waitFor({ timeout: 10_000 });
@@ -387,12 +387,12 @@ test('with both extensions each workspace renders its own transcript style and C
   assert.equal(crewRow, '8px', 'Crew styles are untouched by the Coworkers stylesheet');
 
   await view.rail.getByRole('button', { name: 'Chats', exact: true }).click();
-  await view.page.locator('.chat-view #message').waitFor();
+  await view.page.locator('.chat-view textarea:is([aria-label=Conversation] textarea)').waitFor();
   assert.equal(await view.page.locator('.chat-view').getByRole('region', { name: 'Coworker messages' }).count(), 0);
   assert.equal(await view.page.locator('.chat-view').getByRole('region', { name: 'Crew messages' }).count(), 0);
   await view.page.locator('.chat-view').getByLabel('Messages', { exact: true }).getByText('Reply: Hello coworker').waitFor();
   assert.equal(await chatsComposer(), before, 'the Chats composer looks the same with both extensions loaded');
-  assert.equal(await view.page.locator('#message').count(), 1);
+  assert.equal(await view.page.locator('textarea:is([aria-label=Conversation] textarea)').count(), 1);
   assert.deepEqual(view.violations, []);
 });
 
@@ -402,6 +402,6 @@ test('with both extensions each workspace renders its own transcript style and C
   const workspace = view.page.locator('[data-extension-workspace="coworkers"]');
   await workspace.getByRole('button', { name: 'Coworkers', exact: true }).click();
   await workspace.getByRole('button', { name: 'Chat with Ada' }).click();
-  await workspace.locator('#message').waitFor();
+  await workspace.locator('textarea:is([aria-label=Conversation] textarea)').waitFor();
   await qualifySurfaceUpdate(host, view.page);
 });

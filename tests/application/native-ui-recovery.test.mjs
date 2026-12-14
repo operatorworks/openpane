@@ -6,9 +6,9 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { UiStore } from '../../apps/host/build/tsc/ui-store.js';
 import { createExperienceBundle } from '../../apps/host/build/tsc/experience-bundle.js';
-import { MainUiConnection, WindowRuntime } from '../../apps/desktop/dist/application/window-runtime.js';
-import { UI_RECOVERY_KEY, reserveRecovery, NATIVE_BINDING_REFUSED } from '../../apps/desktop/dist/application/ui-recovery.js';
-import { UiConnection } from '../../apps/desktop/dist/application/ui-connection.js';
+import { MainUiConnection, WindowRuntime } from './reference-ports.mjs';
+import { UI_RECOVERY_KEY, reserveRecovery, NATIVE_BINDING_REFUSED } from '@openpane/react/application/ui-recovery';
+import { UiConnection } from './reference-ports.mjs';
 import { parseUiRequest } from '../../apps/host/build/tsc/ui-protocol.js';
 const processFetch = globalThis.fetch;
 const gate = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
@@ -143,7 +143,7 @@ test('an inline-only desktop receives appearance state without declaring native 
   assert.equal(inventories, 0);
 });
 for (const [aligned, backoff] of [[false, false], [true, false], [true, true]]) test(`inline resume keeps builtin recovery with its conversation host (UI aligned ${aligned}, backoff ${backoff})`, async t => {
-  const f = await fixture(t); await f.apply(); const { fixture: controllerFixture } = await import('./controller-fixture.mjs'); const { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js'); const { WindowCoordinator } = await import('../../apps/desktop/dist/application/window-coordinator.js');
+  const f = await fixture(t); await f.apply(); const { fixture: controllerFixture } = await import('./controller-fixture.mjs');  const { WindowCoordinator } = await import('@openpane/react/application/window-coordinator');
   const previousDocument = globalThis.document; globalThis.document = { visibilityState: 'visible' }; let releasePoll; const heldPoll = new Promise(resolve => { releasePoll = resolve; }); let stateReads = 0;
   f.transport((request, run) => request.op === 'state' && ++stateReads > 1 ? heldPoll.then(() => { if (backoff) throw new Error('Recorded same-host UI backoff'); return Response.json({ ok: true, value: null }); }) : run());
   const hostId = aligned ? 'host' : 'host-A', scope = { hostId, conversationId: 'inline-source' }, controller = controllerFixture(); controller.host(hostId); controller.views.set(`original-view/${hostId}`, { version: 2, route: scope, pendingCreation: null }); await controller.app.start(); const context = { role: 'main', version: 1, label: 'main', brokerInstance: 'broker', documentIncarnation: 'main-document', viewId: 'catalog', reservation: null, liveRelay: false }; let boundHost, sequence = 0; const commands = [];
@@ -216,7 +216,7 @@ for (const stage of ['wake', 'context', 'post', 'response', 'context-microtask']
   else if (duringResponse) { holdResponse = true; restoring = ui.restore(ui.recoveryHost('host')).then(() => null, error => error.message); await responseEntered.promise; }
   else if (duringPost) { holdPost = true; restoring = ui.restore(ui.recoveryHost('host')).then(() => null, error => error.message); await postEntered.promise; }
   else {
-    const { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js');
+
     const runtime = Object.assign(new WindowRuntime({ role: 'main', version: 1, label: 'main', brokerInstance: 'broker', documentIncarnation: 'document', viewId: 'catalog', reservation: null, liveRelay: false }), { port, ui });
     restoring = runtime.recoveryWake(); await wakeEntered.promise;
   }
@@ -348,7 +348,7 @@ test('an initial browser Restore and a repeated Restore after first binding shar
 
 for (const scenario of ['new-profile-complete', 'profile-ABA', 'same-profile', 'new-profile-active', 'shared-promise-gap', 'lost-wake', 'same-profile-wake', 'grant-profile-change', 'grant-same-profile']) test(`a delayed native restore reply retains sequence authority (${scenario})`, { timeout: 7000 }, async t => {
   const f = await fixture(t), directory = await mkdtemp(join(tmpdir(), 'native-ui-sequence-')), other = new UiStore(join(directory, 'ui.sqlite'), 'host'); await f.apply(); await f.apply(other);
-  const { fixture: controllerFixture } = await import('./controller-fixture.mjs'), { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js'), { WindowCoordinator } = await import('../../apps/desktop/dist/application/window-coordinator.js');
+  const { fixture: controllerFixture } = await import('./controller-fixture.mjs'), { WindowRuntime } = await import('./reference-ports.mjs'), { WindowCoordinator } = await import('@openpane/react/application/window-coordinator');
   const previousDocument = globalThis.document, previousFetch = globalThis.fetch; globalThis.document = { visibilityState: 'visible' };
   const aPoll = gate(), bPoll = gate(), stop = gate(), oldReply = gate(), releaseOld = gate(), nextReply = gate(), releaseNext = gate(), readerContext = gate(), oldConsumer = gate();
   const commands = [], restorations = [], listeners = new Map(); let holdRead = false; let current = f.store, sequence = 0, pending = false, boundProfile = null, stage = 'a', reads = 0, holdNext = false, releaseReader = () => {}, publishThenBind = false, resuming, waking;
@@ -494,7 +494,7 @@ test('a delayed completed recovery cannot clear another profile current local fa
 
 for (const [publishBinding, rejectConfirm] of [[true, false], [false, false], [true, true]]) test(`a declined native wake observes the binding that actually declined it (publish binding ${publishBinding}, reject confirm ${rejectConfirm})`, { timeout: 6000 }, async t => {
   const f = await fixture(t), directory = await mkdtemp(join(tmpdir(), 'native-bind-lag-')), previousStore = new UiStore(join(directory, 'ui.sqlite'), 'host'); await f.apply(); await f.apply(previousStore);
-  const { fixture: controllerFixture } = await import('./controller-fixture.mjs'), { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js'), { WindowCoordinator } = await import('../../apps/desktop/dist/application/window-coordinator.js');
+  const { fixture: controllerFixture } = await import('./controller-fixture.mjs'), { WindowRuntime } = await import('./reference-ports.mjs'), { WindowCoordinator } = await import('@openpane/react/application/window-coordinator');
   const previousDocument = globalThis.document, previousFetch = globalThis.fetch; globalThis.document = { visibilityState: 'visible' };
   const disconnect = gate(), bindEntered = gate(), releaseBind = gate(), attempted = gate(), rereadEntered = gate(), releaseReread = gate(), releaseState = gate(), listeners = new Map(), trace = [], posts = [], attempts = [];
   let current = previousStore, broker = null, pending = false, sequence = 0, pendingReads = 0, polls = 0, confirms = 0, draining;
@@ -1667,7 +1667,7 @@ test('an exact receipt survives a failed held cancellation read', { timeout: 500
 
 test('inline recovery cannot mutate a saved A reservation after a lost B binding reply', { timeout: 5000 }, async t => {
   const f = await fixture(t); await f.apply(); const directory = await mkdtemp(join(tmpdir(), 'inline-profile-guard-')), other = new UiStore(join(directory, 'ui.sqlite'), 'host'); await f.apply(other);
-  const { fixture: controllerFixture } = await import('./controller-fixture.mjs'), { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js'), { WindowCoordinator } = await import('../../apps/desktop/dist/application/window-coordinator.js');
+  const { fixture: controllerFixture } = await import('./controller-fixture.mjs'), { WindowRuntime } = await import('./reference-ports.mjs'), { WindowCoordinator } = await import('@openpane/react/application/window-coordinator');
   const polling = gate(), disconnect = gate(), lost = gate(), releaseContext = gate(); let current = f.store, nativeProfile = f.store.context().profileId, aStates = 0, failed = false, transitionId = 'closed-A', phase = 'failed';
   const controller = controllerFixture(); await controller.app.start(); const scope = { hostId: 'host', conversationId: 'saved-A' }, context = { role: 'main', version: 1, label: 'main', brokerInstance: 'broker', documentIncarnation: 'document', viewId: 'main', reservation: null, liveRelay: true };
   const runtime = Object.assign(new WindowRuntime(context), { controller: controller.app, port: f.port, ui: f.ui, coordinator: new WindowCoordinator(f.port), drive: async () => {} });

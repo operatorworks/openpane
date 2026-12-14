@@ -29,13 +29,13 @@ test('Home recovers a pending creation and preserves its original draft across r
   const nav = name => page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name, exact: true });
   await nav('Home').click(); await page.getByRole('button', { name: 'Reopen saved view pending-creation-view', exact: true }).click();
   await page.getByRole('button', { name: 'Recover creation', exact: true }).waitFor(); assert.equal(await nav('Home').getAttribute('aria-pressed'), 'true');
-  assert.equal(await page.locator('textarea#message').count(), 0);
+  assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').count(), 0);
   await page.getByRole('button', { name: 'Recover creation', exact: true }).click();
-  await wait(() => page.locator('textarea#message').inputValue().then(text => text === 'Original pending draft'), 'original draft recovered');
+  await wait(() => page.locator('textarea:is([aria-label=Conversation] textarea)').inputValue().then(text => text === 'Original pending draft'), 'original draft recovered');
   await connected(page);
   await page.reload(); await connected(page);
   assert.equal(await page.locator('.scope-label').textContent(), scope.conversationId);
-  assert.equal(await page.locator('textarea#message').inputValue(), 'Original pending draft');
+  assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').inputValue(), 'Original pending draft');
   assert.deepEqual(await host.entries(), []);
 });
 
@@ -111,7 +111,7 @@ test('reopening a second independent legacy draft exposes read-only recovery wit
   const recovered = page.getByRole('textbox', { name: 'Recovered unsent draft', exact: true }); await recovered.waitFor();
   assert.equal(await page.locator('.scope-label').textContent(), scope.conversationId);
   assert.equal(await recovered.inputValue(), 'Independent second draft'); assert.equal(await recovered.evaluate(node => node.readOnly), true);
-  assert.equal(await original.inputValue(), 'Authoritative first draft'); assert.equal(await page.locator('textarea#message').evaluate((node, prior) => node === prior, original), true);
+  assert.equal(await original.inputValue(), 'Authoritative first draft'); assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').evaluate((node, prior) => node === prior, original), true);
   await page.getByRole('button', { name: 'Copy recovered draft', exact: true }).click();
   await wait(() => page.evaluate(() => window.recoveredClipboard === 'Independent second draft'), 'copied independent text');
   await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Settings', exact: true }).click();

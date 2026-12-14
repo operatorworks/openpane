@@ -1,12 +1,13 @@
+import { createConversationSource, CONVERSATION_FEATURES } from '@openpane/react/source';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFrontendToolGeneration } from '@openpane/sdk/tools';
-import { ServiceError } from '@openpane/contracts/service';
-import { ServiceConnectionLost } from '@openpane/client/service';
-import { CLAUDE_SDK_RUNTIMES, CODEX_RUNTIME, CODEX_SDK_RUNTIME, PI_RUNTIME, RECORDED_RUNTIME } from '@openpane/contracts/compatibility';
-import { applicationEnabled } from '../../apps/desktop/dist/application/application-controller.js';
+import { createFrontendToolGeneration } from '@openpane/react/tools';
+import { ServiceError } from '@openpane/core';
+import { ServiceConnectionLost } from '@openpane/core';
+import { CLAUDE_SDK_RUNTIMES, CODEX_RUNTIME, CODEX_SDK_RUNTIME, PI_RUNTIME, RECORDED_RUNTIME } from '@openpane/contracts/runtimes';
+import { applicationEnabled } from '@openpane/react/application/application-controller';
 import { scope, empty, deferred, fixture } from './controller-fixture.mjs';
-import { WindowCoordinator } from '../../apps/desktop/dist/application/window-coordinator.js';
+import { WindowCoordinator } from '@openpane/react/application/window-coordinator';
 
 test('A2UI actions require a connected conversation and discard results after disposal', async t => {
   const f = fixture();
@@ -203,7 +204,7 @@ test('a synchronous storage failure blocks actions captured before failure', asy
   await f.app.reconnect();
   assert.equal(commands, 0);
   assert.equal(f.created.length, 0);
-  assert.equal(f.metadataCalls(), 2);
+  assert.equal(f.metadataCalls(), 4); // Session metadata and source catalog host validation, before and after reconnect.
   assert.equal(f.app.getSnapshot().storageFailure, '');
   assert.equal(applicationEnabled(f.app.getSnapshot()), true);
   await actions.submit(async () => { commands++; return { kind: 'rejected', reason: 'old actions stay invalid after recovery' }; });
@@ -1565,11 +1566,12 @@ test('an existing selection reserves its lease while a storage callback releases
 for (const destination of ['original-view', 'fresh-view']) test(`disposal inside physical selection cannot install ${destination}`, async () => {
   const f = fixture();
   await f.app.start();
+  const metadataBefore = f.metadataCalls();
   let closing;
   f.behavior.select = () => { closing = f.app.dispose(); };
   await f.app.reopenView(destination); await closing;
   assert(f.leases.every(lease => lease.closed));
-  assert.equal(f.metadataCalls(), 1);
+  assert.equal(f.metadataCalls(), metadataBefore);
 });
 
 test('a fresh rejected selection retains its failed physical close for disposal and drains the selected lease', async t => {
@@ -2678,8 +2680,8 @@ test('confirmed creation arriving while storage recovery drains survives the ses
 
 
 test('native readiness settling during a held send clears confirmed creation before commands become idle', async t => {
-  const { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js');
-  const { BrowserViewStorage } = await import('../../apps/desktop/dist/application/browser-storage.js');
+  const { WindowRuntime } = await import('./reference-ports.mjs');
+  const { BrowserViewStorage } = await import('@openpane/react/application/browser-storage');
   const locate = BrowserViewStorage.locateEditor;
   BrowserViewStorage.locateEditor = async () => ({ binding: null, legacyViewIds: [] });
   t.after(() => { BrowserViewStorage.locateEditor = locate; });
@@ -2729,8 +2731,8 @@ test('coordinator refusal diagnostics stay nonempty, bounded and valid Unicode f
 
 
 test('storage reconnect republishes the original pending creation identity for native recovery', async t => {
-  const { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js');
-  const { BrowserViewStorage } = await import('../../apps/desktop/dist/application/browser-storage.js');
+  const { WindowRuntime } = await import('./reference-ports.mjs');
+  const { BrowserViewStorage } = await import('@openpane/react/application/browser-storage');
   const locate = BrowserViewStorage.locateEditor;
   BrowserViewStorage.locateEditor = async () => ({ binding: null, legacyViewIds: [] });
   t.after(() => { BrowserViewStorage.locateEditor = locate; });
@@ -2757,8 +2759,8 @@ test('storage reconnect republishes the original pending creation identity for n
 
 
 test('native recovery discovers an earlier creation after another pending placement becomes current', async t => {
-  const { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js');
-  const { BrowserViewStorage } = await import('../../apps/desktop/dist/application/browser-storage.js');
+  const { WindowRuntime } = await import('./reference-ports.mjs');
+  const { BrowserViewStorage } = await import('@openpane/react/application/browser-storage');
   const locate = BrowserViewStorage.locateEditor;
   BrowserViewStorage.locateEditor = async () => ({ binding: null, legacyViewIds: [] });
   t.after(() => { BrowserViewStorage.locateEditor = locate; });
@@ -2792,7 +2794,7 @@ test('native recovery discovers an earlier creation after another pending placem
 
 
 for (const recovery of ['rejected', 'ambiguous']) test(`native creation recovery preserves its ${recovery} outcome and unsent draft`, async t => {
-  const { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js');
+  const { WindowRuntime } = await import('./reference-ports.mjs');
   const targetScope = { hostId: 'host', conversationId: 'native-pending-creation' }, sourceScope = { hostId: 'host', conversationId: 'native-create-requester' };
   const placement = { async acquire(_request, owner) { return { kind: 'inline', view: { kind: 'owned', viewId: owner.storage.viewId } }; } };
   const f = fixture({ placement }); t.after(() => f.app.dispose());
@@ -2820,4 +2822,114 @@ for (const recovery of ['rejected', 'ambiguous']) test(`native creation recovery
     assert.match(runtime.snapshot.placementNotice, /confirmation/);
   }
   assert.equal(f.drafts.get('original-view/host/native-pending-creation').draft, 'Preserve original unsent creation text'); assert.deepEqual(f.submitted, []);
+});
+
+
+test('injected controller source policy rejects send before draft, outbox or frontend capture changes', async t => {
+  const capabilities = Object.fromEntries(CONVERSATION_FEATURES.map(feature => [feature, { kind: 'available', value: true }]));
+  const f = fixture({ createSource: connection => createConversationSource({ connection, authority: { id: 'denied-fixture' }, readDisplay: async () => [],
+    capabilities: { ...capabilities, send: { kind: 'denied', reason: 'Fixture send denied' } } }) });
+  t.after(() => f.app.dispose());
+  f.behavior.frontendOffers = 'ag-ui-capture-and-bind';
+  let captures = 0;
+  const generation = await createFrontendToolGeneration({ namespace: 'fixture', generation: 'denied', platform: 'desktop', capture: () => { captures++; }, activate() { return { dispose() {} }; } });
+  const token = {}; f.app.frontendGenerations.begin(token); f.app.frontendGenerations.publish(token, { kind: 'ready', generations: [generation.generation] });
+  f.views.set('original-view/host', { ...empty(), route: scope });
+  await f.app.start();
+  const store = f.app.getSnapshot().active.store;
+  await store.setDraft('Keep the injected-policy draft');
+  const durableBefore = structuredClone(f.drafts.get('original-view/host/conversation'));
+  const capturedBefore = f.app.getSnapshot().capturedSends;
+  const capturesBefore = captures;
+  await assert.rejects(store.send(), error => error.kind === 'unavailable' && error.feature === 'send');
+  assert.equal(store.getSnapshot().draft, 'Keep the injected-policy draft');
+  assert.deepEqual(store.getSnapshot().outbox, []);
+  assert.equal(f.submitted.length, 0);
+  assert.equal(captures, capturesBefore);
+  assert.deepEqual(f.app.getSnapshot().capturedSends, capturedBefore);
+  assert.deepEqual(f.drafts.get('original-view/host/conversation'), durableBefore);
+});
+
+function policySource(connection, changes = {}) {
+  return createConversationSource({ connection, authority: { id: 'policy' }, readDisplay: async () => [],
+    capabilities: { ...Object.fromEntries(CONVERSATION_FEATURES.map(feature => [feature, { kind: 'available', value: true }])), ...changes } });
+}
+test('synchronous source connection loss is published without a startup reference error', async t => {
+  const f = fixture({ createSource(connection, options) { options.onConnectionLost(new ServiceConnectionLost('lost')); return policySource(connection); } });
+  t.after(() => f.app.dispose());
+  await f.app.start(); assert.equal(f.app.getSnapshot().host.kind, 'unavailable');
+  await f.app.reconnect(); assert.equal(f.app.getSnapshot().host.kind, 'ready');
+});
+test('a denied catalog does not turn a restored editor into failed placement', async t => {
+  const f = fixture({ createSource: connection => policySource(connection, { list: { kind: 'denied', reason: 'No catalog' } }) });
+  t.after(() => f.app.dispose()); await f.app.start();
+  f.views.set('saved-view/host', { ...empty(), route: scope });
+  assert.equal(await f.app.reopenView('saved-view'), true);
+  assert.deepEqual(f.app.getSnapshot().active.scope, scope);
+});
+test('target opening denial preserves the original editor before placement', async t => {
+  let placements = 0;
+  const f = fixture({ createSource: connection => { const source = policySource(connection); return { ...source, open(target, signal) { return target.scope.conversationId === 'denied' ? { kind: 'denied', reason: 'Target refused' } : source.open(target, signal); } }; },
+    placement: { async acquire(request) { placements++; return request.scope.conversationId === scope.conversationId ? { kind: 'inline', view: { kind: 'owned', viewId: 'original-view' } } : { kind: 'detached' }; } } });
+  t.after(() => f.app.dispose()); f.views.set('original-view/host', { ...empty(), route: scope }); await f.app.start(); placements = 0;
+  const before = f.app.getSnapshot().active; assert.ok(before);
+  const result = await f.app.open({ ...scope, conversationId: 'denied' });
+  assert.equal(result.kind, 'refused'); assert.match(result.reason, /Target refused/);
+  assert.equal(placements, 0); assert.equal(f.app.getSnapshot().active, before);
+});
+test('pending creation recovery refuses unavailable opening before remote create', async t => {
+  const f = fixture({ createSource: connection => policySource(connection, { open: { kind: 'denied', reason: 'No opening' } }) });
+  t.after(() => f.app.dispose());
+  f.views.set('original-view/host', { ...empty(), pendingCreation: { scope, agentId: 'default' } });
+  await f.app.start(); await f.app.recoverCreation(); assert.deepEqual(f.created, []);
+});
+
+test('abandon applies its returned receipt when ordinary status reads are denied', async t => {
+  const f = fixture({ createSource: connection => policySource(connection, { status: { kind: 'denied', reason: 'No polling' } }) });
+  t.after(() => f.app.dispose()); f.views.set('original-view/host', { ...empty(), route: scope }); await f.app.start(); await deliver(f);
+  const active = f.app.getSnapshot().active;
+  await active.store.setDraft('Unconfirmed message'); await assert.rejects(active.store.send());
+  const id = active.store.getSnapshot().outbox[0].command.clientCommandId;
+  f.behavior.abandon = async () => ({ scope, clientCommandId: id, hostOperationId: 'operation', sequence: 1, state: { kind: 'abandoned' } });
+  await f.app.conversationActions(active).abandon(id);
+  assert.deepEqual(active.store.getSnapshot().outbox, []);
+  assert.deepEqual(f.drafts.get('original-view/host/conversation').outbox, []);
+  assert.equal(f.app.getSnapshot().error, '');
+});
+
+for (const detached of [false, true]) for (const recover of [false, true]) test(`target admission precedes creation side effects (detached ${detached}, recovery ${recover})`, async t => {
+  let placements = 0;
+  const denied = { ...scope, conversationId: 'denied-create' };
+  const f = fixture({ createSource(connection) { const source = policySource(connection); return { ...source, open(target, signal) {
+    return target.scope.conversationId === denied.conversationId ? { kind: 'denied', reason: 'Target refused' } : source.open(target, signal);
+  } }; }, placement: { async acquire() { placements++; return detached ? { kind: 'detached' } : { kind: 'inline', view: { kind: 'owned', viewId: 'original-view' } }; } } });
+  t.after(() => f.app.dispose());
+  if (recover) f.views.set('original-view/host', { ...empty(), pendingCreation: { scope: denied, agentId: 'default' } });
+  await f.app.start(); placements = 0;
+  const before = f.app.getSnapshot().saved;
+  const result = recover ? await f.app.recoverCreation() : await f.app.createReserved(denied, 'default');
+  assert.equal(result.kind, 'refused'); assert.match(result.reason, /Target refused/);
+  assert.equal(placements, 0); assert.deepEqual(f.created, []); assert.deepEqual(f.app.getSnapshot().saved, before);
+});
+
+for (const create of [false, true]) test(`unavailable observation preserves a consistent saved editor (create ${create})`, async t => {
+  const f = fixture({ createSource: connection => policySource(connection, { observe: { kind: 'unsupported', reason: 'No live feed' } }) });
+  t.after(() => f.app.dispose()); await f.app.start();
+  const result = create ? await f.app.create('default') : await f.app.open(scope);
+  assert.equal(result.kind, 'inline');
+  const state = f.app.getSnapshot();
+  assert.deepEqual(state.saved.route, state.active.scope); assert.equal(state.saved.pendingCreation, null);
+  assert.equal(state.active.store.getSnapshot().connection.kind, 'failed');
+});
+
+for (const qualified of [true, false]) test(`creation checks open policy before agent availability and delegation (qualified ${qualified})`, async t => {
+  let delegated = 0;
+  const f = fixture({ createSource(connection) {
+    const source = policySource(connection, qualified ? { open: { kind: 'denied', reason: 'Opening denied by policy' } } : {});
+    return qualified ? source : { ...source, capabilities: { ...source.capabilities, open: { kind: 'denied', reason: 'Opening denied by policy' } } };
+  }, placement: { async delegateCreate() { delegated++; return { kind: 'pending', scope: null, reason: 'delegated' }; } } });
+  t.after(() => f.app.dispose()); await f.app.start();
+  const result = await f.app.create('default');
+  assert.equal(result.kind, 'refused'); assert.equal(result.reason, 'Opening denied by policy');
+  assert.equal(delegated, 0); assert.deepEqual(f.created, []);
 });

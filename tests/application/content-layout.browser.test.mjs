@@ -71,13 +71,13 @@ test('committed layout arranges selected transcript and nested action with prote
 });
 
 test('layout activation, initial and retained suspension preserve protected DOM and never duplicate extension trees', { timeout: 45_000 }, async t => {
-  const { build } = await import('esbuild'), { chromium } = await import('playwright');
+  const { build } = await import('./browser-build.mjs'), { chromium } = await import('playwright');
   const bundle = await build({ stdin: { contents: `import React from 'react'; import { createRoot } from 'react-dom/client'; import { flushSync } from 'react-dom';
-    import './apps/desktop/src/application/application.css'; import './apps/desktop/src/shell/styles.css';
-    import { DesktopShell } from './apps/desktop/src/shell/Shell.tsx';
-    import { ConversationView } from './apps/desktop/src/application/ConversationView.tsx';
-    import { CustomizationModules } from './apps/desktop/src/application/CustomizationModules.tsx';
-    import { useDesktopCustomizations } from './apps/desktop/src/application/DesktopCustomizations.tsx';
+    import './packages/react/src/application/application.css'; import '@openpane/react/styles.css';
+    import { DesktopShell } from './packages/react/src/shell/Shell.tsx';
+    import { ConversationView, fixtureCapabilities, fixturePresentation } from './tests/application/reference-conversation.jsx';
+    import { CustomizationModules } from './packages/react/src/application/CustomizationModules.tsx';
+    import { useDesktopCustomizations } from './packages/react/src/application/DesktopCustomizations.tsx';
     const scope = { hostId: 'test', conversationId: 'live' }, listeners = new Set();
     let view = { submitting: [], outbox: [], draft: 'Live draft', connection: { kind: 'connected' }, cursor: 1,
       document: { domain: { messages: [], currentRun: { kind: 'running', runId: 'original-run' } },
@@ -91,7 +91,7 @@ test('layout activation, initial and retained suspension preserve protected DOM 
       async setDraft(draft) { view = { ...view, draft }; publish(); },
       async cancel(runId) { window.calls.push(runId); view = { ...view, outbox: [{ command: { version: 1, scope, clientCommandId: 'original-stop', body: { kind: 'cancel', runId } }, draftRevision: null }] }; publish(); },
       async approve(pendingId, choiceId) { window.calls.push([pendingId, choiceId]); }, async retry(id) { window.calls.push(id); } };
-    const actions = { async submit(operation) { await operation(); }, async reconcile() {}, commands: {} };
+    const actions = { presentation: fixturePresentation('codex'), capabilities: fixtureCapabilities, async submit(operation) { await operation(); }, async reconcile() {}, commands: {} };
     const active = { viewId: 'one', scope, store, agent: { imageInput: { kind: 'unsupported', reason: 'This model cannot read images.' }, commands: ['send', 'approve', 'cancel'], availability: { kind: 'ready' } } };
     window.transcriptInstances = []; window.moduleInstances = []; let identity = 0;
     function Tracked({ kind }) { const [id] = React.useState(() => ++identity); React.useEffect(() => { window[kind + 'Instances'].push(id); }, []); return <p>{kind + ' content'}</p>; }

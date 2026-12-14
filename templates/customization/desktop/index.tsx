@@ -1,7 +1,7 @@
 import { createElement, useState } from 'react';
 import { EXTENSION_SDK_VERSION } from '@openpane/sdk';
-import type { ConversationModuleProps, UiExtensionEntry, WorkspaceViewProps } from '@openpane/sdk/react';
-import { Surface, Text } from '@openpane/ui-primitives/desktop';
+import type { ConversationModuleProps, UiExtensionEntry, WorkspaceViewProps } from '@openpane/react/sdk';
+import { Surface, Text } from '@openpane/react/primitives';
 import { reviewPrompt } from '../shared/prompts.js';
 import './review.css';
 

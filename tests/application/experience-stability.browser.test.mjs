@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { root, fixture, connected, draft, wait } from './browser-support.mjs';
 
 // Unit A uses the actual application/controller with a disposable visual-data source.
@@ -9,11 +9,11 @@ test('live token and scoped CSS edits preserve the editor, composition, pending 
   const host = await fixture(t);
   const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
     import React from 'react'; import {createRoot} from 'react-dom/client';
-    import {ThemeScope} from '@openpane/ui-primitives/desktop';
-    import {BrowserApplication} from './apps/desktop/src/shell/BrowserApplication.tsx';
-    import {PersonalizationProvider} from './apps/desktop/src/application/use-personalization.tsx';
-    import {DesktopCustomizationProvider} from './apps/desktop/src/application/DesktopCustomizations.tsx';
-    import './apps/desktop/src/shell/styles.css';
+    import {ThemeScope} from '@openpane/react/primitives';
+    import {BrowserApplication} from './tests/application/reference-application.jsx';
+    import {PersonalizationProvider} from './packages/react/src/application/use-personalization.tsx';
+    import {DesktopCustomizationProvider} from './packages/react/src/application/DesktopCustomizations.tsx';
+    import '@openpane/react/styles.css';
     function Probe() {
       const [tokens, setTokens] = React.useState({});
       React.useEffect(() => { window.applyVisualProbe = setTokens; }, []);
@@ -71,11 +71,11 @@ test('fixed native chats apply the complete selected theme and explicit mode whi
   const host = await fixture(t);
   const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
     import React from 'react'; import {createRoot} from 'react-dom/client';
-    import {BrowserApplication} from './apps/desktop/src/shell/BrowserApplication.tsx';
-    import {VisualContext} from './apps/desktop/src/application/experience-state.ts';
-    import {PersonalizationProvider} from './apps/desktop/src/application/use-personalization.tsx';
-    import {DesktopCustomizationProvider} from './apps/desktop/src/application/DesktopCustomizations.tsx';
-    import './apps/desktop/src/shell/styles.css';
+    import {BrowserApplication} from './tests/application/reference-application.jsx';
+    import {VisualContext} from './packages/react/src/application/experience-state.ts';
+    import {PersonalizationProvider} from './packages/react/src/application/use-personalization.tsx';
+    import {DesktopCustomizationProvider} from './packages/react/src/application/DesktopCustomizations.tsx';
+    import '@openpane/react/styles.css';
     function Probe() {
       const [experience,setExperience]=React.useState(null); window.selectNativeTheme=setExperience;
       return <VisualContext value={experience}><PersonalizationProvider><DesktopCustomizationProvider><BrowserApplication fixedChat={experience!==null}/></DesktopCustomizationProvider></PersonalizationProvider></VisualContext>;

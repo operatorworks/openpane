@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { preview } from 'vite';
 import { repository, buildCustom } from '../customization/build/support.mjs';
 import { root, wait, fixture, connected, draft, revealRecovery, customRuntime, tools, chats, activeViewId } from './browser-support.mjs';
@@ -222,7 +222,7 @@ test('duplicate tabs acquire separate writable views and uncertain creation is e
 test('custom content failure keeps host controls and restores the same connected store', { timeout: 45_000 }, async t => {
   const host = await fixture(t), page = await host.page();
   const fixtureBundle = await build({ stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client';
-    import {BrowserApplication} from './apps/desktop/src/shell/BrowserApplication.tsx';
+    import {BrowserApplication} from './tests/application/reference-application.jsx';
     function Broken(){throw new Error('Custom content failed');}
     createRoot(document.getElementById('root')).render(<BrowserApplication><Broken /></BrowserApplication>);`,
     resolveDir: root, loader: 'jsx' }, bundle: true, write: false, outfile: 'fixture.js', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' } });
@@ -605,7 +605,7 @@ test('a prepared graph renders both hook modules and shares SDK generation state
   const child = JSON.parse(await readFile(join(second.repo, 'package.json'), 'utf8'));
   child.openpane.extension.namespace = 'second';
   second.write('package.json', JSON.stringify(child));
-  second.write('desktop/index.tsx', `import React from 'react'; import {pinFrontendTools} from '@openpane/sdk/tools';
+  second.write('desktop/index.tsx', `import React from 'react'; import {pinFrontendTools} from '@openpane/react/tools';
     function View(){const [value] = React.useState('Second graph hook'); return <p>{value}</p>}
     export default {kind:'desktop',sdkVersion:'0.14.0',async activate(){
       while (!window.graphGeneration) await new Promise(resolve => setTimeout(resolve, 0));
@@ -618,7 +618,7 @@ test('a prepared graph renders both hook modules and shares SDK generation state
   const parent = JSON.parse(await readFile(join(first.repo, 'package.json'), 'utf8'));
   parent.openpane.extensions = [{ repository: second.repo, commit: childCommit }];
   first.write('package.json', JSON.stringify(parent));
-  first.write('desktop/index.tsx', `import React from 'react'; import {createFrontendToolGeneration} from '@openpane/sdk/tools';
+  first.write('desktop/index.tsx', `import React from 'react'; import {createFrontendToolGeneration} from '@openpane/react/tools';
     function View(){const [value] = React.useState('First graph hook'); return <p>{value}</p>}
     window.graphGeneration = createFrontendToolGeneration({namespace:'fixture',generation:'one',platform:'desktop',activate(){return {dispose(){}}},capture(){return undefined}}).then(value=>value.generation);
     export default {kind:'desktop',sdkVersion:'0.14.0',activate(){return {modules:[{id:'module',label:'First',component:View}],dispose(){window.firstDisposed = true}}}};`);

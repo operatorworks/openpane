@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AGENT_PRESENTATION, conversationPresentation } from '../../apps/desktop/src/application/agent-presentation.ts';
+import { AGENT_PRESENTATION, conversationPresentation } from '../../apps/desktop/dist/application/agent-presentation.js';
 
 // The footer shows this disclosure for the open conversation, so each runtime's safety line must survive the move out of the composer.
 test('each native runtime keeps its disclosure, and providers follow their own capabilities', () => {

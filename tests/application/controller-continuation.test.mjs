@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ServiceError } from '@openpane/contracts/service';
+import { ServiceError } from '@openpane/core';
 import { scope, empty, deferred, fixture } from './controller-fixture.mjs';
-import { continuationNotice, earlierLabel } from '../../apps/desktop/src/application/continuation-copy.ts';
+import { continuationNotice, earlierLabel } from '@openpane/react/application/continuation-copy';
 
 const none = { predecessor: null, carried: null, closure: null, successor: null };
 const carried = { carriedTurns: 2, omittedTurns: 1, uncertainTurns: 0, carriedBytes: 900, limitBytes: 65536 };
@@ -646,4 +646,16 @@ for (const placement of ['detached', 'pending']) test(`restored source history r
   assert.equal(f.app.getSnapshot().continuation.action, null);
   assert.deepEqual(f.app.getSnapshot().continuation.earlier, [{ scope: predecessor, messages, boundary: null }]);
   assert.deepEqual(f.submitted, []);
+});
+
+test('disposal closes and settles an earlier-segment watch awaiting its first snapshot', async t => {
+  const f = opened(fixture()); t.after(() => f.app.dispose());
+  f.behavior.continuation = async input => input.scope.conversationId === scope.conversationId ? { ...none, predecessor: segment('previous'), carried } : none;
+  await f.app.start(); await eventually(() => f.app.getSnapshot().continuation?.more);
+  let settled = false;
+  const loading = f.app.conversationActions(f.app.getSnapshot().active).loadEarlierSegment().then(() => { settled = true; });
+  await eventually(() => f.feeds.some(feed => feed.scope.conversationId === 'previous'));
+  const closes = f.feedCloses(); await f.app.dispose(); await turn();
+  assert.ok(f.feedCloses() >= closes + 2, 'active and earlier watches close');
+  assert.equal(settled, true); await loading;
 });

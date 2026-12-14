@@ -9,11 +9,13 @@ const selection = fileURLToPath(new URL('../../apps/desktop/src/application/cust
 const tsconfig = fileURLToPath(new URL('../../apps/desktop/tsconfig.json', import.meta.url));
 const SHARED = Object.freeze({
   react: ['', '/jsx-runtime', '/jsx-dev-runtime'], 'react-dom': ['', '/client'],
-  '@openpane/sdk': ['', '/react', '/tools', '/react-tools'], '@openpane/contracts': ['*'], '@openpane/protocol': [''],
-  '@openpane/ui-primitives': ['/desktop'], '@openpane/theme': ['/react'], '@openpane/core': ['*'],
+  '@openpane/sdk': [''], '@openpane/contracts': ['*'], '@openpane/protocol': [''],
+  '@openpane/react': ['*'], '@openpane/core': ['*'],
 });
 const sharedPackage = specifier => Object.keys(SHARED).find(name => specifier === name || specifier.startsWith(`${name}/`));
 function sharedImport(specifier) {
+  // The application entry installs global UI styles; customization imports are modules.
+  if (specifier.split(/[?#]/u)[0] === '@openpane/react/styles.css') return false;
   const name = sharedPackage(specifier);
   return name && (SHARED[name].includes('*') || SHARED[name].includes(specifier.slice(name.length)));
 }

@@ -164,6 +164,6 @@ The check is lexical. Crew-specific logic that never names Crew would pass. Vend
 ## Generic consumers and clients
 
 The MCP read example (`examples/mcp-control/read`) inspects both providers' conversations through `/native/v1`. It has no provider-specific code. `boundaries.test.mjs` runs it against the conformance host.
-The suite uses `createBrowserConnection` and `createConversationStore` from `@openpane/client`. The desktop application builds the same pair in `apps/desktop/src/application/use-application.ts` and `application-controller.ts`. The Tauri shell reaches the same service through `/native/v1`.
+The suite uses `createBrowserConnection` from `@openpane/client/service` and `createConversationStore` from `@openpane/react/store`. The desktop entry in `apps/desktop/src/shell/browser-main.tsx` supplies its app-owned source adapter from `apps/desktop/src/application/conversation-source.ts` to the extracted `packages/react/src/application/application-controller.ts`, which owns the store. The Tauri shell reaches the same service through `/native/v1`.
 No pet example exists yet. Bean `agentui-xnk5` tracks it.
 The iOS app cannot reach a host until bean `agentui-3xme` lands. The suite does not cover iOS.

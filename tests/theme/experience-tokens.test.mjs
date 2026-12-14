@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createTheme, spacing, radius, typography, palettes } from '@openpane/core/tokens';
-import { toCssVariables } from '@openpane/ui-primitives/desktop';
+import { toCssVariables } from '@openpane/react/primitives';
 import { EXPERIENCE_COLOR_ROLES } from '@openpane/core';
 test('omitted experience tokens preserve builtin values and authoritative color roles', () => {
   const theme = createTheme();

@@ -20,7 +20,7 @@ test('packed Crew example imports all exports with the retained SDK archive', t 
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const root = fileURLToPath(new URL('../../../', import.meta.url));
   const env = { ...process.env, npm_config_cache: join(directory, 'cache') };
-  const archives = ['packages/core', 'packages/contracts', 'packages/protocol', 'packages/sdk', 'extensions/crew'].map(path => {
+  const archives = ['packages/core', 'packages/shell', 'packages/react', 'packages/contracts', 'packages/protocol', 'packages/sdk', 'extensions/crew'].map(path => {
     const [packed] = JSON.parse(execFileSync('npm', ['pack', `./${path}`, '--pack-destination', directory, '--json', '--ignore-scripts'], { cwd: root, env, encoding: 'utf8' }));
     if (path === 'extensions/crew') {
       const paths = packed.files.map(file => file.path);
@@ -35,7 +35,7 @@ test('packed Crew example imports all exports with the retained SDK archive', t 
   const example = JSON.parse(readFileSync(examplePackage, 'utf8'));
   const sdk = fileURLToPath(new URL(example.dependencies['@birbcrew/client'].slice('file:'.length), examplePackage));
   const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'));
-  const dependencies = ['zod', 'react', '@cfworker/json-schema', '@types/uuid', 'compare-versions', 'fast-json-patch',
+  const dependencies = ['zod', 'react', 'react-dom', 'scheduler', '@cfworker/json-schema', '@types/uuid', 'compare-versions', 'fast-json-patch',
     'rxjs', 'tslib', 'untruncate-json', 'uuid', '@bufbuild/protobuf', '@protobuf-ts/protoc'];
   const packedDependencies = JSON.parse(execFileSync('npm', ['pack', ...dependencies.map(name => join(root, 'node_modules', name)),
     '--pack-destination', directory, '--json', '--ignore-scripts'], { cwd: root, env, encoding: 'utf8' }));

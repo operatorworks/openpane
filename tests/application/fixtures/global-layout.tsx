@@ -1,7 +1,7 @@
 import { createElement, useState } from 'react';
 import { EXTENSION_SDK_VERSION } from '@openpane/sdk';
-import type { ConversationContentLayoutProps, ConversationModuleProps, UiExtensionEntry } from '@openpane/sdk/react';
-import { Surface, Text } from '@openpane/ui-primitives/desktop';
+import type { ConversationContentLayoutProps, ConversationModuleProps, UiExtensionEntry } from '@openpane/react/sdk';
+import { Surface, Text } from '@openpane/react/primitives';
 import { reviewPrompt } from '../shared/prompts.js';
 
 function ReviewLayout({ transcript, modules }: ConversationContentLayoutProps) {

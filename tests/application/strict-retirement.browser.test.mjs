@@ -3,10 +3,10 @@ import test from 'node:test';
 import { root, wait } from './browser-support.mjs';
 
 for (const slot of ['layout', 'transcript']) test(`StrictMode ${slot} activation waits for complete retirement and keeps late cleanup failures sticky`, { timeout: 45_000 }, async t => {
-  const { build } = await import('esbuild'), { chromium } = await import('playwright');
+  const { build } = await import('./browser-build.mjs'), { chromium } = await import('playwright');
   const bundle = await build({ stdin: { contents: `import React from 'react'; import { createRoot } from 'react-dom/client'; import { flushSync } from 'react-dom';
-    import { CustomizationContent } from './apps/desktop/src/application/CustomizationContent.tsx';
-    import { CustomizationTranscript, useDesktopCustomizations } from './apps/desktop/src/application/DesktopCustomizations.tsx';
+    import { CustomizationContent } from './packages/react/src/application/CustomizationContent.tsx';
+    import { CustomizationTranscript, useDesktopCustomizations } from './packages/react/src/application/DesktopCustomizations.tsx';
     window.activations = 0; window.loads = 0; window.disposals = []; window.mounts = []; window.finish = {}; window.finishCleanup = {};
     const customizations = [{ manifest: { namespace: 'strict', sdkVersion: '0.14.0', entries: [{ kind: 'desktop', module: './desktop.js' }] },
       load: async () => { window.loads++; return { default: { kind: 'desktop', sdkVersion: '0.14.0', activate() {

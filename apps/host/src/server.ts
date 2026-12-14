@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import type { ConversationScope } from '@openpane/core';
 import { canonicalJson } from '@openpane/core';
-import { CODEX_RUNTIME } from '@openpane/contracts/compatibility';
+import { CODEX_RUNTIME } from '@openpane/contracts/runtimes';
 import { transcriptProjection } from '@openpane/core/conversation';
 import type { Transcript, TranscriptEvent } from '@openpane/core/conversation';
 import { createCodexDriver, openLocalHost } from '@openpane/host';

@@ -7,7 +7,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
-import { createFrontendToolGeneration, pinFrontendTools } from '@openpane/sdk/tools';
+import { createFrontendToolGeneration, pinFrontendTools } from '@openpane/react/tools';
 import { fixture, scope, installed, run } from '../fixture.mjs';
 
 const key = { threadId: 'thread', runId: 'run-a' };

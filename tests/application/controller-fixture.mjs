@@ -1,5 +1,9 @@
-import { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION, CODEX_SDK_RUNTIME, RECORDED_RUNTIME } from '@openpane/contracts/compatibility';
-import { createApplicationController } from '../../apps/desktop/dist/application/application-controller.js';
+import { SOLO_CLIENT_COMPATIBILITY } from '@openpane/contracts/compatibility';
+import { localAgentPresentation } from '../../apps/desktop/dist/application/agent-presentation.js';
+import { localConversationSource } from '../../apps/desktop/dist/application/conversation-source.js';
+import { CODEX_SDK_RUNTIME, RECORDED_RUNTIME } from '@openpane/contracts/runtimes';
+import { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION } from '@openpane/core';
+import { createApplicationController } from '@openpane/react/application/application-controller';
 
 export const scope = { hostId: 'host', conversationId: 'conversation' };
 export const empty = () => ({ version: 2, route: null, pendingCreation: null });
@@ -76,7 +80,7 @@ export function fixture(options = {}) {
   };
   let connectionOptions;
   const storage = { open: async failure => { await behavior.acquire(); return lease('original-view', failure); }, reopen: async (id, failure) => { await behavior.reopen(id); return lease(id, failure); } };
-  const app = createApplicationController({ ...options, createConnection: options => { connectionOptions = options; return connection; },
+  const app = createApplicationController({ ...options, compatibility: SOLO_CLIENT_COMPATIBILITY, presentation: localAgentPresentation, createSource: configuration => { connectionOptions = configuration; return options.createSource ? options.createSource(connection, configuration) : localConversationSource(connection); },
     ownedViewStorage: storage, createId: () => behavior.uuids ? `00000000-0000-4000-8000-${String(++nextId).padStart(12, '0')}` : `id-${++nextId}` });
   return { app, storage, views, drafts, loads, selected, captured, descriptor, leases, created, submitted, cursors, feeds, behavior,
     host: value => { hostId = value; }, connectionLost: error => connectionOptions.onConnectionLost(error), feedCloses: () => feedCloses, metadataCalls: () => metadataCalls, filters, calls };

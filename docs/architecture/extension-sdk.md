@@ -2,8 +2,8 @@
 
 See the [customization guide](../extensions/customization-guide.md) for preferences, palette exchange, executable UI and local preview.
 
-The existing `@openpane/sdk` package exposes server contracts at its root and UI contracts at `@openpane/sdk/react`.
-The `@openpane/sdk/react-tools` entry combines UI presentation capture with frontend tool generations.
+The `@openpane/sdk` package exposes server and provider contracts. Conversation-scoped React UI contracts are supplied by the separate `@openpane/react` package at `@openpane/react/sdk`.
+Frontend tool generations are in `@openpane/react/tools`; `@openpane/react/react-tools` combines them with UI presentation capture.
 Installed server code runs with host process privileges.
 Installed UI code runs with client process privileges.
 Extensions are full trust. There is no sandbox or isolation promise.
@@ -378,7 +378,7 @@ Controls are disabled when the conversation is unavailable, disconnected, busy, 
 Captured commands still validate the active conversation and availability at invocation; a saved callback cannot bypass those checks.
 The client owns command IDs, persisted intent, and retries of captured commands.
 The SDK supplies no second command identity mechanism and never retries arbitrary extension action callbacks.
-Theme and platform controls remain direct imports from `@openpane/theme/react` and `@openpane/ui-primitives/desktop` or `/native`.
+Theme and platform controls remain direct imports from `@openpane/react/theme` and `@openpane/react/primitives` or `@openpane/ui-primitives/native`.
 
 ## Bundled in-repo extensions
 
@@ -409,7 +409,7 @@ Inspecting, cloning, or rendering these elements' props is unsupported and does 
 The typed layout props add no commands, draft editor, conversation selector, or lifetime API.
 
 ```tsx
-import type { ConversationContentLayoutProps } from '@openpane/sdk/react';
+import type { ConversationContentLayoutProps } from '@openpane/react/sdk';
 
 function ReviewLayout({ transcript, modules }: ConversationContentLayoutProps) {
 	return <div className="review-layout"><div>{transcript}</div><aside>{modules}</aside></div>;
@@ -442,13 +442,13 @@ The UI context exposes `frontendTools.add(tool)`.
 Each contribution supplies a protocol tool definition, a decoder from `unknown`, and an async handler returning a string.
 The handler receives the pinned conversation scope.
 The factory supplies the validated namespace and registration sink in an immutable activation context.
-The `@openpane/sdk/react-tools` adapter includes tool validation.
+The `@openpane/react/react-tools` adapter includes tool validation.
 The root and React presentation entries stay lightweight.
 Import the adapter and the pin runtime from their separate entries:
 
 ```ts
-import { createUiExtensionGeneration } from '@openpane/sdk/react-tools';
-import { pinFrontendTools } from '@openpane/sdk/tools';
+import { createUiExtensionGeneration } from '@openpane/react/react-tools';
+import { pinFrontendTools } from '@openpane/react/tools';
 
 const { generation, presentation } = await createUiExtensionGeneration({
   namespace: manifest.namespace, generation: 'activation-1', platform: 'desktop',

@@ -1,7 +1,7 @@
 import type { ConversationPort } from '@openpane/core';
 import type { Transcript, TranscriptEvent } from '@openpane/core/conversation';
 import type { ServicePull } from '@openpane/contracts/service';
-import { ServiceError } from '@openpane/contracts/service';
+import { ServiceError } from '@openpane/core';
 import { ServiceFeed } from './feeds.js';
 
 export class FeedRegistry {

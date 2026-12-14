@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-test('packed core installs and imports with no React present', t => {
+test('packed service installs and imports without React or UI workspaces', t => {
   const directory = mkdtempSync(join(tmpdir(), 'openpane-core-consumer-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -30,10 +30,9 @@ test('packed core installs and imports with no React present', t => {
   execFileSync('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--cache', cache, ...archives], { cwd: directory, stdio: 'pipe' });
   execFileSync(process.execPath, ['--input-type=module', '-e', `
     import assert from 'node:assert/strict';
-    import { createConversationStore } from '@openpane/client';
-    import { createBrowserConnection, ServiceProtocolError } from '@openpane/client/service';
+    import { createBrowserConnection } from '@openpane/client/service';
+import { ServiceProtocolError } from '@openpane/core';
     import { parseOutputId } from '@openpane/core';
-    assert.equal(typeof createConversationStore, 'function');
     const scope = { hostId: 'host', conversationId: 'conversation' };
     const outputId = parseOutputId('output-' + 'a'.repeat(64));
     const output = { outputId, name: 'report.txt', mediaType: 'text/plain', byteLength: 1,
@@ -47,7 +46,7 @@ test('packed core installs and imports with no React present', t => {
     await assert.rejects(client.readOutput(scope, outputId), ServiceProtocolError);
     for (const dependency of ['react', '@ag-ui/core', 'zod', '@openpane/host']) await assert.rejects(import(dependency), { code: 'ERR_MODULE_NOT_FOUND' });
   `], { cwd: directory, stdio: 'pipe' });
-  writeFileSync(join(directory, 'consumer.ts'), `import { createConversationStore } from '@openpane/client'; import type { FrontendDefinition } from '@openpane/core'; export const factory = createConversationStore; export const tool: FrontendDefinition = { name: 'demo__echo', description: 'Echo', parameters: { type: 'object' } };`);
+  writeFileSync(join(directory, 'consumer.ts'), `import type { FrontendDefinition } from '@openpane/core'; export const tool: FrontendDefinition = { name: 'demo__echo', description: 'Echo', parameters: { type: 'object' } };`);
   writeFileSync(join(directory, 'tsconfig.json'), JSON.stringify({ compilerOptions: { target: 'ES2023', module: 'NodeNext', moduleResolution: 'NodeNext', strict: true, exactOptionalPropertyTypes: true, noEmit: true, skipLibCheck: false, types: [], lib: ['ES2023'] }, files: ['consumer.ts'] }));
   execFileSync(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '-p', join(directory, 'tsconfig.json')], { cwd: directory, stdio: 'pipe' });
 });

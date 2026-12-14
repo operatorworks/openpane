@@ -11,7 +11,9 @@ node ../../../scripts/check-toolchain.mjs
 mkdir -p .work
 rm -f .work/prepared-inputs.sha256
 npm --prefix ../../.. ci --no-audit --no-fund
-npm --prefix ../../.. run build --workspace=@openpane/core --workspace=@openpane/theme --workspace=@openpane/ui-primitives
+ios_build_workspaces=()
+for package in "${ios_workspace_paths[@]}"; do ios_build_workspaces+=("--workspace=@openpane/${package##*/}"); done
+npm --prefix ../../.. run build "${ios_build_workspaces[@]}"
 npm ci --no-audit --no-fund
 node normalize-hermes.cjs
 cp ios/Podfile.lock ios/Podfile.lock.expected
@@ -24,7 +26,11 @@ diff -u ios/Podfile.lock.expected ios/Podfile.lock >&2 || {
 {
   shasum -a 256 package.json package-lock.json ../package.json ios/Podfile ios/Podfile.lock \
     normalize-hermes.cjs metro.config.cjs ../../../package.json ../../../package-lock.json ../../../.node-version \
-    ../../../tsconfig.base.json ../../../packages/{core,theme,ui-primitives}/{package.json,tsconfig*.json}
-  find ../../../packages/{core,theme,ui-primitives}/{src,dist} -type f -exec shasum -a 256 {} +
+    ../../../tsconfig.base.json
+  for script in "${ios_build_scripts[@]}"; do shasum -a 256 "../../../$script"; done
+  for package in "${ios_workspace_paths[@]}"; do
+    shasum -a 256 "../../../$package/package.json" ../../../"$package"/tsconfig*.json
+    find "../../../$package/src" "../../../$package/dist" -type f -exec shasum -a 256 {} +
+  done
 } > .work/prepared-inputs.sha256.tmp
 mv .work/prepared-inputs.sha256.tmp .work/prepared-inputs.sha256

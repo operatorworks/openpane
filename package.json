@@ -15,7 +15,7 @@
     "packages/contracts",
     "packages/protocol",
     "packages/sdk",
-    "packages/theme",
+    "packages/react",
     "packages/ui-primitives",
     "packages/host",
     "packages/client",
@@ -44,7 +44,7 @@
     "a2ui:screenshots:update": "node tests/a2ui/screenshots.mjs --update",
     "preview:theme": "node tests/theme/preview.mjs",
     "setup:browser": "playwright install --with-deps chromium",
-    "desktop:prepare": "npm run build --workspace=@openpane/core --workspace=@openpane/contracts --workspace=@openpane/protocol --workspace=@openpane/sdk --workspace=@openpane/theme --workspace=@openpane/ui-primitives --workspace=@openpane/client",
+    "desktop:prepare": "npm run build --workspace=@openpane/core --workspace=@openpane/shell --workspace=@openpane/contracts --workspace=@openpane/protocol --workspace=@openpane/sdk --workspace=@openpane/react --workspace=@openpane/ui-primitives --workspace=@openpane/client",
     "desktop:build": "npm run desktop:prepare && npm run build --workspace=@openpane/desktop",
     "desktop:dev": "npm run tauri:dev --workspace=@openpane/desktop",
     "desktop:bundle": "npm run tauri:bundle --workspace=@openpane/desktop",
@@ -57,6 +57,12 @@
   "overrides": {
     "@birbcrew/client@0.1.0": {
       "zod": "4.6.6"
+    },
+    "@a2ui/react@0.17.0": {
+      "@a2ui/markdown-it": "0.2.5"
+    },
+    "zod-to-json-schema@3.25.2": {
+      "zod": "3.25.76"
     }
   },
   "devDependencies": {
@@ -73,6 +79,8 @@
     "postcss-value-parser": "4.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "typescript-api": "npm:typescript@5.9.3",
+    "@a2ui/web_core": "file:vendor/a2ui/f30d0c1bf36cdb69e6ed3ed412c17737b7b8575f/a2ui-web_core-0.17.0.tgz"
   }
 }

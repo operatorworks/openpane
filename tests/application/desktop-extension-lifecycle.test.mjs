@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DesktopExtensionLifecycle } from '../../apps/desktop/dist/application/desktop-extension-lifecycle.js';
-import { createGenerationSource } from '../../apps/desktop/dist/application/frontend-sends.js';
-import { pinFrontendTools, retainFrontendTools } from '@openpane/sdk/tools';
+import { DesktopExtensionLifecycle } from '@openpane/react/application/desktop-extension-lifecycle';
+import { createGenerationSource } from '@openpane/react/application/frontend-sends';
+import { pinFrontendTools, retainFrontendTools } from '@openpane/react/tools';
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => Promise.withResolvers();
 const manifest = namespace => ({ namespace, trust: 'full', sdkVersion: '0.14.0', entries: [{ kind: 'desktop', module: './entry.js' }] });

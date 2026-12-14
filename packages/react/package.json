@@ -1,0 +1,365 @@
+{
+  "name": "@openpane/react",
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "dist",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "STORE.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./store": {
+      "types": "./dist/store/index.d.ts",
+      "import": "./dist/store/index.js"
+    },
+    "./store-react": {
+      "types": "./dist/store/react.d.ts",
+      "import": "./dist/store/react.js"
+    },
+    "./theme": {
+      "types": "./dist/theme.d.ts",
+      "import": "./dist/theme.js"
+    },
+    "./primitives": {
+      "types": "./dist/primitives/desktop.d.ts",
+      "import": "./dist/primitives/desktop.js"
+    },
+    "./application/native-editor-origin": {
+      "types": "./dist/application/native-editor-origin.d.ts",
+      "import": "./dist/application/native-editor-origin.js"
+    },
+    "./application/view-state": {
+      "types": "./dist/application/view-state.d.ts",
+      "import": "./dist/application/view-state.js"
+    },
+    "./application/native-editor-origin-records": {
+      "types": "./dist/application/native-editor-origin-records.d.ts",
+      "import": "./dist/application/native-editor-origin-records.js"
+    },
+    "./application/ui-recovery": {
+      "types": "./dist/application/ui-recovery.d.ts",
+      "import": "./dist/application/ui-recovery.js"
+    },
+    "./application/recovery": {
+      "types": "./dist/application/recovery.d.ts",
+      "import": "./dist/application/recovery.js"
+    },
+    "./application/CommandRecovery": {
+      "types": "./dist/application/CommandRecovery.d.ts",
+      "import": "./dist/application/CommandRecovery.js"
+    },
+    "./application/placement-port": {
+      "types": "./dist/application/placement-port.d.ts",
+      "import": "./dist/application/placement-port.js"
+    },
+    "./application/ExperienceScope": {
+      "types": "./dist/application/ExperienceScope.d.ts",
+      "import": "./dist/application/ExperienceScope.js"
+    },
+    "./application/FileActivity": {
+      "types": "./dist/application/FileActivity.d.ts",
+      "import": "./dist/application/FileActivity.js"
+    },
+    "./application/window-context": {
+      "types": "./dist/application/window-context.d.ts",
+      "import": "./dist/application/window-context.js"
+    },
+    "./application/customization-message": {
+      "types": "./dist/application/customization-message.d.ts",
+      "import": "./dist/application/customization-message.js"
+    },
+    "./application/Composer": {
+      "types": "./dist/application/Composer.d.ts",
+      "import": "./dist/application/Composer.js"
+    },
+    "./application/personalization": {
+      "types": "./dist/application/personalization.d.ts",
+      "import": "./dist/application/personalization.js"
+    },
+    "./application/ComposerAgentControls": {
+      "types": "./dist/application/ComposerAgentControls.d.ts",
+      "import": "./dist/application/ComposerAgentControls.js"
+    },
+    "./application/ContinuationNotice": {
+      "types": "./dist/application/ContinuationNotice.d.ts",
+      "import": "./dist/application/ContinuationNotice.js"
+    },
+    "./application/ConversationPermissions": {
+      "types": "./dist/application/ConversationPermissions.d.ts",
+      "import": "./dist/application/ConversationPermissions.js"
+    },
+    "./application/ConversationView": {
+      "types": "./dist/application/ConversationView.d.ts",
+      "import": "./dist/application/ConversationView.js"
+    },
+    "./application/browser-storage": {
+      "types": "./dist/application/browser-storage.d.ts",
+      "import": "./dist/application/browser-storage.js"
+    },
+    "./application/ConversationSearch": {
+      "types": "./dist/application/ConversationSearch.d.ts",
+      "import": "./dist/application/ConversationSearch.js"
+    },
+    "./application/CommandActivity": {
+      "types": "./dist/application/CommandActivity.d.ts",
+      "import": "./dist/application/CommandActivity.js"
+    },
+    "./application/frontend-sends": {
+      "types": "./dist/application/frontend-sends.d.ts",
+      "import": "./dist/application/frontend-sends.js"
+    },
+    "./application/window-runtime": {
+      "types": "./dist/application/window-runtime.d.ts",
+      "import": "./dist/application/window-runtime.js"
+    },
+    "./application/desktop-extension-lifecycle": {
+      "types": "./dist/application/desktop-extension-lifecycle.d.ts",
+      "import": "./dist/application/desktop-extension-lifecycle.js"
+    },
+    "./application/initial-draft": {
+      "types": "./dist/application/initial-draft.d.ts",
+      "import": "./dist/application/initial-draft.js"
+    },
+    "./application/continuation-copy": {
+      "types": "./dist/application/continuation-copy.d.ts",
+      "import": "./dist/application/continuation-copy.js"
+    },
+    "./application/agent-presentation": {
+      "types": "./dist/application/agent-presentation.d.ts",
+      "import": "./dist/application/agent-presentation.js"
+    },
+    "./application/responding": {
+      "types": "./dist/application/responding.d.ts",
+      "import": "./dist/application/responding.js"
+    },
+    "./application/frontend-recovery": {
+      "types": "./dist/application/frontend-recovery.d.ts",
+      "import": "./dist/application/frontend-recovery.js"
+    },
+    "./application/WindowRecoveryControls": {
+      "types": "./dist/application/WindowRecoveryControls.d.ts",
+      "import": "./dist/application/WindowRecoveryControls.js"
+    },
+    "./application/window-coordinator": {
+      "types": "./dist/application/window-coordinator.d.ts",
+      "import": "./dist/application/window-coordinator.js"
+    },
+    "./application/ImageAttachmentCard": {
+      "types": "./dist/application/ImageAttachmentCard.d.ts",
+      "import": "./dist/application/ImageAttachmentCard.js"
+    },
+    "./application/CustomizationModules": {
+      "types": "./dist/application/CustomizationModules.d.ts",
+      "import": "./dist/application/CustomizationModules.js"
+    },
+    "./application/draft-carry": {
+      "types": "./dist/application/draft-carry.d.ts",
+      "import": "./dist/application/draft-carry.js"
+    },
+    "./application/NewConversation": {
+      "types": "./dist/application/NewConversation.d.ts",
+      "import": "./dist/application/NewConversation.js"
+    },
+    "./application/continuation-session": {
+      "types": "./dist/application/continuation-session.d.ts",
+      "import": "./dist/application/continuation-session.js"
+    },
+    "./application/display-client": {
+      "types": "./dist/application/display-client.d.ts",
+      "import": "./dist/application/display-client.js"
+    },
+    "./application/use-application": {
+      "types": "./dist/application/use-application.d.ts",
+      "import": "./dist/application/use-application.js"
+    },
+    "./application/image-intake": {
+      "types": "./dist/application/image-intake.d.ts",
+      "import": "./dist/application/image-intake.js"
+    },
+    "./application/use-personalization": {
+      "types": "./dist/application/use-personalization.d.ts",
+      "import": "./dist/application/use-personalization.js"
+    },
+    "./application/HomePanes": {
+      "types": "./dist/application/HomePanes.d.ts",
+      "import": "./dist/application/HomePanes.js"
+    },
+    "./application/PersonalizationSettings": {
+      "types": "./dist/application/PersonalizationSettings.d.ts",
+      "import": "./dist/application/PersonalizationSettings.js"
+    },
+    "./application/display-state": {
+      "types": "./dist/application/display-state.d.ts",
+      "import": "./dist/application/display-state.js"
+    },
+    "./application/native-ui-relay": {
+      "types": "./dist/application/native-ui-relay.d.ts",
+      "import": "./dist/application/native-ui-relay.js"
+    },
+    "./application/ui-connection": {
+      "types": "./dist/application/ui-connection.d.ts",
+      "import": "./dist/application/ui-connection.js"
+    },
+    "./application/WindowApplication": {
+      "types": "./dist/application/WindowApplication.d.ts",
+      "import": "./dist/application/WindowApplication.js"
+    },
+    "./application/activity-status": {
+      "types": "./dist/application/activity-status.d.ts",
+      "import": "./dist/application/activity-status.js"
+    },
+    "./application/draft-carry-records": {
+      "types": "./dist/application/draft-carry-records.d.ts",
+      "import": "./dist/application/draft-carry-records.js"
+    },
+    "./application/editor-bindings": {
+      "types": "./dist/application/editor-bindings.d.ts",
+      "import": "./dist/application/editor-bindings.js"
+    },
+    "./application/CustomizationContent": {
+      "types": "./dist/application/CustomizationContent.d.ts",
+      "import": "./dist/application/CustomizationContent.js"
+    },
+    "./application/AssistantReply": {
+      "types": "./dist/application/AssistantReply.d.ts",
+      "import": "./dist/application/AssistantReply.js"
+    },
+    "./application/BuiltinColors": {
+      "types": "./dist/application/BuiltinColors.d.ts",
+      "import": "./dist/application/BuiltinColors.js"
+    },
+    "./application/view-leases": {
+      "types": "./dist/application/view-leases.d.ts",
+      "import": "./dist/application/view-leases.js"
+    },
+    "./application/personalization-storage": {
+      "types": "./dist/application/personalization-storage.d.ts",
+      "import": "./dist/application/personalization-storage.js"
+    },
+    "./application/ExtensionsView": {
+      "types": "./dist/application/ExtensionsView.d.ts",
+      "import": "./dist/application/ExtensionsView.js"
+    },
+    "./application/experience-state": {
+      "types": "./dist/application/experience-state.d.ts",
+      "import": "./dist/application/experience-state.js"
+    },
+    "./application/DesktopCustomizations": {
+      "types": "./dist/application/DesktopCustomizations.d.ts",
+      "import": "./dist/application/DesktopCustomizations.js"
+    },
+    "./application/SavedDraftRecovery": {
+      "types": "./dist/application/SavedDraftRecovery.d.ts",
+      "import": "./dist/application/SavedDraftRecovery.js"
+    },
+    "./application/application-controller": {
+      "types": "./dist/application/application-controller.d.ts",
+      "import": "./dist/application/application-controller.js"
+    },
+    "./application/a2ui/SurfaceContent": {
+      "types": "./dist/application/a2ui/SurfaceContent.d.ts",
+      "import": "./dist/application/a2ui/SurfaceContent.js"
+    },
+    "./application/a2ui/Surface": {
+      "types": "./dist/application/a2ui/Surface.d.ts",
+      "import": "./dist/application/a2ui/Surface.js"
+    },
+    "./application/a2ui/catalog": {
+      "types": "./dist/application/a2ui/catalog.d.ts",
+      "import": "./dist/application/a2ui/catalog.js"
+    },
+    "./shell/HomeSurface": {
+      "types": "./dist/shell/HomeSurface.d.ts",
+      "import": "./dist/shell/HomeSurface.js"
+    },
+    "./shell/BrowserApplication": {
+      "types": "./dist/shell/BrowserApplication.d.ts",
+      "import": "./dist/shell/BrowserApplication.js"
+    },
+    "./shell/HostStatusLabel": {
+      "types": "./dist/shell/HostStatusLabel.d.ts",
+      "import": "./dist/shell/HostStatusLabel.js"
+    },
+    "./shell/Shell": {
+      "types": "./dist/shell/Shell.d.ts",
+      "import": "./dist/shell/Shell.js"
+    },
+    "./shell/home-layout": {
+      "types": "./dist/shell/home-layout.d.ts",
+      "import": "./dist/shell/home-layout.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./source": {
+      "types": "./dist/conversation-source.d.ts",
+      "import": "./dist/conversation-source.js"
+    },
+    "./sdk": {
+      "types": "./dist/sdk/react.d.ts",
+      "import": "./dist/sdk/react.js"
+    },
+    "./tools": {
+      "types": "./dist/sdk/tools.d.ts",
+      "import": "./dist/sdk/tools.js"
+    },
+    "./react-tools": {
+      "types": "./dist/sdk/react-tools.d.ts",
+      "import": "./dist/sdk/react-tools.js"
+    },
+    "./sdk/draft-07": {
+      "types": "./dist/sdk/draft-07.d.ts",
+      "import": "./dist/sdk/draft-07.js"
+    },
+    "./application/window-storage": {
+      "types": "./dist/application/window-storage.d.ts",
+      "import": "./dist/application/window-storage.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.pure.json --noEmit && tsc -p tsconfig.json && node ../../scripts/build-react-package.mjs",
+    "check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.pure.json --noEmit"
+  },
+  "dependencies": {
+    "@openpane/core": "0.0.0",
+    "@openpane/shell": "0.0.0",
+    "lit": "3.3.3"
+  },
+  "peerDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@a2ui/react": "0.17.0",
+    "fast-sha256": "1.3.0",
+    "react-markdown": "10.1.0",
+    "zod": "3.25.76",
+    "@cfworker/json-schema": "4.1.6",
+    "@openpane/contracts": "0.0.0",
+    "@openpane/protocol": "0.0.0",
+    "@openpane/sdk": "0.0.0",
+    "@a2ui/web_core": "0.17.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    },
+    "@types/react-dom": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  },
+  "bundledDependencies": [
+    "lit"
+  ]
+}

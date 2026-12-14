@@ -2,8 +2,8 @@ import { publication } from '../a2ui/transport-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { windowContext } from './window-context-fixture.mjs';
-import { WindowCoordinator } from '../../apps/desktop/dist/application/window-coordinator.js';
-import { ChildUiConnection, NativeMainUiRelay } from '../../apps/desktop/dist/application/native-ui-relay.js';
+import { WindowCoordinator } from '@openpane/react/application/window-coordinator';
+import { ChildUiConnection, NativeMainUiRelay } from '@openpane/react/application/native-ui-relay';
 const scope = { hostId: 'host', conversationId: 'chat' };
 const context = { role: 'chat', hostId: 'host', profileId: 'profile', brokerInstance: 'broker', label: 'chat', documentIncarnation: 'child', viewId: 'view', scope };
 const native = { ...context, version: 1, liveRelay: true, reservation: { scope } };
@@ -13,21 +13,18 @@ const page = (subscription, sequence) => ({ kind: 'page', page: { kind: 'snapsho
 async function wait(predicate) { for (let n = 0; n < 100; n++) { if (predicate()) return; await new Promise(resolve => setTimeout(resolve, 5)); } throw new Error('Native cache did not settle'); }
 
 async function nativePlacement(t, overrides = {}) {
-  const { BrowserViewStorage } = await import('../../apps/desktop/dist/application/browser-storage.js');
-  const locate = BrowserViewStorage.locateEditor;
-  BrowserViewStorage.locateEditor = async () => ({ binding: null, legacyViewIds: [] });
-  t.after(() => { BrowserViewStorage.locateEditor = locate; });
+  const { browserWindowStorage } = await import('@openpane/react/application/window-storage');
   const coordinator = new WindowCoordinator({ context: { role: 'main', label: 'main', liveRelay: true }, async request(command) {
     if (command.kind === 'lookup') return { kind: 'opening', reservation: { scope: command.scope, viewId: 'view', label: 'chat', transitionId: 'transition', creationAgentId: null, phase: 'source-released', bindingRevision: null, writerGeneration: null, ...overrides } };
     if (command.kind === 'launch') return { kind: 'pending', scope: command.scope, reason: `Waiting for ${command.scope.conversationId}` };
     throw new Error(command.kind);
-  } });
+  } }, undefined, { ...browserWindowStorage, locateEditor: async () => ({ binding: null, legacyViewIds: [] }) });
   return { coordinator, pending: () => coordinator.acquire({ scope, creation: false, agentId: 'agent', agentLabel: 'Agent', carryFrom: null, initialDraft: null },
     { storage: { viewId: 'source' }, holds: () => false, async quiesce() {}, async release() {} }) };
 }
 
 test('a native close requested before listener installation replays after installation', async () => {
-  const { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js');
+  const { WindowRuntime } = await import('./reference-ports.mjs');
   let install; const held = new Promise(resolve => { install = resolve; }), commands = [], runtime = Object.create(WindowRuntime.prototype);
   Object.assign(runtime, { context: { role: 'main' }, started: false, closed: false, cleanups: [], handledCloseAttempts: new Set(), pendingCloseCancellations: new Set(), closeWakePending: false, snapshot: { closing: false }, listeners: new Set(),
     configurePlacementTracking() {}, uiChanged() {}, async drive() {}, recoveryWake: async () => {},
@@ -40,7 +37,7 @@ test('a native close requested before listener installation replays after instal
 });
 
 test('main retries failed-placement reporting before settling an assigned native refusal', async t => {
-  const { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js'), { UiConnection } = await import('../../apps/desktop/dist/application/ui-connection.js');
+  const { WindowRuntime } = await import('./reference-ports.mjs'), { UiConnection } = await import('./reference-ports.mjs');
   const placement = await nativePlacement(t, { label: 'child', transitionId: 'native', creationAgentId: 'agent' });
   const pending = await placement.pending(), digest = 'a'.repeat(64), transition = { envelope: { requestId: '1:request', deliveryGeneration: 2, selectionRevision: 1, digest }, slot: { transitionId: 'transition', target: { scope } } };
   const ui = Object.create(UiConnection.prototype); let attempts = 0, settled = null;
@@ -173,7 +170,7 @@ test('child placement notices retain the exact durable request ID and pending re
 
 
 test('cleanup failure after successful save reopens the saved editor after cancelling native close', async t => {
-  const { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js');
+  const { WindowRuntime } = await import('./reference-ports.mjs');
   const commands = [], originalWindow = globalThis.window; let reloaded = 0;
   globalThis.window = { location: { reload() { reloaded++; } } }; t.after(() => { globalThis.window = originalWindow; });
   const runtime = Object.create(WindowRuntime.prototype);
@@ -235,7 +232,7 @@ test('a visible child omitted by a relay byte budget requests another page even 
 });
 
 test('a second explicit native restore arriving during the first save is processed after it settles', async () => {
-  const { WindowRuntime, MainUiConnection } = await import('../../apps/desktop/dist/application/window-runtime.js');
+  const { WindowRuntime, MainUiConnection } = await import('./reference-ports.mjs');
   let sequence = 1, pending = true, release; const first = new Promise(resolve => { release = resolve; }), calls = [];
   const ui = Object.create(MainUiConnection.prototype);
   ui.getSnapshot = () => ({ deliveryContext: null });
@@ -248,8 +245,8 @@ test('a second explicit native restore arriving during the first save is process
 });
 
 test('a wake that first sees a newer native sequence queues behind a manual restore already saving', async t => {
-  const { WindowRuntime, MainUiConnection } = await import('../../apps/desktop/dist/application/window-runtime.js');
-  const { UiConnection } = await import('../../apps/desktop/dist/application/ui-connection.js');
+  const { WindowRuntime, MainUiConnection } = await import('./reference-ports.mjs');
+  const { UiConnection } = await import('@openpane/react/application/ui-connection');
   const original = UiConnection.prototype.requestRecovery; let sequence = 0, pending = false, release; const gate = new Promise(resolve => { release = resolve; }), calls = [];
   UiConnection.prototype.requestRecovery = async function(originator) { calls.push(originator.sequence); if (calls.length === 1) await gate; await this.recovered(originator, 1, { hostId: 'host', profileId: 'profile' }); return { recorded: true, host: { hostId: 'host', profileId: 'profile' }, basis: 'receipt' }; };
   t.after(() => { release(); UiConnection.prototype.requestRecovery = original; });
@@ -268,7 +265,7 @@ test('a wake that first sees a newer native sequence queues behind a manual rest
 });
 
 for (const opening of [false, true]) test(`main settles a catalog placement only after the current child is ready (opening ${opening})`, async t => {
-  const { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js');
+  const { WindowRuntime } = await import('./reference-ports.mjs');
   const { fixture } = await import('./controller-fixture.mjs');
   const { coordinator } = await nativePlacement(t);
   const f = fixture({ placement: coordinator }); t.after(() => f.app.dispose());
@@ -285,7 +282,7 @@ for (const opening of [false, true]) test(`main settles a catalog placement only
 });
 
 test('a late ready lookup cannot clear a newer main placement or its notice', async t => {
-  const { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js');
+  const { WindowRuntime } = await import('./reference-ports.mjs');
   const { fixture } = await import('./controller-fixture.mjs');
   const { coordinator } = await nativePlacement(t);
   const f = fixture({ placement: coordinator }); t.after(() => f.app.dispose());
@@ -303,7 +300,7 @@ test('a late ready lookup cannot clear a newer main placement or its notice', as
 });
 
 test('main reconciles a native restore already pending before its wake listener is installed', async () => {
-  const { WindowRuntime, MainUiConnection } = await import('../../apps/desktop/dist/application/window-runtime.js');
+  const { WindowRuntime, MainUiConnection } = await import('./reference-ports.mjs');
   let install, reads = 0, pending = true; const installed = new Promise(resolve => { install = resolve; }), restored = [];
   const ui = Object.create(MainUiConnection.prototype);
   Object.assign(ui, { subscribe() { return () => {}; }, start() {}, getSnapshot: () => ({ state: {}, diagnostic: null, deliveryContext: null }), async restoreNative(sequence) { restored.push(sequence); pending = false; return true; } });
@@ -317,7 +314,7 @@ test('main reconciles a native restore already pending before its wake listener 
 });
 
 for (const fails of [false, true]) test(`native close drains the latest draft before disposal (write fails ${fails})`, async t => {
-  const { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js');
+  const { WindowRuntime } = await import('./reference-ports.mjs');
   const { fixture } = await import('./controller-fixture.mjs');
   const f = fixture(); t.after(() => f.app.dispose());
   f.views.set('original-view/host', { version: 2, route: scope, pendingCreation: null }); await f.app.start();
@@ -352,7 +349,7 @@ test('main does not publish mismatched child envelopes and omits its already-con
 });
 
 test('a definitive assigned creation refusal settles main and exposes same-scope retry in its child', async t => {
-  const { WindowRuntime } = await import('../../apps/desktop/dist/application/window-runtime.js');
+  const { WindowRuntime } = await import('./reference-ports.mjs');
   const commands = [], reservation = { scope, viewId: 'view', label: 'chat', transitionId: 'transition', creationAgentId: 'agent', phase: 'failed', bindingRevision: 1, writerGeneration: 1 };
   const runtime = Object.create(WindowRuntime.prototype);
   let current = { busy: false, host: { kind: 'ready', metadata: { hostId: 'host' } }, storageFailure: '', active: null, saved: { pendingCreation: { scope, agentId: 'agent' } }, error: '' };

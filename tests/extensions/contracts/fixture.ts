@@ -1,8 +1,8 @@
 import { createElement } from 'react';
-import { Text } from '@openpane/ui-primitives/desktop';
+import { Text } from '@openpane/react/primitives';
 import { EXTENSION_SDK_VERSION } from '@openpane/sdk';
 import type { ExtensionLifetime, ExtensionManifest, ServerExtensionEntry } from '@openpane/sdk';
-import type { ConversationModule, ModuleAction, UiExtensionContributions, ConversationModuleProps, FrontendToolContribution, UiExtensionEntry } from '@openpane/sdk/react';
+import type { ConversationModule, ModuleAction, UiExtensionContributions, ConversationModuleProps, FrontendToolContribution, UiExtensionEntry } from '@openpane/react/sdk';
 
 export const manifest = {
   namespace: 'notes', trust: 'full', sdkVersion: EXTENSION_SDK_VERSION,

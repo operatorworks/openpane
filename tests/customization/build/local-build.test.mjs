@@ -63,8 +63,8 @@ test('symlinked output parent builds committed JSX with the installed ABI and ig
   symlinkSync(f.directory, linked, 'dir');
   f.write('desktop/index.tsx', `import { useState } from 'react';
 import { EXTENSION_SDK_VERSION } from '@openpane/sdk';
-import type { UiExtensionEntry } from '@openpane/sdk/react';
-import { Surface } from '@openpane/ui-primitives/desktop';
+import type { UiExtensionEntry } from '@openpane/react/sdk';
+import { Surface } from '@openpane/react/primitives';
 import { reviewPrompt } from '../shared/prompts.js';
 function Plan() { const [prompt] = useState(reviewPrompt); return <Surface>Committed JSX {prompt}</Surface>; }
 export default { kind: 'desktop', sdkVersion: EXTENSION_SDK_VERSION,
@@ -100,7 +100,11 @@ const cases = [
   ['absolute import', "import '/etc/passwd';", /Unsupported customization import/],
   ['bare import', "import 'other-package';", /Unsupported customization import/],
   ['native UI package', "import '@openpane/ui-primitives/native';", /Unsupported customization import/],
-  ['UI stylesheet entry', "import '@openpane/ui-primitives/styles.css';", /Unsupported customization import/],
+  ['UI stylesheet suffix ?inline', "import '@openpane/react/styles.css?inline';", /Unsupported customization import/],
+  ['UI stylesheet suffix ?x=1', "import '@openpane/react/styles.css?x=1';", /Unsupported customization import/],
+  ['UI stylesheet suffix #fragment', "import '@openpane/react/styles.css#fragment';", /Unsupported customization import/],
+  ['UI stylesheet suffix ?', "import '@openpane/react/styles.css?';", /Unsupported customization import/],
+  ['UI stylesheet entry', "import '@openpane/react/styles.css';", /Unsupported customization import/],
   ['require member', "require.resolve('./value.js');", /requireMember/],
   ['unlisted OpenPane package', "import '@openpane/host';", /Unsupported customization import/],
   ['missing source', "import './missing.js';", /Unsupported customization import/],

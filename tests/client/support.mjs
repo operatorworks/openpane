@@ -1,4 +1,4 @@
-import { createConversationStore } from '@openpane/client';
+import { createConversationStore } from '@openpane/react/store';
 
 export const scope = { hostId: 'host-a', conversationId: 'conversation-a' };
 export const projection = {

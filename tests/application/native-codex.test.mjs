@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { CODEX_RUNTIME } from '@openpane/contracts/compatibility';
+import { CODEX_RUNTIME } from '@openpane/contracts/runtimes';
 
 const root = new URL('../../', import.meta.url);
 async function until(predicate) {

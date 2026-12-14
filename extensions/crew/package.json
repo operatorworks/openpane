@@ -28,9 +28,8 @@
     "@openpane/core": "0.0.0"
   },
   "peerDependencies": {
-    "react": "^19.3.0",
-    "@openpane/theme": "0.0.0",
-    "@openpane/ui-primitives": "0.0.0"
+    "react": "19.3.1",
+    "@openpane/react": "0.0.0"
   },
   "openpane": {
     "extension": {
@@ -56,10 +55,7 @@
     "react": {
       "optional": true
     },
-    "@openpane/theme": {
-      "optional": true
-    },
-    "@openpane/ui-primitives": {
+    "@openpane/react": {
       "optional": true
     }
   }

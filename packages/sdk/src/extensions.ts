@@ -1,6 +1,6 @@
 import type { AguiObservations } from './agui-observations.js';
 import type { RunAgentInput } from '@openpane/protocol';
-import { EXTENSION_SDK_VERSION } from '@openpane/contracts/compatibility';
+import { EXTENSION_SDK_VERSION } from '@openpane/core';
 import { EXTENSION_NAMESPACE_PATTERN } from '@openpane/contracts/service';
 import { nonempty, record } from '@openpane/core/decode';
 import type { Json } from '@openpane/core';

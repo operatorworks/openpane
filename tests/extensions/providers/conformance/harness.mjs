@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createConversationStore } from '@openpane/client';
+import { createConversationStore } from '@openpane/react/store';
 import { createBrowserConnection } from '@openpane/client/service';
 import { transcriptProjection } from '@openpane/core/conversation';
 import { startBrowserHost } from '../../../host/extensions/fixtures.mjs';
@@ -19,7 +19,7 @@ export async function until(predicate, message = 'Condition timed out', ms = 500
 /**
  * The real browser host, run in process through the same `startBrowserHost` entry `extensions/crew/run.mjs` uses, with
  * transient provider extensions. Clients reach it through the same `createBrowserConnection` and
- * `createConversationStore` the desktop application builds in `apps/desktop/src/application`.
+ * `createConversationStore` the controller builds from `@openpane/react/store`.
  */
 export async function host(t, extensions, { observability, headers = {} } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'openpane-provider-conformance-'));

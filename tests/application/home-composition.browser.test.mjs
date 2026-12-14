@@ -55,7 +55,7 @@ test('unreadable text and off-route Settings actions fail before appearance comm
     await wait(async () => { status = await requestUi(socket, { op: 'status', requestId: result.receipt.requestId }); return status.outcome !== 'pending'; }, 'unreadable appearance outcome');
     assert.equal(status.outcome, 'failed', css);
     assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-experience'), good.digest);
-    assert.equal(await page.locator('textarea#message').inputValue(), 'Readable protected draft');
+    assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').inputValue(), 'Readable protected draft');
   }
   for (const css of [
     '[data-openpane-part="button"][data-openpane-role="navigation"] { color: #ffffff; background-image: linear-gradient(to right, #000080, #1084d0); }',
@@ -64,7 +64,7 @@ test('unreadable text and off-route Settings actions fail before appearance comm
   ]) {
     const readable = experienceBundle({ ...good.manifest, css: css });
     await rendered(host, await apply(host, readable));
-    assert.equal(await page.locator('textarea#message').inputValue(), 'Readable protected draft');
+    assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').inputValue(), 'Readable protected draft');
   }
 });
 
@@ -126,13 +126,13 @@ test('a candidate stylesheet is validated without rules from the previous appear
   await wait(async () => { status = await requestUi(socket, { op: 'status', requestId: result.receipt.requestId }); return status.outcome !== 'pending'; }, 'replacement outcome');
   assert.equal(status.outcome, 'failed');
   assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-experience'), good.digest);
-  assert.equal(await page.locator('textarea#message').inputValue(), 'Retain this draft after failed replacement');
+  assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').inputValue(), 'Retain this draft after failed replacement');
 });
 
 test('real home panes share one editor across opposite order, routes, omission and inline open', { timeout: 60000 }, async t => {
   const host = await fixture(t), page = await host.page();
   await page.getByRole('button', { name: 'New recorded conversation', exact: true }).click(); await connected(page);
-  const editor = page.locator('textarea#message');
+  const editor = page.locator('textarea:is([aria-label=Conversation] textarea)');
   await editor.fill('Approval stability probe'); await page.getByRole('button', { name: 'Send', exact: true }).click();
   const approval = page.getByRole('region', { name: 'Approval required', exact: true, includeHidden: true }); await approval.waitFor();
   await draft(page, 'Home preserves this exact unsent draft');
@@ -152,7 +152,7 @@ test('real home panes share one editor across opposite order, routes, omission a
   await rendered(host, await apply(host, bundle(stack(['agents', 'conversations']), '#234567')));
   assert.deepEqual(await panes(page), ['agents', 'conversations']);
   assert.equal(await page.locator('.home-heading').evaluate(node => document.activeElement === node), true);
-  assert.equal(await page.locator('textarea#message').count(), 1, 'hidden editor remains owned once');
+  assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').count(), 1, 'hidden editor remains owned once');
   assert.equal(await editor.isVisible(), false);
   assert.ok(await page.locator('[data-openpane-role="agent-row"]').count() > 0);
   await page.getByRole('navigation', { name: 'Host conversations' }).getByRole('button').first().click();
@@ -223,7 +223,7 @@ test('AIM example restyles real controls, compacts fine-pointer rows, and retain
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Synthetic style specimen');
   await page.getByRole('button', { name: 'Send', exact: true }).click(); await page.getByRole('region', { name: 'Approval required', exact: true }).waitFor();
   await draft(page, 'AIM keeps this draft');
-  const editor = page.locator('textarea#message'), originalEditor = await editor.elementHandle();
+  const editor = page.locator('textarea:is([aria-label=Conversation] textarea)'), originalEditor = await editor.elementHandle();
   const commandCount = (await host.entries()).length;
   await rendered(host, await apply(host, value));
   assert.equal(await editor.evaluate((node, old) => node === old, originalEditor), true);
@@ -275,7 +275,7 @@ test('off-route unusable Home and transparent Send fail without painting the can
     const painted = await page.evaluate(() => { globalThis.sampleAppearance = false; return globalThis.paintedDigests; });
     assert.ok(!painted.includes(bad.digest), 'invalid appearance never reaches an animation frame');
     assert.equal(await route(page, destination).getAttribute('aria-pressed'), 'true');
-    assert.equal(await page.locator('textarea#message').inputValue(), 'Protected validation draft');
+    assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').inputValue(), 'Protected validation draft');
   }
 });
 
@@ -284,7 +284,7 @@ test('failed pane replacement restores the same focused editor and caret', { tim
   await page.getByRole('button', { name: 'New recorded conversation', exact: true }).click(); await connected(page);
   await draft(page, 'Keep the exact selected draft');
   await rendered(host, await apply(host, bundle(stack(['conversation', 'conversations'])))); await route(page, 'Home').click();
-  const editor = page.locator('textarea#message'), original = await editor.elementHandle();
+  const editor = page.locator('textarea:is([aria-label=Conversation] textarea)'), original = await editor.elementHandle();
   await editor.focus(); await editor.evaluate(node => node.setSelectionRange(4, 13, 'backward'));
   const css = '[data-openpane-part="pane-heading"] { color: transparent; }', base = bundle(stack(['agents', 'conversations']));
   const bad = experienceBundle({ ...base.manifest, css: css });
@@ -307,7 +307,7 @@ test('a locally validated frame survives supersession while its editor is compos
   }, next.digest);
   await apply(host, next);
   await wait(() => page.locator('.experience-content').getAttribute('data-openpane-experience').then(value => value === next.digest), 'locally validated B');
-  const editor = page.locator('textarea#message'), original = await editor.elementHandle(); await editor.focus();
+  const editor = page.locator('textarea:is([aria-label=Conversation] textarea)'), original = await editor.elementHandle(); await editor.focus();
   await editor.evaluate(node => { node.setSelectionRange(2, 9); node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: 'composing' })); });
   const last = bundle(stack(['conversation', 'status', 'conversations']), '#456789'), receipt = await apply(host, last);
   await wait(() => page.locator('.experience-content').getAttribute('data-experience-phase').then(value => value === 'composition-deferred'), 'C is held for composition');
@@ -327,7 +327,7 @@ test('keyboard builtin restore preserves a non-composing editor and backward sel
   const host = await fixture(t), page = await host.page();
   await page.getByRole('button', { name: 'New recorded conversation', exact: true }).click(); await connected(page); await draft(page, 'Restore keeps this selected draft');
   await rendered(host, await apply(host, bundle(stack(['conversation', 'conversations'])))); await route(page, 'Home').click();
-  const editor = page.locator('textarea#message'), original = await editor.elementHandle(); await editor.focus(); await editor.evaluate(node => node.setSelectionRange(3, 11, 'backward'));
+  const editor = page.locator('textarea:is([aria-label=Conversation] textarea)'), original = await editor.elementHandle(); await editor.focus(); await editor.evaluate(node => node.setSelectionRange(3, 11, 'backward'));
   await page.keyboard.press('Control+Shift+Backspace');
   await wait(() => page.locator('.experience-content').getAttribute('data-openpane-experience').then(value => value === null), 'keyboard local builtin restore');
   assert.deepEqual(await editor.evaluate((node, old) => ({ same: node === old, focused: node === document.activeElement, start: node.selectionStart, end: node.selectionEnd, direction: node.selectionDirection }), original), { same: true, focused: true, start: 3, end: 11, direction: 'backward' });
@@ -341,13 +341,13 @@ test('live text metrics refit a saved multiline composer and Settings restores a
   await rendered(host, await apply(host, base));
   const text = 'First draft line\nSecond draft line';
   await draft(page, text);
-  const editor = await page.locator('#message').elementHandle();
+  const editor = await page.locator('textarea:is([aria-label=Conversation] textarea)').elementHandle();
   const css = '[data-openpane-part="textarea"] { font-size: 24px; line-height: 2; }';
   const value = experienceBundle({ ...base.manifest, css: css });
   await rendered(host, await apply(host, value));
-  assert.equal(await page.locator('#message').evaluate((node, before) => node === before, editor), true);
-  assert.equal(await page.locator('#message').inputValue(), text);
-  assert.equal(await page.locator('#message').evaluate(node => node.scrollHeight <= node.clientHeight + 1), true, 'the new text metrics fit without editing or resizing');
+  assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').evaluate((node, before) => node === before, editor), true);
+  assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').inputValue(), text);
+  assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').evaluate(node => node.scrollHeight <= node.clientHeight + 1), true, 'the new text metrics fit without editing or resizing');
   await route(page, 'Settings').click();
   await page.locator('.settings-panel').getByRole('button', { name: 'Restore OpenPane appearance', exact: true }).click();
   await wait(async () => !(await page.locator('.experience-content').getAttribute('data-openpane-experience')), 'Settings restores the selected experience');

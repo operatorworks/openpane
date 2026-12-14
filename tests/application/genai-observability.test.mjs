@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { CODEX_RUNTIME } from '@openpane/contracts/compatibility';
+import { CODEX_RUNTIME } from '@openpane/contracts/runtimes';
 import { createAgentObservations } from '../../apps/host/build/tsc/agent-observations.js';
 import { readObservabilityConfiguration } from '../../apps/host/build/tsc/observability.js';
 import { attributes, receiver } from './support/observability.mjs';

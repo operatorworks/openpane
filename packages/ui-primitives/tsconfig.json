@@ -1,8 +1,18 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "rootDir": "src", "outDir": "dist", "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["react"], "jsx": "react-jsx"
+    "rootDir": "src",
+    "outDir": "dist",
+    "lib": [
+      "ES2023"
+    ],
+    "types": [
+      "react",
+      "react-native"
+    ],
+    "jsx": "react-jsx"
   },
-  "files": ["src/desktop.tsx"]
+  "files": [
+    "src/native.tsx"
+  ]
 }

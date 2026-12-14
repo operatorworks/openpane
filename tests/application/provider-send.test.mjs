@@ -9,7 +9,7 @@ import { frontendToolsFor } from '@openpane/host/frontend-tools';
 import { createServerExtensions } from '@openpane/host/extensions';
 import { entry } from '../host/extensions/fixtures.mjs';
 import { fixture as hostFixture, scope as hostScope, snapshot, until } from '../host/fixture.mjs';
-import { SERVICE_WIRE_VERSION } from '@openpane/contracts/compatibility';
+import { SERVICE_WIRE_VERSION } from '@openpane/core';
 import { extension, fixture, create, stored, send, unavailable, actualInput, offered, aguiExtension, secret, selected } from './provider-send-fixture.mjs';
 
 test('authenticated send commits exact target before HTTP effect, persists accepted runs for distinct typed models, and emits receipts only', async t => {

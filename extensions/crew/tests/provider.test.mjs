@@ -1286,14 +1286,14 @@ test('browser shows a closed Crew conversation without Stop or an update check, 
     assert.equal(await page.getByText('Observation status unavailable').count(), 0);
   }
   await page.getByRole('status').filter({ hasText: 'Conversation connected' }).first().waitFor();
-  await page.waitForFunction(() => document.querySelector('textarea#message')?.value === 'A draft kept after closure');
+  await page.waitForFunction(() => document.querySelector('textarea:is([aria-label=Conversation] textarea)')?.value === 'A draft kept after closure');
   await page.getByRole('button', { name: /^Harness,/ }).and(page.locator(':enabled')).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Send', exact: true }).isDisabled(), true);
   await page.unroute('**/api/v1');
   await page.reload();
   await open(failed);
   await notice('the provider reported a failure').waitFor();
-  await page.waitForFunction(() => document.querySelector('textarea#message')?.value === 'A draft kept after closure');
+  await page.waitForFunction(() => document.querySelector('textarea:is([aria-label=Conversation] textarea)')?.value === 'A draft kept after closure');
   assert.equal(await page.getByRole('button', { name: 'Send', exact: true }).isDisabled(), true);
   assert.equal(await page.getByRole('button', { name: 'Check for updates', exact: true }).count(), 0);
   assert.equal(remote.calls.filter(call => call.method === 'POST' && call.path.endsWith('/requests')).length, 2);

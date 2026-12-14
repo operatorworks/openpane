@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createConnection } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 
 export const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -109,24 +109,26 @@ export async function revealRecovery(page) {
 
 export async function customRuntime(page, host, selection, breakDefault = false, extra = '', strict = false) {
   const bundled = await build({ stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client';
-    import {WindowApplication} from './apps/desktop/src/application/WindowApplication.tsx';
-    import {WindowRuntime} from './apps/desktop/src/application/window-runtime.ts';
+    import {WindowApplication} from './tests/application/reference-application.jsx';
+    import {WindowRuntime} from './tests/application/reference-ports.mjs';
     import './apps/desktop/src/shell/styles.css';
+    import customizations from 'fixture:customizations';
     function ReplayProbe() { React.useEffect(() => {
       window.strictReplay ??= { setups: 0, cleanups: 0 }; window.strictReplay.setups++;
       return () => { window.strictReplay.cleanups++; };
     }, []); return null; }
     const runtime = new WindowRuntime({role:'browser',capability:'inline'});
-    createRoot(document.getElementById('root')).render(${strict ? '<React.StrictMode><ReplayProbe /><WindowApplication runtime={runtime} /></React.StrictMode>' : '<WindowApplication runtime={runtime} />'});`, resolveDir: root, loader: 'jsx' },
+    createRoot(document.getElementById('root')).render(${strict ? '<React.StrictMode><ReplayProbe /><WindowApplication runtime={runtime} customizations={customizations} /></React.StrictMode>' : '<WindowApplication runtime={runtime} customizations={customizations} />'});`, resolveDir: root, loader: 'jsx' },
     bundle: true, write: false, outfile: 'custom.js', jsx: 'automatic', define: { 'process.env.NODE_ENV': strict ? '"development"' : '"production"' },
     plugins: [{ name: 'custom-runtime-fixture', setup(plugin) {
       if (breakDefault) plugin.onLoad({ filter: /ConversationView\.tsx$/ }, async () => ({
         contents: `import { createElement } from 'react';\n` +
-          (await readFile(join(root, 'apps/desktop/src/application/ConversationView.tsx'), 'utf8')).replace('export function ConversationView(', 'function HealthyConversationView(') +
+          (await readFile(join(root, 'packages/react/src/application/ConversationView.tsx'), 'utf8')).replace('export function ConversationView(', 'function HealthyConversationView(') +
           `\nexport function ConversationView(props) { if (window.failDefault) throw new Error('Default view failed'); return createElement(HealthyConversationView, props); }`, loader: 'tsx' }));
-      plugin.onLoad({ filter: /customization-selection\.ts$/ }, () => ({ contents: `import * as React from 'react';
+      plugin.onResolve({ filter: /^fixture:customizations$/ }, () => ({ path: 'customizations', namespace: 'fixture-customizations' }));
+      plugin.onLoad({ filter: /.*/, namespace: 'fixture-customizations' }, () => ({ contents: `import * as React from 'react';
         const manifest = { namespace: 'fixture', trust: 'full', sdkVersion: '0.14.0', entries: [{ kind: 'desktop', module: './desktop.js' }] };
-        export default [{ manifest, ${selection} }${extra}];`, loader: 'tsx' }));
+        export default [{ manifest, ${selection} }${extra}];`, resolveDir: root, loader: 'tsx' }));
     } }] });
   const css = bundled.outputFiles.find(file => file.path.endsWith('.css'));
   if (css) await page.route('**/custom.css', route => route.fulfill({ contentType: 'text/css', body: css.text }));

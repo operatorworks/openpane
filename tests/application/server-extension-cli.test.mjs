@@ -11,7 +11,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { EXTENSION_SDK_VERSION } from '@openpane/sdk';
-import { CODEX_RUNTIME, SERVICE_WIRE_VERSION } from '@openpane/contracts/compatibility';
+import { CODEX_RUNTIME } from '@openpane/contracts/runtimes';
+import { SERVICE_WIRE_VERSION } from '@openpane/core';
 import { createCrewFixture } from '../extensions/providers/contracts/crew.ts';
 import { setup as setupServerArtifact, extension as artifactExtension, write as writeArtifactSource, resigned } from '../customization/build/server-support.mjs';
 

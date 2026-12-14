@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Button, Text, Surface, TextField, ThemeScope } from '@openpane/ui-primitives/desktop';
-import '@openpane/ui-primitives/styles.css';
+import { Button, Text, Surface, TextField, ThemeScope } from '@openpane/react/primitives';
+import '@openpane/react/styles.css';
 import './fixture.css';
 
 function Workbench() {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { extensionRows, openableRow } from '../../apps/desktop/dist/application/ExtensionsView.js';
+import { extensionRows, openableRow } from '@openpane/react/application/ExtensionsView';
 
 const namespace = 'ledger';
 const customizations = [{ manifest: { namespace } }];

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 import { root, wait } from './browser-support.mjs';
 
 test('builtin paint waits for the application frame after local preferences finish loading', async t => {
   const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
     import React from 'react'; import { createRoot } from 'react-dom/client';
-    import { ExperienceScope } from './apps/desktop/src/application/ExperienceScope.tsx';
+    import {ExperienceScope} from './tests/application/reference-application.jsx';
     const state = { version:1, change:1, selection:{revision:1,deliveryGeneration:1,selected:{kind:'builtin'},previousHealthy:{kind:'builtin'}},bundle:null,envelope:null,transitions:[],fault:null,display:null };
     const snapshot = {deliveryContext:null,state,diagnostic:null,localBuiltin:false,confirmedGeneration:null,displayView:{kind:'none'}};
     window.paints=[];window.failures=[];

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createConversationStore } from '@openpane/client';
-import { ServiceError } from '@openpane/contracts/service';
-import { createFrontendToolGeneration } from '@openpane/sdk/tools';
-import { createFrontendRecovery } from '../../apps/desktop/dist/application/frontend-recovery.js';
-import { createFrontendSends, createGenerationSource } from '../../apps/desktop/dist/application/frontend-sends.js';
-import { createViewLeasePool } from '../../apps/desktop/dist/application/view-leases.js';
+import { createConversationStore } from '@openpane/react/store';
+import { ServiceError } from '@openpane/core';
+import { createFrontendToolGeneration } from '@openpane/react/tools';
+import { createFrontendRecovery } from '@openpane/react/application/frontend-recovery';
+import { createFrontendSends, createGenerationSource } from '@openpane/react/application/frontend-sends';
+import { createViewLeasePool } from '@openpane/react/application/view-leases';
 import { projection, fakePort, deferred, receipt } from '../client/support.mjs';
 
 const scope = { hostId: 'host', conversationId: 'a' };

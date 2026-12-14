@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { canonicalJson } from '@openpane/core';
 import { assertIosArtifactId, assertIosRuntime, iosArtifactIdentityText, parseOptionalIosArtifact } from '@openpane/contracts';
-import { EXTENSION_SDK_VERSION } from '@openpane/contracts/compatibility';
+import { EXTENSION_SDK_VERSION } from '@openpane/core';
+
 
 const digest = text => createHash('sha256').update(text).digest('hex');
 function fixture() {

@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { canonicalJson, DEFAULT_MAX_COMMAND_BYTES, foldDocument } from '@openpane/core';
 import { conversationPreview, parseTranscript, parseTranscriptEvent, transcriptProjection } from '@openpane/core/conversation';
-import { createConversationStore } from '@openpane/client';
+import { createConversationStore } from '@openpane/react/store';
 import { openRecordedHost, recordedInstallation } from '@openpane/host/recorded';
 
 const scope = { hostId: 'recorded-host', conversationId: 'recorded-conversation' };

@@ -59,3 +59,25 @@ test('an abandoned receipt removes the outbox entry, keeps the unsent draft and 
   assert.equal(f.store.getSnapshot().draft, 'original');
   assert.equal(f.port.submitted.length, 1);
 });
+
+
+test('host reconciliation settles its returned receipt without an ordinary receipt read', async () => {
+  const f = fixture();
+  await f.store.setDraft('original');
+  await f.store.send();
+  const [entry] = f.store.getSnapshot().outbox;
+  await f.store.setDraft('newer draft');
+  f.port.receipt = async () => { assert.fail('An ordinary read cannot recover the host'); };
+  let reconciliations = 0;
+  const result = await f.store.refreshReceipt(entry.command.clientCommandId, async id => {
+    reconciliations++;
+    assert.equal(id, entry.command.clientCommandId);
+    return receipt(entry.command, 'completed', 8);
+  });
+  assert.equal(reconciliations, 1);
+  assert.equal(result.state.kind, 'completed');
+  assert.deepEqual(f.store.getSnapshot().outbox, []);
+  assert.equal(f.store.getSnapshot().draft, 'newer draft');
+  assert.equal(f.port.submitted.length, 1);
+  await f.store.dispose();
+});

@@ -1,4 +1,4 @@
-import type { NativeRuntimeIdentity } from './compatibility.js';
+import type { NativeRuntimeIdentity } from '@openpane/core';
 import { hex, nonempty, record } from '@openpane/core/decode';
 
 export interface ArtifactAsset {

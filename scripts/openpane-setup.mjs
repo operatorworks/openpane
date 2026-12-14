@@ -31,7 +31,7 @@ export function parseSetupArgs(args) {
 }
 
 export async function harnessSpecifications() {
-  const { CODEX_RUNTIME, PI_RUNTIME, CLAUDE_SDK_RUNTIMES } = await import('../packages/contracts/src/compatibility.ts');
+  const { CODEX_RUNTIME, PI_RUNTIME, CLAUDE_SDK_RUNTIMES } = await import('../packages/contracts/src/runtimes.ts');
   if (Object.values(CLAUDE_SDK_RUNTIMES).some(runtime => runtime.version !== claudeCli.sdkVersion)) {
     throw new Error('Harness installation pins need to be updated for the current runtime contracts.');
   }

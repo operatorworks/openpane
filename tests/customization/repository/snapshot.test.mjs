@@ -1,4 +1,4 @@
-import { EXTENSION_SDK_VERSION } from '@openpane/contracts/compatibility';
+import { EXTENSION_SDK_VERSION } from '@openpane/core';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';

@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { UiStore } from '../../apps/host/build/tsc/ui-store.js';
 import { parseUiRequest } from '../../apps/host/build/tsc/ui-protocol.js';
-import { UiConnection } from '../../apps/desktop/dist/application/ui-connection.js';
-import { ChildUiConnection } from '../../apps/desktop/dist/application/native-ui-relay.js';
+import { UiConnection } from './reference-ports.mjs';
+import { ChildUiConnection } from '@openpane/react/application/native-ui-relay';
 
 const state = { version: 1, change: 1, selection: { revision: 0, deliveryGeneration: 0, selected: { kind: 'builtin' }, previousHealthy: { kind: 'builtin' } }, bundle: null, envelope: null, transitions: [], fault: null, display: null };
 const scope = { hostId: 'host', conversationId: 'chat' };

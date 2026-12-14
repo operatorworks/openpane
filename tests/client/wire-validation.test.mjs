@@ -98,7 +98,7 @@ test('extension-call requests and every result kind round-trip with exact keys a
 
 test('metadata requires sorted extension descriptors without origins or credentials', async () => {
   const { parseServiceResponse } = await import('@openpane/contracts/service');
-  const { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION } = await import('@openpane/contracts/compatibility');
+  const { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION } = await import('@openpane/core');
   const metadata = extensions => ({ hostId: 'host', principalId: 'principal', agents: [], defaultAgentId: null, extensions,
     compatibility: { wireVersion: SERVICE_WIRE_VERSION, extensionSdkVersion: EXTENSION_SDK_VERSION, nativeRuntime: null,
       desiredGitRevision: 'r', appliedArtifact: { artifactId: 'a', gitRevision: 'r' } } });

@@ -9,7 +9,7 @@ import { fixture, tarball, write } from './preparation-support.mjs';
 test('locked CommonJS dependencies bundle static nested require calls', { timeout: 30_000 }, async t => {
   const f = await fixture(t), repo = await f.repository('commonjs');
   const dependency = await tarball(f, repo, 'value', '1.0.0', { type: 'commonjs' }, {
-    'index.js': "module.exports = { value: require('./nested.cjs'), dual: require('dual'), state: require('react').useState, sdk: require('@openpane/sdk').checkExtensionEntrypoint, create: require('@openpane/sdk/tools').createFrontendToolGeneration };",
+    'index.js': "module.exports = { value: require('./nested.cjs'), dual: require('dual'), state: require('react').useState, sdk: require('@openpane/sdk').checkExtensionEntrypoint, create: require('@openpane/react/tools').createFrontendToolGeneration };",
     'nested.cjs': "function value() { return new.target; } module.exports = 'committed CommonJS value';",
   });
   const dual = await tarball(f, repo, 'dual', '1.0.0', { exports: { import: './esm.js', require: './cjs.cjs' } }, {
@@ -28,7 +28,7 @@ test('locked CommonJS dependencies bundle static nested require calls', { timeou
   });
   await write(repo.directory, 'index.ts', `import value from 'value'; import dual from 'dual';
     import {useState} from 'react'; import {checkExtensionEntrypoint} from '@openpane/sdk';
-    import {createFrontendToolGeneration} from '@openpane/sdk/tools';
+    import {createFrontendToolGeneration} from '@openpane/react/tools';
     if(value.value !== 'committed CommonJS value' || value.dual !== 'require branch' || dual !== 'import branch' || value.state !== useState || value.sdk !== checkExtensionEntrypoint || value.create !== createFrontendToolGeneration || !import.meta.url) throw new Error('Incorrect CommonJS value');
     export default {kind:'desktop',sdkVersion:'0.14.0',activate(){return {modules:[],value,dispose(){}}}};`);
   const out = join(f.root, 'artifact');

@@ -1,5 +1,5 @@
 import { DisplayActions } from './ui-display-actions.js';
-import { ServiceError } from '@openpane/contracts/service';
+import { ServiceError } from '@openpane/core';
 import type { ServiceRequest } from '@openpane/contracts/service';
 import { DatabaseSync } from 'node:sqlite';
 import { chmodSync, lstatSync, openSync, closeSync, constants, statSync } from 'node:fs';

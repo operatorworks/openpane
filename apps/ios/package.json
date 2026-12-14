@@ -21,9 +21,9 @@
     "@openpane/sdk": "0.0.0",
     "react": "19.3.1",
     "react-native": "0.86.0",
-    "@openpane/theme": "0.0.0",
     "@openpane/ui-primitives": "0.0.0",
-    "@openpane/core": "0.0.0"
+    "@openpane/core": "0.0.0",
+    "@openpane/react": "0.0.0"
   },
   "devDependencies": {
     "@types/react": "19.3.0"

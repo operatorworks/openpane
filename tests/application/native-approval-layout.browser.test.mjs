@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 import { join } from 'node:path';
 import { readExperienceDirectory, scopeExperienceCss } from '../../apps/host/build/tsc/experience-bundle.js';
@@ -10,11 +10,11 @@ for (const viewport of [{ width: 640, height: 720 }, { width: 360, height: 480 }
   const experience = await readExperienceDirectory(join(root, 'examples/experiences/messenger-2002'));
   const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
     import React from 'react'; import {createRoot} from 'react-dom/client';
-    import {ThemeScope} from '@openpane/ui-primitives/desktop';
-    import {ConversationView} from './apps/desktop/src/application/ConversationView.tsx';
-    import {VisualContext} from './apps/desktop/src/application/experience-state.ts';
-    import './apps/desktop/src/application/application.css';
-    import './apps/desktop/src/application/experience.css';
+    import {ThemeScope} from '@openpane/react/primitives';
+    import { ConversationView, fixtureCapabilities } from './tests/application/reference-conversation.jsx';
+    import {VisualContext} from './packages/react/src/application/experience-state.ts';
+    import './packages/react/src/application/application.css';
+    import './packages/react/src/application/experience.css';
     import './apps/desktop/src/shell/styles.css';
     const experience = ${JSON.stringify(experience)}, scope = {hostId:'host',conversationId:'approval'}, listeners = new Set();
     window.approved=[];
@@ -22,8 +22,9 @@ for (const viewport of [{ width: 640, height: 720 }, { width: 360, height: 480 }
     const store={getSnapshot:()=>view,subscribe(listener){listeners.add(listener);return()=>listeners.delete(listener);},
       async approve(id,choice){window.approved.push([id,choice]);view={...view,document:{...view.document,decisions:{}}};for(const listener of listeners)listener();},async setDraft(draft){view={...view,draft};for(const listener of listeners)listener();}};
     const active={scope,viewId:'view',store,agent:{label:'Codex',imageInput:{kind:'unsupported',reason:'Text-only verification'},commands:['send','approve','cancel'],availability:{kind:'ready'}}};
-    const actions={async submit(operation){return operation();},commands:{}};
-    createRoot(document.getElementById('root')).render(<div className="experience-frame"><div className="experience-content" data-openpane-experience={experience.digest}>
+    const actions = { capabilities: fixtureCapabilities,async submit(operation){return operation();},commands:{}};
+    const root = createRoot(document.getElementById('root'));
+    const render = () => root.render(<div className="experience-frame"><div className="experience-content" data-openpane-experience={experience.digest}>
       <VisualContext value={experience}><ThemeScope appearance="dark" variants={{light:experience.manifest.theme.light,dark:experience.manifest.theme.dark}} className="application-chat-window">
         <header className="application-chat-header"><h1>Native chat</h1><button>New chat</button></header>
         <details className="window-recovery"><summary>Chat requests · 0 pending</summary></details>
@@ -31,6 +32,8 @@ for (const viewport of [{ width: 640, height: 720 }, { width: 360, height: 480 }
         <footer>Conversation connected</footer>
       </ThemeScope></VisualContext>
     </div><ThemeScope className="experience-recovery"><button>Restore OpenPane appearance</button></ThemeScope></div>);
+    render();
+    window.approvalCapability = denied => { actions.capabilities = denied ? { ...fixtureCapabilities, decide: { kind: 'denied', reason: 'Approval authority denied' } } : fixtureCapabilities; render(); };
   ` }, bundle: true, write: false, outfile: 'approval.js', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' } });
   const browser = await chromium.launch(); t.after(() => browser.close());
   const page = await browser.newPage({ viewport });
@@ -54,6 +57,11 @@ for (const viewport of [{ width: 640, height: 720 }, { width: 360, height: 480 }
   const editor=page.getByRole('textbox',{name:'Message',exact:true}), original=await editor.elementHandle();
   assert.ok(await editor.evaluate(node=>{const r=node.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}));
   assert.ok(await page.getByRole('button',{name:'Restore OpenPane appearance'}).evaluate(node=>node.getBoundingClientRect().bottom<=innerHeight));
+  await page.evaluate(() => window.approvalCapability(true));
+  await page.getByText('Approval authority denied', { exact: true }).waitFor();
+  for (const choice of await approval.getByRole('button').all()) assert.equal(await choice.isEnabled(), false);
+  await page.evaluate(() => window.approvalCapability(false));
+  await page.waitForFunction(() => !document.querySelector('[aria-label="Approval required"] button').disabled);
   await allow.press('Enter'); await approval.waitFor({state:'detached'});
   assert.deepEqual(await page.evaluate(()=>window.approved),[['pending','accept']]);
   assert.equal(await editor.inputValue(),'Preserved unsent draft');

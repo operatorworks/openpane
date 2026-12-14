@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -9,7 +9,7 @@ test('recovery UI keeps live pending commands distinct from retained unknown int
   const bundle = await build({ stdin: { contents: `import React from 'react';
     import { createRoot } from 'react-dom/client';
     import { flushSync } from 'react-dom';
-    import { ConversationView } from './apps/desktop/src/application/ConversationView.tsx';
+    import { ConversationView, fixtureCapabilities } from './tests/application/reference-conversation.jsx';
     const scope = { hostId: 'host', conversationId: 'conversation' };
     const own = { version: 1, scope, clientCommandId: 'own-original', body: { kind: 'send', text: 'Saved original text' } };
     const foreign = { scope, clientCommandId: 'foreign-pending', hostOperationId: 'operation', sequence: 1, state: { kind: 'pending' } };
@@ -28,9 +28,10 @@ test('recovery UI keeps live pending commands distinct from retained unknown int
     const active = { scope, store, agent: { imageInput: { kind: 'unsupported', reason: 'This model cannot read images.' }, commands: ['send', 'cancel', 'approve'], availability: { kind: 'ready' } } };
     globalThis.checked = []; globalThis.abandoned = [];
     let storageFailure = '';
-    const actions = { reconcile: async id => globalThis.checked.push(id), abandon: async id => globalThis.abandoned.push(id) };
+    const actions = { capabilities: fixtureCapabilities, reconcile: async id => globalThis.checked.push(id), abandon: async id => globalThis.abandoned.push(id) };
     const root = createRoot(document.getElementById('root'));
     globalThis.renderRecovery = (busy, submitting = []) => { view = { ...view, submitting }; flushSync(() => root.render(<ConversationView actions={actions} active={active} enabled={!busy && !storageFailure} storageFailure={storageFailure} />)); };
+    globalThis.denyStatus = denied => { actions.capabilities = denied ? {...fixtureCapabilities,status:{kind:'denied',reason:'Receipt lookup denied'}} : fixtureCapabilities; globalThis.renderRecovery(false); };
     globalThis.storageUnavailable = () => { storageFailure = 'Storage unavailable'; globalThis.renderRecovery(false); };
     globalThis.savedCommand = own;
     globalThis.renderRecovery(true, [own.clientCommandId, ownCancel.clientCommandId]);`, resolveDir: root, loader: 'jsx' },
@@ -69,6 +70,10 @@ test('recovery UI keeps live pending commands distinct from retained unknown int
   assert.deepEqual(await page.evaluate(() => globalThis.savedCommand), {
     version: 1, scope: { hostId: 'host', conversationId: 'conversation' }, clientCommandId: 'own-original', body: { kind: 'send', text: 'Saved original text' },
   });
+  await page.evaluate(() => globalThis.denyStatus(true));
+  for (const button of await page.getByRole('button', {name:/Reconcile command|Check pending command/}).all()) assert.equal(await button.isDisabled(), true);
+  assert.equal(await pendingSection.getByRole('button', {name:'Stop waiting',exact:true}).isEnabled(), true);
+  await page.evaluate(() => globalThis.denyStatus(false));
   const message = page.getByRole('textbox', { name: 'Message', exact: true });
   const send = page.getByRole('button', { name: 'Send', exact: true });
   await message.fill('Keep this unsaved text');
@@ -101,7 +106,7 @@ test(`${agent} Stop follows the persisted run, guards rapid clicks, preserves dr
   const bundle = await build({ stdin: { contents: `import React from 'react';
     import { createRoot } from 'react-dom/client';
     import { flushSync } from 'react-dom';
-    import { ConversationView } from './apps/desktop/src/application/ConversationView.tsx';
+    import { ConversationView, fixtureCapabilities } from './tests/application/reference-conversation.jsx';
     const scope = { hostId: 'host', conversationId: 'original' };
     let view = { submitting: [], draft: 'Follow-up draft', outbox: [], connection: { kind: 'connected' }, cursor: 1,
       document: { domain: { messages: [], currentRun: { kind: 'running', runId: 'exact-native-run' } }, decisions: {}, receipts: {} } };
@@ -118,7 +123,7 @@ test(`${agent} Stop follows the persisted run, guards rapid clicks, preserves dr
         throw new Error('Reply lost');
       }, async retry(id) { globalThis.retries.push(id); return { kind: 'rejected', reason: 'Unknown result' }; } };
     let active = { scope, store, agent: { imageInput: { kind: 'unsupported', reason: 'This model cannot read images.' }, commands: ['send', 'cancel', 'approve'], availability: { kind: 'ready' } } };
-    const actions = { async submit(operation) { await new Promise(resolve => globalThis.operations.push(async () => { try { await operation(); } catch {} resolve(); })); }, async reconcile() {} };
+    const actions = { capabilities: fixtureCapabilities, async submit(operation) { await new Promise(resolve => globalThis.operations.push(async () => { try { await operation(); } catch {} resolve(); })); }, async reconcile() {} };
     let root;
     const render = () => flushSync(() => root.render(<ConversationView actions={actions} active={active} enabled={true} storageFailure="" agent=${JSON.stringify(agent)} />));
     globalThis.remount = () => { if (root) flushSync(() => root.unmount()); root = createRoot(document.getElementById('root')); render(); };

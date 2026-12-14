@@ -1,11 +1,13 @@
 import { IMAGE_TRANSFER_MAX_BYTES } from '@openpane/core/image';
 import { utf8Bytes } from '@openpane/core/decode';
 import { record, identifier, count } from '@openpane/core/decode';
-import { parseServiceRequest, ServiceError } from '@openpane/contracts/service';
+import { parseServiceRequest } from '@openpane/contracts/service';
+import { ServiceError } from '@openpane/core';
 import type { ServiceConnection, ServiceRequest } from '@openpane/contracts/service';
 import { transcriptProjection } from '@openpane/core/conversation';
-import { createServiceConnection, ServiceConnectionLost } from './service-engine.js';
-import type { ServiceConnectionOptions } from './service-engine.js';
+import { createServiceConnection } from './service-engine.js';
+import { ServiceConnectionLost } from '@openpane/core';
+import type { ServiceConnectionOptions } from '@openpane/core';
 
 export type MacAccess = { readonly observation: string };
 export type MacNativeInvoke = (command: { readonly kind: 'connect' } | {

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createConversationStore } from '@openpane/client';
-import { createFrontendToolGeneration } from '@openpane/sdk/tools';
-import { createFrontendSends, createGenerationSource } from '../../apps/desktop/dist/application/frontend-sends.js';
+import { createConversationStore } from '@openpane/react/store';
+import { createFrontendToolGeneration } from '@openpane/react/tools';
+import { createFrontendSends, createGenerationSource } from '@openpane/react/application/frontend-sends';
 import { scope, projection, storage, fakePort, deferred } from '../client/support.mjs';
 
 async function fixture(t) {

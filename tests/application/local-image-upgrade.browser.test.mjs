@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
+import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -17,8 +17,8 @@ for (const expected of provenance.fixtureCases) test(`released ${expected.kind} 
   assert.equal(sha256(readFileSync(new URL('selected-image.png', directory))), expected.byteSha256);
   const captured = JSON.parse(source);
   const bundle = await build({ stdin: { contents: `
-    import { BrowserViewStorage } from './apps/desktop/src/application/browser-storage.ts';
-    import { createConversationStore } from '@openpane/client';
+    import { BrowserViewStorage } from './packages/react/src/application/browser-storage.ts';
+    import { createConversationStore } from '@openpane/react/store';
     import { transcriptProjection } from '@openpane/core/conversation';
     Object.assign(globalThis, { BrowserViewStorage, createConversationStore, transcriptProjection });
   `, resolveDir: root }, bundle: true, write: false, format: 'iife' });

@@ -11,10 +11,10 @@ OpenPane owns conversation coordination and customization deployment. It consume
 | `@openpane/contracts` | Local service wire contracts and provider/native artifact identities | ES2023 only |
 | `@openpane/protocol` | Published AG-UI SDK types, construction enum and availability declarations | ES2023 only |
 | `@openpane/sdk` | Full-trust extension manifests and public backend provider contracts | ES2023 only |
-| `@openpane/sdk/react` | Conversation-scoped React module contracts | React, without DOM |
+| `@openpane/react/sdk` | Conversation-scoped React module contracts | React, without DOM |
 | `@openpane/core/tokens` | Semantic tokens and inherited theme resolution | ES2023 only |
-| `@openpane/theme/react` | Shared theme context | React, without DOM |
-| `@openpane/ui-primitives/desktop` | DOM controls and system theme scope | React and DOM |
+| `@openpane/react/theme` | Shared theme context | React, without DOM |
+| `@openpane/react/primitives` | DOM controls and system theme scope | React and DOM |
 | `@openpane/ui-primitives/native` | React Native controls | React Native, without DOM |
 | `@openpane/host` | Public Switchboard consumption boundary | Node |
 | `@openpane/host/frontend-tools` | Durable frontend-call coordination on an existing local host handle | Node, without DOM |

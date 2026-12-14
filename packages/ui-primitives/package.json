@@ -4,31 +4,24 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./desktop": {
-      "types": "./dist/desktop.d.ts",
-      "import": "./dist/desktop.js"
-    },
     "./native": {
       "types": "./dist/native.d.ts",
       "import": "./dist/native.js"
-    },
-    "./styles.css": "./src/styles.css"
+    }
   },
   "files": [
-    "dist",
-    "src/styles.css",
-    "src/generated/default-colors.css"
+    "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && tsc -p tsconfig.native.json",
-    "check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.native.json --noEmit"
+    "build": "tsc -p tsconfig.native.json",
+    "check": "tsc -p tsconfig.native.json --noEmit"
   },
   "dependencies": {
-    "@openpane/theme": "0.0.0",
-    "@openpane/core": "0.0.0"
+    "@openpane/core": "0.0.0",
+    "@openpane/react": "0.0.0"
   },
   "peerDependencies": {
-    "react": "^19.3.0",
+    "react": "19.3.1",
     "react-native": "0.86.0"
   },
   "peerDependenciesMeta": {

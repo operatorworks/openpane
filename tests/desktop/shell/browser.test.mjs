@@ -83,7 +83,7 @@ test('production desktop renders disconnected, follows appearance, and reloads',
 async function serveFixture(t, entry) {
   const fixture = await build({
     entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
-    outfile: 'fixture.js', bundle: true, write: false, jsx: 'automatic',
+    outfile: 'fixture.js', bundle: true, write: false, jsx: 'automatic', loader: { '.png': 'dataurl' },
     define: { 'process.env.NODE_ENV': '"production"' },
   });
   const assets = new Map(fixture.outputFiles.map((file) => [file.path.endsWith('.css') ? '/fixture.css' : '/fixture.js', file.contents]));

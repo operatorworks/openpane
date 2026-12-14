@@ -4,7 +4,7 @@ import { canonicalJson } from '@openpane/core';
 import { createHash } from 'node:crypto';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
-import { createFrontendToolGeneration, retainFrontendTools } from '@openpane/sdk/tools';
+import { createFrontendToolGeneration, retainFrontendTools } from '@openpane/react/tools';
 import { DatabaseSync } from 'node:sqlite';
 import { createProviderRegistry } from '@openpane/host';
 import { frontendToolsFor } from '@openpane/host/frontend-tools';

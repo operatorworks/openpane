@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { CODEX_RUNTIME } from '@openpane/contracts/compatibility';
+import { CODEX_RUNTIME } from '@openpane/contracts/runtimes';
 import { parseLaunchArgs, assertPortAvailable } from '../../scripts/openpane-launch.mjs';
 import { bootstrapScript, distribution, profileFor, shellQuote } from '../../scripts/openpane-runtime.mjs';
 

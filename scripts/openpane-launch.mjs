@@ -261,7 +261,7 @@ export async function launch(options) {
     if (options.kind === 'existing') { await open(options.url); return; }
     const [host, browser] = await Promise.all(['apps/host/dist/artifact.json', 'apps/desktop/web-dist-browser/artifact.json'].map(async path => JSON.parse(await readFile(join(root, path), 'utf8'))));
     checkArtifacts(host, browser, nodeVersion);
-    const { CODEX_RUNTIME } = await import('@openpane/contracts/compatibility');
+    const { CODEX_RUNTIME } = await import('@openpane/contracts/runtimes');
     const setupScript = bootstrapScript(nodeVersion, options.agent, CODEX_RUNTIME.version);
     const setupOutput = options.kind === 'ssh'
       ? await run('ssh', [...sshOptions, options.destination, 'sh -s'], lifecycle, setupScript)

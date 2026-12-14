@@ -19,7 +19,7 @@ let result = { passed: false, error: 'Native Home probe did not finish' };
 const cleanupResults = [];
 try {
   const host = await fixture({ after(close) { cleanups.push(close); } });
-  const bundle = await build({ absWorkingDir: root, entryPoints: ['tests/desktop/experience-probe/home-window.jsx'], outfile: 'home.js', bundle: true, write: false, jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' } });
+  const bundle = await build({ absWorkingDir: root, entryPoints: ['tests/desktop/experience-probe/home-window.jsx'], outfile: 'home.js', bundle: true, write: false, jsx: 'automatic', loader: { '.png': 'dataurl' }, define: { 'process.env.NODE_ENV': '"production"' } });
   const javascript = bundle.outputFiles.find(file => file.path.endsWith('.js')).contents, css = bundle.outputFiles.find(file => file.path.endsWith('.css')).contents;
   await writeFile(join(evidence, 'home.js'), javascript); await writeFile(join(evidence, 'home.css'), css);
   let finish;

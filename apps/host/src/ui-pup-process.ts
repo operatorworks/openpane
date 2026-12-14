@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 import { spawn } from 'node:child_process';
+import { readFile, readdir } from 'node:fs/promises';
 import { PUP_GUARDIAN, PUP_LAUNCHER } from './ui-pup-guardian.js';
-type DisplayQueryFailure = 'pup-unavailable' | 'pup-failed' | 'pup-timeout' | 'pup-output-limit' | 'invalid-response' | 'cancelled';
+type DisplayQueryFailure = 'pup-unavailable' | 'pup-failed' | 'pup-timeout' | 'pup-output-limit' | 'invalid-response' | 'cancelled' | 'pup-cleanup-pending';
 import { UiRefusal } from './ui-protocol.js';
 import { record } from '@openpane/core/decode';
 
@@ -9,13 +12,101 @@ function pupEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(environment).filter(([name]) => PUP_EXECUTION_ENVIRONMENT.has(name) || /^(?:DD_|PUP_|LC_)/.test(name)));
 }
 
+/** SIGKILL delivery is asynchronous. Do not expose retry while the owned
+ * process group is still draining after its guardian has died. Keep this
+ * grace period bounded if the OS cannot complete SIGKILL delivery. */
+async function scanKilledGroup(group: number, deadline: number, leaderStart: string | null, signal: AbortSignal): Promise<boolean> {
+  while (!signal.aborted && Date.now() < deadline) {
+    try { process.kill(process.platform === 'win32' ? group : -group, 0); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') return true; }
+    if (process.platform === 'linux') {
+      try {
+        if (leaderStart !== null) {
+          try {
+            const stat = await readFile(`/proc/${group}/stat`, 'utf8');
+            const start = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+            // A different leader can acquire this PGID only after the old group is gone.
+            if (start && start !== leaderStart) return true;
+          } catch { /* Missing leader does not prove that its helpers departed. */ }
+        }
+        if (signal.aborted) return false;
+        let liveOrUnknown = false;
+        for (const pid of (await readdir('/proc')).filter(name => /^\d+$/.test(name))) {
+          if (signal.aborted || Date.now() >= deadline) return false;
+          try {
+            const stat = await readFile(`/proc/${pid}/stat`, 'utf8');
+            const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+            if (Number(fields[2]) === group && fields[0] !== 'Z') { liveOrUnknown = true; break; }
+          } catch (error) {
+            if (!['ENOENT', 'ESRCH'].includes((error as NodeJS.ErrnoException).code ?? '')) { liveOrUnknown = true; break; }
+          }
+        }
+        if (!liveOrUnknown) return true;
+      } catch { /* An inconclusive procfs scan cannot prove group departure. */ }
+    }
+    await delay(10, undefined, { signal }).catch(() => {});
+  }
+  return false;
+}
+
+export async function drainKilledGroup(group: number, budgetMs = 1500, leaderStart: string | null = null, signal?: AbortSignal): Promise<boolean> {
+  const work = new AbortController();
+  const abort = () => work.abort();
+  signal?.addEventListener('abort', abort, { once: true });
+  if (signal?.aborted) work.abort();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let interrupted = () => {};
+  const cancellation = new Promise<false>(resolve => {
+    interrupted = () => resolve(false);
+    work.signal.addEventListener('abort', interrupted, { once: true });
+    if (work.signal.aborted) interrupted();
+    timer = setTimeout(abort, budgetMs);
+  });
+  try { return await Promise.race([scanKilledGroup(group, Date.now() + budgetMs, leaderStart, work.signal), cancellation]); }
+  finally { work.abort(); clearTimeout(timer); signal?.removeEventListener('abort', abort); work.signal.removeEventListener('abort', interrupted); }
+}
+/** Recheck immediately before each fallback signal. A missing leader can still
+ * have surviving helpers; a different start time proves this group is foreign. */
+function killOwnedGroup(group: number, leaderStart: string | null): void {
+  if (process.platform === 'linux' && leaderStart !== null) {
+    try {
+      const stat = readFileSync(`/proc/${group}/stat`, 'utf8');
+      const start = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+      if (start && start !== leaderStart) return;
+    } catch { /* The original leader may have exited before its helpers. */ }
+  }
+  try { process.kill(process.platform === 'win32' ? group : -group, 'SIGKILL'); } catch {}
+}
+const pendingGroups = new Map<number, string | null>();
+
 export type PupProcessResult = { readonly kind: 'completed'; readonly stdout: string } | { readonly kind: 'failed'; readonly reason: DisplayQueryFailure };
 export async function runPup(executable: string, args: readonly string[], options: {
   readonly signal: AbortSignal; readonly env?: NodeJS.ProcessEnv; readonly timeoutMs?: number; readonly stdoutBytes?: number; readonly deadlineMs?: number;
 }): Promise<PupProcessResult> {
   if (options.signal.aborted) return { kind: 'failed', reason: 'cancelled' };
-  const stdoutBytes = options.stdoutBytes ?? 2 * 1024 * 1024;
   const deadlineMs = Math.min(Date.now() + (options.timeoutMs ?? 30000), options.deadlineMs ?? Number.MAX_SAFE_INTEGER);
+  for (const [group, leaderStart] of pendingGroups) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let abort = () => {};
+    const interruption = new Promise<'cancelled' | 'pup-timeout'>(resolve => {
+      abort = () => resolve('cancelled');
+      options.signal.addEventListener('abort', abort, { once: true });
+      if (options.signal.aborted) abort();
+      timer = setTimeout(() => resolve('pup-timeout'), Math.max(0, deadlineMs - Date.now()));
+    });
+    const drain = new AbortController();
+    let drained: boolean | 'cancelled' | 'pup-timeout';
+    try { drained = await Promise.race([drainKilledGroup(group, Math.min(1500, Math.max(0, deadlineMs - Date.now())), leaderStart, drain.signal), interruption]); }
+    finally { drain.abort(); clearTimeout(timer); options.signal.removeEventListener('abort', abort); }
+    if (options.signal.aborted) return { kind: 'failed', reason: 'cancelled' };
+    if (typeof drained === 'string') return { kind: 'failed', reason: drained };
+    if (Date.now() >= deadlineMs) return { kind: 'failed', reason: 'pup-timeout' };
+    if (!drained) return { kind: 'failed', reason: 'pup-cleanup-pending' };
+    pendingGroups.delete(group);
+  }
+  if (options.signal.aborted) return { kind: 'failed', reason: 'cancelled' };
+  if (Date.now() >= deadlineMs) return { kind: 'failed', reason: 'pup-timeout' };
+  const stdoutBytes = options.stdoutBytes ?? 2 * 1024 * 1024;
   return new Promise(resolve => {
     const chunks: Buffer[] = [];
     let failure: DisplayQueryFailure | null = null, bytes = 0;
@@ -26,12 +117,12 @@ export async function runPup(executable: string, args: readonly string[], option
     try { guardian = start(); } catch { resolve({ kind: 'failed', reason: 'pup-unavailable' }); return; }
     const input = guardian.stdin, output = guardian.stdout, errorOutput = guardian.stderr;
     if (!input || !output || !errorOutput) { guardian.kill('SIGKILL'); resolve({ kind: 'failed', reason: 'pup-unavailable' }); return; }
-    let processGroup: number | null = null, announcement = '';
+    let processGroup: number | null = null, leaderStart: string | null = null, announcement = '';
     let cancellationDeadline: ReturnType<typeof setTimeout> | undefined, forced = false;
     const terminate = () => {
       forced = true; failure ??= 'pup-timeout';
       if (processGroup !== null) {
-        try { process.kill(process.platform === 'win32' ? processGroup : -processGroup, 'SIGKILL'); } catch {}
+        killOwnedGroup(processGroup, leaderStart);
       }
       guardian.kill('SIGKILL');
     };
@@ -50,7 +141,14 @@ export async function runPup(executable: string, args: readonly string[], option
       const pid = Number(announcement.trim());
       if (!/^\d+\n$/.test(announcement) || !Number.isSafeInteger(pid) || pid <= 0) { stop('pup-unavailable'); return; }
       processGroup = pid;
-      if (!failure && !forced && !options.signal.aborted && process.platform !== 'win32') input.write('start');
+      const authorize = () => { if (!failure && !forced && !options.signal.aborted && process.platform !== 'win32') input.write('start'); };
+      if (process.platform === 'linux') {
+        // Capture the leader identity while the launcher still waits for authorization.
+        void readFile(`/proc/${pid}/stat`, 'utf8').then(stat => {
+          leaderStart = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19] ?? null;
+          authorize();
+        }, () => authorize());
+      } else authorize();
     });
     const abort = () => stop('cancelled');
     options.signal.addEventListener('abort', abort, { once: true });
@@ -64,13 +162,20 @@ export async function runPup(executable: string, args: readonly string[], option
     });
     output.on('error', () => stop('pup-failed'));
     guardian.once('error', () => { failure ??= 'pup-unavailable'; });
-    guardian.once('close', (code, killedBy) => {
+    guardian.once('close', async (code, killedBy) => {
       options.signal.removeEventListener('abort', abort);
       clearTimeout(executionDeadline); clearTimeout(cancellationDeadline);
-      if (processGroup !== null && (killedBy !== null || code === null || ![0, 10, 11, 12, 13, 14].includes(code))) {
-        try { process.kill(process.platform === 'win32' ? processGroup : -processGroup, 'SIGKILL'); } catch {}
-      }
       const failures: Readonly<Record<number, DisplayQueryFailure>> = { 10: 'pup-unavailable', 11: 'pup-failed', 12: 'pup-timeout', 13: 'pup-output-limit', 14: 'cancelled' };
+      if (processGroup !== null) {
+        pendingGroups.set(processGroup, leaderStart);
+        if (killedBy !== null || code === null || code !== 0 && !Object.hasOwn(failures, code)) {
+          killOwnedGroup(processGroup, leaderStart);
+        }
+        if (!await drainKilledGroup(processGroup, 1500, leaderStart).catch(() => false)) {
+          resolve({ kind: 'failed', reason: 'pup-cleanup-pending' }); return;
+        }
+        pendingGroups.delete(processGroup);
+      }
       failure ??= code === 0 && killedBy === null ? null : code === null ? 'pup-failed' : failures[code] ?? 'pup-failed';
       if (failure) { resolve({ kind: 'failed', reason: failure }); return; }
       try { resolve({ kind: 'completed', stdout: new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)) }); }

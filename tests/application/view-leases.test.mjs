@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {spawnSync} from 'node:child_process';
-import { createConversationStore } from '@openpane/client';
-import { createViewLeasePool } from '../../apps/desktop/dist/application/view-leases.js';
+import { createConversationStore } from '@openpane/react/store';
+import { createViewLeasePool } from '@openpane/react/application/view-leases';
 import { deferred, fakePort, projection, scope, storage } from '../client/support.mjs';
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -123,7 +123,7 @@ test('disposal waits for an acquired physical owner to finish opening and releas
 });
 
 test('ignored recovery release handles cleanup rejection while disposal still reports it', () => {
-  const source = `import {createViewLeasePool} from ${JSON.stringify(new URL('../../apps/desktop/dist/application/view-leases.js',import.meta.url).href)};
+  const source = `import {createViewLeasePool} from ${JSON.stringify(import.meta.resolve('@openpane/react/application/view-leases'))};
     const unhandled=[];process.on('unhandledRejection',error=>unhandled.push(error.message));
     const pool=createViewLeasePool({createStore(){return{ready:Promise.resolve(),dispose(){return Promise.reject(Error('Final recovery flush failed'));}};},failed(){}});
     const view=pool.adopt({viewId:'recovery-view',close(){}}),held=await pool.recovery(view,{hostId:'host',conversationId:'recovery'});

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFrontendToolGeneration } from '@openpane/sdk/tools';
-import { createConversationStore } from '@openpane/client';
-import { createFrontendSends, createGenerationSource } from '../../apps/desktop/dist/application/frontend-sends.js';
+import { createFrontendToolGeneration } from '@openpane/react/tools';
+import { createConversationStore } from '@openpane/react/store';
+import { createFrontendSends, createGenerationSource } from '@openpane/react/application/frontend-sends';
 import { scope, projection, storage, fakePort, deferred, receipt } from '../client/support.mjs';
 
 const recoveryPass = () => ({ failed(error) { throw error; }, current: () => true, signal: new AbortController().signal });

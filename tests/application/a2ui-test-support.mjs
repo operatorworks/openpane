@@ -22,7 +22,7 @@ export async function qualifySurfaceUpdate(host, page) {
   await region.getByText('Agent surface', { exact: true }).waitFor();
   const field = region.getByRole('textbox', { name: 'Name' });
   await field.fill('Draft in the surface');
-  const editor = page.locator('.conversation-panel:visible #message'), original = await editor.elementHandle();
+  const editor = page.locator('.conversation-panel:visible textarea:is([aria-label=Conversation] textarea)'), original = await editor.elementHandle();
   await publish(1, [update('extension-chat', '/title', 'Updated surface')]);
   await region.getByText('Updated surface', { exact: true }).waitFor();
   assert.equal(await region.locator('[data-a2ui-surface]').count(), 1);

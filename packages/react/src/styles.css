@@ -1,0 +1,7 @@
+@layer openpane-foundation, openpane-application, openpane-authored;
+@import './primitives/styles.css' layer(openpane-foundation);
+@import './shell/styles.css';
+@import './application/application.css';
+@import './application/experience.css';
+@import './shell/home.css';
+@import './application/a2ui/surface.css' layer(openpane-application);
