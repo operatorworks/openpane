@@ -255,7 +255,8 @@ async function observeGuardian(t, holdLaunch = false) {
       guardian = child;
       child.stdio[3]?.on('data', chunk => {
         ownership += chunk.toString('ascii');
-        if (/^\d+\n$/.test(ownership) && Number.isSafeInteger(Number(ownership)) && Number(ownership)>0) launcherPid = Number(ownership);
+        const match = /^(\d+)(?: \d+)?\n$/.exec(ownership);
+        if (match && Number.isSafeInteger(Number(match[1])) && Number(match[1]) > 0) launcherPid = Number(match[1]);
       });
       if (holdLaunch) {
         const write = child.stdin.write.bind(child.stdin);
@@ -356,7 +357,8 @@ test('a suspended authorized launcher cannot start Pup after its execution deadl
       guardian = originalSpawn(...args);
       guardian.stdio[3].on('data', chunk => {
         ownership += chunk.toString('ascii');
-        if (/^\d+\n$/.test(ownership) && Number.isSafeInteger(Number(ownership)) && Number(ownership) > 0) launcherPid = Number(ownership);
+        const match = /^(\d+)(?: \d+)?\n$/.exec(ownership);
+        if (match && Number.isSafeInteger(Number(match[1])) && Number(match[1]) > 0) launcherPid = Number(match[1]);
       });
       return guardian;
     }
@@ -516,4 +518,154 @@ for (const reused of [false, true]) test(`independent guardian fences every grou
   if (reused) leader = '200';
   process.emit('SIGTERM'); timers.at(-1)(); child.emit('exit'); child.emit('close', 11, null);
   assert.deepEqual(signals.map(([, signal]) => signal), reused ? [] : ['SIGTERM', 'SIGKILL', 'SIGKILL', 'SIGKILL']);
+});
+
+test('guardian announces Linux leader start time synchronously so same-turn close fences reused PGIDs', async t => {
+  if (process.platform !== 'linux') return;
+  const { runInNewContext } = await import('node:vm');
+  const { EventEmitter } = await import('node:events');
+  const { PassThrough } = await import('node:stream');
+  const { PUP_GUARDIAN } = await import('../../apps/host/build/tsc/ui-pup-guardian.js');
+  const announced = [];
+  const vmChild = Object.assign(new EventEmitter(), { pid: 987655, stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), stdio: [null, null, null, new PassThrough()] });
+  const vmProcess = Object.assign(new EventEmitter(), { argv: ['fixture', JSON.stringify({ deadlineMs: Date.now() + 30000, args: [], stdoutBytes: 100 })], platform: 'linux', execPath: 'node', stdin: new PassThrough(), stdout: new PassThrough(), kill() {} });
+  runInNewContext(PUP_GUARDIAN, { process: vmProcess, Date, JSON, String, Math, setTimeout: () => 1, clearTimeout() {}, require(name) {
+    if (name === 'node:child_process') return { spawn: () => vmChild };
+    if (name === 'node:fs') return { writeSync(fd, data) { announced.push([fd, data]); }, readFileSync: () => '987655 (fixture) ' + ['S', '1', '987655', ...Array(16).fill('0'), '100'].join(' ') };
+    throw new Error('Unexpected guardian dependency');
+  } });
+  assert.deepEqual(announced, [[3, '987655 100\n']]);
+
+  const childProcess = (await import('node:child_process')).default;
+  const fs = (await import('node:fs/promises')).default, syncFs = (await import('node:fs')).default;
+  const { syncBuiltinESMExports } = await import('node:module');
+  const sigkills = [];
+  let spawns = 0;
+  const stat = start => '987655 (fixture) ' + ['S', '1', '987655', ...Array(16).fill('0'), start].join(' ');
+  t.mock.method(childProcess, 'spawn', () => {
+    spawns++;
+    const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), stdio: [null, null, null, new PassThrough()], kill() {} });
+    queueMicrotask(() => {
+      if (spawns === 1) {
+        child.stdio[3].emit('data', Buffer.from('987655 100\n'));
+        child.emit('close', null, 'SIGKILL');
+      } else {
+        child.stdout.emit('data', Buffer.from('next-ok'));
+        child.emit('close', 0, null);
+      }
+    });
+    return child;
+  });
+  t.mock.method(process, 'kill', (pid, signal) => { if (signal === 'SIGKILL') sigkills.push([pid, signal]); return true; });
+  t.mock.method(fs, 'readFile', async () => stat('200'));
+  t.mock.method(syncFs, 'readFileSync', () => stat('200'));
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+
+  const first = await runPup('fixture', [], { signal: new AbortController().signal, timeoutMs: 200 });
+  assert.deepEqual(first, { kind: 'failed', reason: 'pup-failed' });
+  assert.deepEqual(sigkills, [], 'reused leader never receives fallback SIGKILL');
+  const second = await runPup('fixture', [], { signal: new AbortController().signal, timeoutMs: 200 });
+  assert.deepEqual(second, { kind: 'completed', stdout: 'next-ok' });
+});
+
+test('draining an earlier attempt on the same PGID cannot delete a newer attempt fence', async t => {
+  if (process.platform !== 'linux') return;
+  const childProcess = (await import('node:child_process')).default;
+  const fs = (await import('node:fs/promises')).default, syncFs = (await import('node:fs')).default;
+  const { EventEmitter } = await import('node:events'), { PassThrough } = await import('node:stream');
+  const { syncBuiltinESMExports } = await import('node:module');
+  let spawns = 0, phase = 'attemptA', releaseAttemptAScan;
+  const attemptAScanStarted = new Promise(resolve => {
+    t.mock.method(fs, 'readdir', () => {
+      if (phase === 'attemptA') {
+        resolve();
+        return new Promise(done => { releaseAttemptAScan = () => done(['987654']); });
+      }
+      if (phase === 'attemptB-draining') return new Promise(() => {});
+      return Promise.resolve([]);
+    });
+  });
+  let leader = '100';
+  const stat = () => '987654 (fixture) ' + ['S', '1', '987654', ...Array(16).fill('0'), leader].join(' ');
+  t.mock.method(childProcess, 'spawn', () => {
+    spawns++;
+    if (spawns === 2) phase = 'attemptB-draining';
+    const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), stdio: [null, null, null, new PassThrough()], kill() {} });
+    const start = spawns === 1 ? '100' : '200';
+    queueMicrotask(() => {
+      child.stdio[3].emit('data', Buffer.from(`987654 ${start}\n`));
+      child.emit('close', null, 'SIGKILL');
+    });
+    return child;
+  });
+  t.mock.method(process, 'kill', (_pid, signal) => {
+    if (phase === 'between' && signal === 0) throw Object.assign(new Error('Gone'), { code: 'ESRCH' });
+    return true;
+  });
+  t.mock.method(fs, 'readFile', async () => stat());
+  t.mock.method(syncFs, 'readFileSync', () => stat());
+  syncBuiltinESMExports();
+  let attemptA, attemptB;
+  t.after(async () => {
+    phase = 'done'; leader = '300';
+    releaseAttemptAScan?.();
+    await Promise.allSettled([attemptA, attemptB]);
+    await runPup('fixture', [], { signal: new AbortController().signal, timeoutMs: 200 }).catch(() => {});
+    t.mock.restoreAll(); syncBuiltinESMExports();
+  });
+
+  attemptA = runPup('fixture', [], { signal: new AbortController().signal });
+  await attemptAScanStarted;
+  // Group 987654 ('100') departs; Attempt B clears '100' via ESRCH and spawns PGID 987654 ('200').
+  phase = 'between'; leader = '200';
+  attemptB = runPup('fixture', [], { signal: new AbortController().signal });
+  await new Promise(resolve => setTimeout(resolve, 25));
+  assert.equal(spawns, 2);
+  phase = 'attemptB-draining';
+  // Now Attempt A wakes up, observes leader '200' !== '100', and completes.
+  releaseAttemptAScan();
+  assert.deepEqual(await attemptA, { kind: 'failed', reason: 'pup-failed' });
+  // Attempt B's fence on ('200') must still block Attempt C from spawning.
+  const attemptC = await runPup('fixture', [], { signal: new AbortController().signal, timeoutMs: 40 });
+  assert.equal(attemptC.kind, 'failed');
+  assert.ok(['pup-timeout', 'pup-cleanup-pending'].includes(attemptC.reason));
+  assert.equal(spawns, 2, 'Attempt C must not spawn while Attempt B is still draining');
+});
+
+test('aborting after a clean guardian exit while group cleanup drains cancels without returning stdout', async t => {
+  const childProcess = (await import('node:child_process')).default;
+  const fs = (await import('node:fs/promises')).default, syncFs = (await import('node:fs')).default;
+  const { EventEmitter } = await import('node:events'), { PassThrough } = await import('node:stream');
+  const { syncBuiltinESMExports } = await import('node:module');
+  let releaseDrain, departed = false;
+  const drainStarted = new Promise(resolve => {
+    t.mock.method(fs, 'readdir', () => {
+      if (departed) return Promise.resolve([]);
+      resolve();
+      return new Promise(done => { releaseDrain = () => done([]); });
+    });
+  });
+  t.mock.method(childProcess, 'spawn', () => {
+    const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), stdio: [null, null, null, new PassThrough()], kill() {} });
+    queueMicrotask(() => {
+      child.stdio[3].emit('data', Buffer.from('987656 100\n'));
+      child.stdout.emit('data', Buffer.from('complete'));
+      child.emit('close', 0, null);
+    });
+    return child;
+  });
+  t.mock.method(process, 'kill', () => { if (departed) throw Object.assign(new Error('Gone'), { code: 'ESRCH' }); return true; });
+  t.mock.method(fs, 'readFile', async () => '987656 (fixture) ' + ['S', '1', '987656', ...Array(16).fill('0'), '100'].join(' '));
+  t.mock.method(syncFs, 'readFileSync', () => '987656 (fixture) ' + ['S', '1', '987656', ...Array(16).fill('0'), '100'].join(' '));
+  syncBuiltinESMExports();
+  t.after(() => { departed = true; releaseDrain?.(); t.mock.restoreAll(); syncBuiltinESMExports(); });
+
+  const abort = new AbortController();
+  const pending = runPup('fixture', [], { signal: abort.signal });
+  await drainStarted;
+  abort.abort();
+  departed = true;
+  releaseDrain();
+  assert.deepEqual(await pending, { kind: 'failed', reason: 'cancelled' });
 });
