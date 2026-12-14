@@ -69,3 +69,69 @@ for (const mode of ['reader', 'transport']) test(`display reader lifecycle: ${mo
   await page.evaluate(()=>withTransport());await page.locator('[data-experience-phase]').waitFor({timeout:2000});
   await page.getByText('none',{exact:true}).waitFor();assert.deepEqual(errors,[]);
 });
+
+test('ambient display transport with foreign publication returns unavailable and never renders foreign surfaces', async t => {
+  const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
+    import React from 'react'; import {createRoot} from 'react-dom/client';
+    import {DisplayTransportContext,useDisplayView} from './packages/react/src/application/display-state.ts';
+    const scope={hostId:'host',conversationId:'chat'};
+    const foreign={scope:{hostId:'host',conversationId:'other'},surfaceId:'foreign-surface',publicationId:'pub-1',revision:1,sequence:1,position:1};
+    const snap={deliveryContext:null,state:null,diagnostic:null,localBuiltin:false,confirmedGeneration:null,displayView:{kind:'ready',scope,publications:[foreign],subscriptionId:'sub-1'}};
+    const transport={
+      subscribe:()=>()=>{},
+      getSnapshot:()=>snap,
+      selectScope(){},refreshDisplay(){},start(){},close(){},rendered:async()=>{},failed:async()=>{},restore:async()=>{},
+    };
+    function Probe(){const {view}=useDisplayView(scope,{readable:true});return <pre id="view">{JSON.stringify(view)}</pre>;}
+    createRoot(document.getElementById('root')).render(<DisplayTransportContext value={transport}><Probe/></DisplayTransportContext>);
+  ` }, bundle: true, write: false, outfile: 'ambient-scope.js' });
+  const browser = await chromium.launch(); t.after(() => browser.close()); const page = await browser.newPage();
+  const errors = []; page.on('pageerror', error => errors.push(error.message));
+  await page.route('http://localhost/**', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }));
+  await page.goto('http://localhost/'); await page.addScriptTag({ content: bundle.outputFiles.find(file => file.path.endsWith('.js')).text });
+  await page.locator('#view').waitFor({ timeout: 2000 });
+  const view = JSON.parse(await page.locator('#view').textContent());
+  assert.deepEqual(view, { kind: 'unavailable', scope: { hostId: 'host', conversationId: 'chat' }, publications: [], subscriptionId: null, reason: 'Display scope mismatch' });
+  assert.deepEqual(errors, []);
+});
+
+test('standalone display reader synchronous throw routes to unavailable without unmounting ConversationView', async t => {
+  const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
+    import React from 'react'; import {createRoot} from 'react-dom/client';
+    import {ConversationView} from './packages/react/src/application/ConversationView.tsx';
+    import {fixtureCapabilities,fixturePresentation} from './tests/application/reference-conversation.jsx';
+    const scope={hostId:'host',conversationId:'chat'};
+    const view={draft:'',outbox:[],submitting:[],connection:{kind:'connected'},document:{receipts:{},decisions:{},domain:{messages:[],currentRun:null}}};
+    const store={getSnapshot:()=>view,subscribe:()=>()=>{},setDraft:async()=>{}};
+    const actions={capabilities:fixtureCapabilities,presentation:fixturePresentation(),commands:{}};
+    const active={scope,viewId:'v1',store,agent:{commands:['send'],label:'Fixture',availability:{kind:'ready'},imageInput:{kind:'unsupported',reason:'No images'}}};
+    const displaySession={scope,read(){throw new Error('Display reader is offline');},action:{kind:'unavailable',reason:'No actions'}};
+    createRoot(document.getElementById('root')).render(<ConversationView active={active} actions={actions} displaySession={displaySession} enabled storageFailure=""/>);
+  ` }, bundle: true, write: false, outfile: 'sync-throw.js' });
+  const browser = await chromium.launch(); t.after(() => browser.close()); const page = await browser.newPage();
+  const errors = []; page.on('pageerror', error => errors.push(error.message));
+  await page.route('http://localhost/**', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }));
+  await page.goto('http://localhost/'); await page.addScriptTag({ content: bundle.outputFiles.find(file => file.path.endsWith('.js')).text });
+  await page.getByText('Display reader is offline', { exact: true }).waitFor({ timeout: 2000 });
+  assert.equal(await page.getByRole('textbox', { name: 'Message', exact: true }).count(), 1);
+  assert.deepEqual(errors, []);
+});
+
+test('ExperienceScope renders on the server without DOM globals', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { ExperienceScope } = await import('@openpane/react/application/ExperienceScope');
+  const transport = {
+    getSnapshot: () => ({ state: null, diagnostic: null, localBuiltin: false, deliveryContext: null, validatedVisual: { kind: 'none' }, confirmedGeneration: null, displayView: { kind: 'none' } }),
+    subscribe: () => () => {},
+    start() {},
+    close() {},
+    rendered: async () => {},
+    failed: async () => {},
+    restore: async () => {},
+    selectScope() {},
+    refreshDisplay() {},
+  };
+  const html = renderToStaticMarkup(React.createElement(ExperienceScope, { connection: transport, stageExperience: async () => null }, React.createElement('p', null, 'SSR child')));
+  assert.match(html, /SSR child/);
+});

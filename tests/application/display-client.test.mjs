@@ -137,3 +137,22 @@ test('a valid partial snapshot resumes paging after a disconnected refresh', () 
   assert.deepEqual(client.getSnapshot().publications, [first, second]);
   assert.equal(client.needsPaging(), false);
 });
+
+test('display client rejects foreign-scope publications inside snapshot and change pages', () => {
+  const { client, snapshot, delta } = fixture();
+  const foreign = publication({ target: { ...scope, conversationId: 'foreign' } });
+  assert.equal(client.accept(snapshot([foreign], 1)), true);
+  assert.equal(client.getSnapshot().kind, 'loading');
+  assert.deepEqual(client.getSnapshot().publications, []);
+  assert.equal(client.accept(snapshot([foreign], 1)), false);
+  assert.equal(client.getSnapshot().kind, 'unavailable');
+  assert.deepEqual(client.getSnapshot().publications, []);
+
+  client.refresh();
+  const own = publication();
+  assert.equal(client.accept(snapshot([own], 1)), true);
+  assert.equal(client.getSnapshot().kind, 'ready');
+  assert.equal(client.accept(delta([foreign], 2)), true);
+  assert.equal(client.getSnapshot().kind, 'loading');
+  assert.deepEqual(client.getSnapshot().publications, [own]);
+});
