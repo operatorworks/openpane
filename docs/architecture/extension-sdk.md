@@ -2,8 +2,8 @@
 
 See the [customization guide](../extensions/customization-guide.md) for preferences, palette exchange, executable UI and local preview.
 
-The existing `@openpane/sdk` package exposes server contracts at its root and UI contracts at `@openpane/react/sdk`.
-The `@openpane/react/react-tools` entry combines UI presentation capture with frontend tool generations.
+The `@openpane/sdk` package exposes server and provider contracts. Conversation-scoped React UI contracts are supplied by the separate `@openpane/react` package at `@openpane/react/sdk`.
+Frontend tool generations are in `@openpane/react/tools`; `@openpane/react/react-tools` combines them with UI presentation capture.
 Installed server code runs with host process privileges.
 Installed UI code runs with client process privileges.
 Extensions are full trust. There is no sandbox or isolation promise.

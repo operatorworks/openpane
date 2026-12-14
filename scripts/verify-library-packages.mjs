@@ -64,7 +64,7 @@ try {
     }
     const required = ['package.json', 'README.md', 'LICENSE', ...Object.values(pkg.exports).flatMap(entry =>
       typeof entry === 'string' ? [entry.slice(2)] : [entry.types.slice(2), entry.import.slice(2)])];
-    if (name === 'react') required.push(...Object.keys(reactBundledDependencies).map(dependency => `node_modules/${dependency}/package.json`));
+    if (name === 'react') required.push('THIRD_PARTY_NOTICES.md', ...Object.keys(reactBundledDependencies).map(dependency => `node_modules/${dependency}/package.json`));
     if (name === 'core') required.push('dist/a2ui-documents.js', 'dist/a2ui-documents.d.ts', 'dist/a2ui-schema.js', 'dist/a2ui-limits.js', 'dist/a2ui-limits.d.ts',
       'a2ui/LICENSE', 'a2ui/catalog.json', 'a2ui/assets/manifest.json', 'tokens/default.tokens.json', 'tokens/README.md',
       ...['catalog', 'incremental', 'rejections'].map(file => `a2ui/fixtures/renderer/${file}.json`),
