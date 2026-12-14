@@ -612,7 +612,7 @@ test('browser carry cursors round-trip unreadable numeric, date and binary bound
   const page = await fixture(t);
   assert.deepEqual(await page.evaluate(async () => {
     const results = [];
-    for (const [host, suffix] of [['numeric', 1], ['date', new Date(1)], ['binary', new Uint8Array([1]).buffer]]) {
+    for (const [host, suffix] of [['numeric', 1], ['positive-infinity', Infinity], ['negative-infinity', -Infinity], ['date', new Date(1)], ['binary', new Uint8Array([1]).buffer]]) {
       const db = await globalThis.openViewDatabase();
       await new Promise((resolve, reject) => {
         const tx = db.transaction('records', 'readwrite'), store = tx.objectStore('records');
@@ -624,5 +624,5 @@ test('browser carry cursors round-trip unreadable numeric, date and binary bound
       const next = await globalThis.browserWindowStorage.carries.hostCarries(host, first.after);
       results.push([first.unreadable, next.unreadable, next.after]);
     } return results;
-  }), [[8, 1, null], [8, 1, null], [8, 1, null]]);
+  }), Array.from({ length: 5 }, () => [8, 1, null]));
 });

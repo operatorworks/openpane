@@ -52,6 +52,7 @@ export interface WindowStoragePort {
 }
 // JSON alone loses Date/binary IDB key identity at damaged-row page boundaries.
 function encodeCarryKey(key: IDBValidKey): unknown {
+  if (typeof key === 'number' && !Number.isFinite(key)) return { infinity: key > 0 ? 1 : -1 };
   if (key instanceof Date) return { date: key.getTime() };
   if (key instanceof ArrayBuffer || ArrayBuffer.isView(key)) {
     const bytes = key instanceof ArrayBuffer ? new Uint8Array(key) : new Uint8Array(key.buffer, key.byteOffset, key.byteLength);
@@ -63,6 +64,7 @@ function decodeCarryKey(value: unknown): IDBValidKey {
   if (typeof value === 'string' || typeof value === 'number' && Number.isFinite(value)) return value;
   if (Array.isArray(value)) return value.map(decodeCarryKey);
   if (value && typeof value === 'object') {
+    if ('infinity' in value && (value.infinity === 1 || value.infinity === -1)) return value.infinity * Infinity;
     if ('date' in value && typeof value.date === 'number' && Number.isFinite(value.date)) return new Date(value.date);
     if ('binary' in value && Array.isArray(value.binary) && value.binary.every(byte => Number.isInteger(byte) && byte >= 0 && byte <= 255)) return new Uint8Array(value.binary).buffer;
   }
