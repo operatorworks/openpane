@@ -76,9 +76,18 @@ try {
     archives.push(join(consumer, packed.filename));
   }
   writeFileSync(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
-  run('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', ...archives, ...Object.entries(peers).map(([name, version]) => `${name}@${version}`)]);
+  // Install the pinned peers from archives packed out of the workspace install: an offline
+  // registry spec needs the packument in the npm cache, which a fresh CI cache does not hold.
+  // scheduler and csstype are the peers' own runtime/type dependencies and are packed the same way.
+  const peerArchives = [...Object.entries(peers), ['scheduler', null], ['csstype', null]].map(([name, version]) => {
+    const installed = JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8'));
+    if (version !== null) assert.equal(installed.version, version, 'installed ' + name + ' is not the pinned ' + version);
+    const [packed] = JSON.parse(run('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', consumer], join(root, 'node_modules', name)));
+    return join(consumer, packed.filename);
+  });
+  run('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', ...archives, ...peerArchives]);
   const closure = JSON.parse(run('npm', ['ls', '--all', '--json']));
-  assert.deepEqual(Object.keys(closure.dependencies).sort(), [...names, ...Object.keys(peers)].toSorted());
+  assert.deepEqual(Object.keys(closure.dependencies).sort(), [...names, ...Object.keys(peers), 'scheduler', 'csstype'].toSorted());
   for (const pkg of manifests) {
     const installed = join(consumer, 'node_modules', pkg.name);
     assert(realpathSync(installed).startsWith(consumer + '/'), 'workspace symlink leaked');
