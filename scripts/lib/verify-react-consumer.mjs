@@ -6,6 +6,10 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { BUILTIN_HOME } from '@openpane/core';
+import { revisionSigningBytes, sha256 } from '@openpane/shell';
+import { createExperienceBundle } from '@openpane/shell/experience';
 
 export async function verifyReactConsumer({ consumer, root, entryCount }) {
   writeFileSync(join(consumer, 'ssr-consumer.mjs'), `
@@ -28,6 +32,17 @@ console.log('PASS: packed root and ConversationView server render without DOM gl
   await build({ absWorkingDir: consumer, entryPoints: ['ssr-consumer.mjs'], outfile: 'ssr-bundle.mjs', bundle: true,
     platform: 'node', format: 'esm', packages: 'bundle', external: ['react', 'react-dom', 'react-dom/server'], loader: { '.png': 'file' }, logLevel: 'silent' });
   console.log(execFileSync(process.execPath, ['ssr-bundle.mjs'], { cwd: consumer, encoding: 'utf8' }).trim());
+  const selection = generateKeyPairSync('ed25519'), release = generateKeyPairSync('ed25519');
+  const publicKey = pair => pair.publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex');
+  const css = '[data-openpane-part="main"] { border-top: 2px solid #000080; }';
+  const bundle = createExperienceBundle({ schemaVersion: 2, id: 'packed-theme', label: 'Packed theme', theme: { mode: 'light', light: { colors: { canvas: '#d4d0c8', accent: '#000080' } }, dark: {}, density: 'compact' },
+    presentation: { home: BUILTIN_HOME, navigation: 'rail', transcript: 'lines', chats: 'inline', chatWindow: { width: 600, height: 660, titlebar: 'native', title: 'conversation' } }, stylesheet: 'theme.css', assets: [{ name: 'theme.css', mimeType: 'text/css', bytes: Buffer.byteLength(css), sha256: sha256(css) }] }, css, []);
+  const unsigned = { version: 1, installationId: 'fixture-host', profileId: 'fixture-profile', recoveryEpoch: 1, sequence: 1, shellArtifactHash: 'a'.repeat(64), experienceHash: bundle.digest,
+    contractVersions: { core: 1, shell: 1, bridge: 1 }, signature: '0'.repeat(128) };
+  const context = { revision: { ...unsigned, signature: sign(null, revisionSigningBytes(unsigned), selection.privateKey).toString('hex') }, cursor: { position: 1, deliveryGeneration: 1 } };
+  writeFileSync(join(consumer, 'signed-fixture.json'), JSON.stringify({ policy: { installationId: unsigned.installationId, profileId: unsigned.profileId, releasePublicKey: publicKey(release), selectionPublicKey: publicKey(selection) }, bundle,
+    snapshot: { version: 1, context, requestEpoch: 1, recoveryGeneration: 1, change: 1,
+      selection: { revision: 1, deliveryGeneration: 1, selected: { kind: 'experience', digest: bundle.digest }, previousHealthy: { kind: 'builtin' } }, bundle: { manifest: bundle.manifest, digest: bundle.digest }, envelope: null, transitions: [], fault: null, display: null } }));
   writeFileSync(join(consumer, 'reference-consumer.jsx'), `import './all-entries.mjs';\n` + readFileSync(join(root, 'tests/library/reference-consumer.jsx'), 'utf8'));
   const built = await build({ absWorkingDir: consumer, entryPoints: ['reference-consumer.jsx'], outfile: 'consumer.js', bundle: true,
     loader: { '.png': 'file' }, platform: 'browser', format: 'esm', jsx: 'automatic', metafile: true, write: false, define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'silent' });
@@ -48,6 +63,7 @@ console.log('PASS: packed root and ConversationView server render without DOM gl
   try {
     browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 1440, height: 1100 }, colorScheme: 'light', reducedMotion: 'reduce' });
+    await page.addInitScript(() => { Object.defineProperty(globalThis, 'crypto', { value: { randomUUID: () => '10000000-0000-4000-8000-' + Math.floor(Math.random() * 2 ** 48).toString(16).padStart(12, '0') } }); Object.defineProperty(navigator, 'serviceWorker', { value: undefined }); });
     const errors = [];
     page.on('console', message => { if (message.type() === 'error') console.log('Consumer console:', message.text()); });
     page.on('pageerror', error => errors.push(error.message));

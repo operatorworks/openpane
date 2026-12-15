@@ -6,9 +6,13 @@ import { BrowserViewStorage } from '@openpane/react/application/browser-storage'
 import { PersonalizationProvider } from '@openpane/react/application/use-personalization';
 import { DesktopCustomizationProvider } from '@openpane/react/application/DesktopCustomizations';
 import { transcriptProjection } from '@openpane/core/conversation';
-import { BUILTIN_HOME, parseExperience, SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION } from '@openpane/core';
+import { SERVICE_WIRE_VERSION, EXTENSION_SDK_VERSION } from '@openpane/core';
 import { A2UI_CATALOG_ID } from '@openpane/core/a2ui';
 import '@openpane/react/styles.css';
+import { createTrustedLoader, parseShellUiClientSnapshot } from '@openpane/shell';
+import { parseExperienceBundle, scopeExperienceCss } from '@openpane/shell/experience';
+import fixture from './signed-fixture.json' with { type: 'json' };
+const loader = createTrustedLoader({ ...fixture.policy, parseExperienceBundle });
 
 const scope = { hostId: 'fixture-host', conversationId: 'packed-conversation' };
 const agent = { kind: 'provider', namespace: 'fixture', installationId: 'fixture-installation', providerAgentId: 'fixture-agent', protocolVersion: 'fixture-v1',
@@ -63,7 +67,16 @@ const transport = {
   start() {}, close() {}, async rendered() {}, async failed(_state, reason) { throw new Error(reason); }, async restore() {}, refreshDisplay() {},
   selectScope(selected) { ui = { ...ui, displayView: selected ? { kind: 'ready', scope, subscriptionId: 'fixture-subscription', publications: [publication] } : { kind: 'none' } }; emit(); },
 };
-const stageExperience = async () => null;
+const stageExperience = async (state, signal) => {
+  if (!state.bundle) return null;
+  signal.throwIfAborted();
+  const experience = loader.experience(state.context.revision, fixture.bundle);
+  const stylesheet = globalThis.document.createElement('style');
+  stylesheet.media = 'not all';
+  stylesheet.textContent = scopeExperienceCss(experience.bundle.stylesheet, experience.bundle.digest, new Set(), () => { throw new Error('Unexpected asset'); });
+  globalThis.document.head.append(stylesheet);
+  return { experience, stylesheet, assetUrls: new Map(), dispose() { stylesheet.remove(); } };
+};
 const root = createRoot(globalThis.document.getElementById('root'));
 root.render(<ExperienceScope connection={transport} stageExperience={stageExperience}><PersonalizationProvider><DesktopCustomizationProvider>
   <BrowserApplication brand="OpenPane" controller={controller} managedLifecycle artifact={<span>Offline packed reference consumer</span>} />
@@ -131,9 +144,6 @@ globalThis.packedConsumer = {
       AgentControls={() => <span>Injected packed agent control</span>} />);
   },
   theme() {
-    const manifest = parseExperience({ schemaVersion: 2, id: 'packed-theme', label: 'Packed theme', theme: { mode: 'light', light: { colors: { canvas: '#d4d0c8', accent: '#000080' } }, dark: {}, density: 'compact' },
-      presentation: { home: BUILTIN_HOME, navigation: 'rail', transcript: 'lines', chats: 'inline', chatWindow: { width: 600, height: 660, titlebar: 'native', title: 'conversation' } }, stylesheet: null, assets: [] });
-    ui = { ...ui, state: { version: 1, change: 1, selection: { revision: 1, deliveryGeneration: 1, selected: { kind: 'experience', digest: 'b'.repeat(64) }, previousHealthy: { kind: 'builtin' } },
-      bundle: { digest: 'b'.repeat(64), manifest }, envelope: null, transitions: [], fault: null, display: null } }; emit();
+    ui = { ...ui, state: parseShellUiClientSnapshot(fixture.snapshot, value => loader.context(value)) }; emit();
   },
 };

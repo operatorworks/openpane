@@ -113,3 +113,20 @@ missing/invalid/unsupported healthy and previous-healthy content, restart
 idempotence, verified reapply repair and signer/profile/outbox/commit rollback.
 The focused content/service/SQLite recovery command passes 48 tests. This is
 content-recovery evidence; it does not establish S4 deletion or S5/S6 acceptance.
+
+## Packed-consumer resolution
+
+The packed React consumer now receives a fixture generated with separate real
+Ed25519 key roles. It verifies the signed snapshot with `createTrustedLoader`
+and the shell envelope decoder, then stages the canonical verified experience
+and scopes its verified original CSS. The committed-frame assertion remains.
+Chromium runs without WebCrypto or Service Worker. No private key is written to
+the consumer or archive; the verifier generates keys in memory per run.
+
+`node scripts/verify-library-packages.mjs` passes the offline four-archive set
+(core, shell, React and shell-server). The installed Node consumer imports the
+root, SQLite and conformance entries and runs service conformance through a real
+SQLite close/reopen. Separate Node type checks leave the browser/pure-ES checks
+free of Node ambient types. The browser still imports only browser-safe entries.
+This resolves the recorded packed-consumer stop; full S5 conformance and S4
+caller/deletion acceptance remain separate.
