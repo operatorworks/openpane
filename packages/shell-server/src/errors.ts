@@ -1,0 +1,10 @@
+import type { UiOperationOutcome } from '@openpane/core';
+export type ShellRefusalReason = Extract<UiOperationOutcome, { kind: 'refused' }>['reason'];
+/** Invalid syntax is rejected before admission; domain refusals carry core codes. */
+export class ShellRefusal extends Error {
+  constructor(readonly reason: ShellRefusalReason, message: string) { super(message); this.name = 'ShellRefusal'; }
+}
+/** Storage/authority failures must never masquerade as a missing operation. */
+export class ShellUnavailable extends Error {
+  constructor(message: string, readonly uncertain: boolean = false) { super(message); this.name = 'ShellUnavailable'; }
+}

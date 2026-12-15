@@ -13,7 +13,7 @@ export interface ShellSelectionRequest { readonly identity: UiOperationIdentity;
 export interface ShellRefreshRequest { readonly identity: UiOperationIdentity; readonly expectedSequence: number }
 export interface ShellRestoreRequest extends ShellRefreshRequest { readonly expectedBuiltinRecoveryGeneration: number }
 export interface ShellPruneRequest { readonly identity: UiOperationIdentity; readonly keep: number }
-export interface ShellPresenceRequest { readonly profile: UiProfileIdentity; readonly recoveryEpoch: number; readonly documentId: string; readonly incarnation: string; readonly presenceSequence: number; readonly context: WindowContext; readonly visible: boolean; readonly nativePlacement: boolean }
+export interface ShellPresenceRequest { readonly profile: UiProfileIdentity; readonly recoveryEpoch: number; readonly documentId: string; readonly incarnation: string; readonly presenceSequence: number; readonly context: WindowContext; readonly visible: boolean; readonly nativePlacement: boolean; readonly display: DisplaySubscription | null }
 export interface ShellPaintRequest { readonly context: ShellContext; readonly documentId: string; readonly incarnation: string }
 export interface ShellPlacementRequest { readonly context: ShellContext; readonly documentId: string; readonly incarnation: string; readonly operationId: string; readonly transitionId: string }
 export interface ShellDisplayRequest { readonly identity: UiOperationIdentity; readonly scope: ConversationScope; readonly expectedRevision: number; readonly operations: readonly import('@openpane/core/a2ui').A2uiMessage[] }
@@ -74,6 +74,7 @@ export interface ShellServerOptions {
   readonly admission: ShellAdmissionPort;
   readonly recoveryAdmission: ShellRecoveryAdmissionPort;
   readonly signer: SelectionSigningPort;
+  readonly releasePublicKey: string;
   readonly build: ShellBuildPort;
   readonly source: ShellSourcePort;
   readonly authorization: ShellAuthorizationPort;

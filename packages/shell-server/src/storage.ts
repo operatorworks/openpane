@@ -1,5 +1,5 @@
-import type { ApplyReceipt, ExperienceBundle, UiOperationIdentity, UiProfileIdentity, WindowContext } from '@openpane/core';
-import type { ShellContext } from '@openpane/shell';
+import type { ApplyReceipt, ExperienceBundle, UiOperationIdentity, UiProfileIdentity, WindowContext, DisplaySubscription } from '@openpane/core';
+import type { ShellContext, ShellReleaseV1, ShellResource } from '@openpane/shell';
 import type { ShellOperationResult } from './contracts.js';
 import type { DisplayStorageTransaction, DisplayStorageSnapshot } from './display/storage.js';
 
@@ -9,7 +9,9 @@ export interface ShellProfileRow {
   readonly context: ShellContext;
   readonly requestEpoch: number;
   readonly builtinRecoveryGeneration: number;
+  readonly compaction: { readonly fromEpoch: number; readonly toEpoch: number; readonly abandonWaits: boolean } | null;
   readonly retentionFloor: number;
+  readonly previousHealthy: { readonly shellArtifactHash: string; readonly experienceHash: string | null };
   readonly healthy: { readonly shellArtifactHash: string; readonly experienceHash: string | null };
   readonly completedRecovery: { readonly restoreId: string; readonly targetSnapshotDigest: string } | null;
 }
@@ -41,6 +43,7 @@ export interface ShellPresenceRow {
   readonly incarnation: string;
   readonly processId: string;
   readonly context: WindowContext;
+  readonly display: DisplaySubscription | null;
   readonly visible: boolean;
   readonly nativePlacement: boolean;
   readonly presenceSequence: number;
@@ -65,8 +68,8 @@ export interface ShellOutboxRow {
 export type ShellProfileFence = { readonly recoveryEpoch: number; readonly sequence: number; readonly deliveryGeneration: number };
 export interface ShellSnapshot {
   readonly profile: { get(): Promise<ShellProfileRow | null> };
-  readonly content: { get(hash: string): Promise<ShellContentRow | null>; listUnreferenced(protectedHashes: readonly string[], limit: number): Promise<readonly ShellContentRow[]> };
-  readonly operations: { get(recoveryEpoch: number, operationId: string): Promise<ShellOperationRow | null> };
+  readonly content: { usage(): Promise<{ readonly entries: number; readonly bytes: number }>; get(hash: string): Promise<ShellContentRow | null>; listUnreferenced(protectedHashes: readonly string[], limit: number): Promise<readonly ShellContentRow[]> };
+  readonly operations: { usage(): Promise<{ readonly entries: number; readonly bytes: number }>; get(recoveryEpoch: number, operationId: string): Promise<ShellOperationRow | null> };
   readonly deliveries: { list(recoveryEpoch: number, generation: number): Promise<readonly ShellDeliveryRow[]> };
   readonly presence: { get(documentId: string): Promise<ShellPresenceRow | null>; list(limit: number): Promise<readonly ShellPresenceRow[]> };
   readonly pins: { list(limit: number): Promise<readonly ShellPinRow[]> };
@@ -96,6 +99,8 @@ export interface ShellStore {
   close(): Promise<void>;
 }
 export interface ShellVerifiedCandidate {
+  readonly release: ShellReleaseV1;
+  readonly resources: readonly ShellResource[];
   readonly shellArtifactHash: string;
   readonly experienceHash: string | null;
   readonly contents: readonly ShellContentRow[];
