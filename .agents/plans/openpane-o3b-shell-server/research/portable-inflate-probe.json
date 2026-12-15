@@ -1,0 +1,11 @@
+{
+  "probe": "portable-inflate-umd-no-node-globals",
+  "version": "2.1.0",
+  "bytes": 8192,
+  "consumed": 32,
+  "inputBytes": 32,
+  "ended": true,
+  "error": 0,
+  "outputCapRefused": true,
+  "archiveSha256": "49fedc8866b4abfc8e71dc7fe75ad4ef1ff1ac9601b0642cff88ee5bf2338709"
+}

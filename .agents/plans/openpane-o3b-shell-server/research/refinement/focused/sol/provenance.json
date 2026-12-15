@@ -1,0 +1,13 @@
+{
+  "seat": "sol",
+  "phase": "focused-follow-up",
+  "status": "complete",
+  "requested_model": "gpt-6.1-sol",
+  "reported_model": null,
+  "attempt": 1,
+  "prompt_sha256": "8662ecf60a599ca72b0c2ac245148c335e664702baf1e3dec7db63f05af91359",
+  "repository_unchanged": true,
+  "raw_response_sha256": "e90c1275258bfb6b8ea3820a2e55b43c65f6369368ffb99ff1c7d02b7551639a",
+  "published_response_sha256": "b6c8421ee5bc3b0f62d5c1fd8fa7f87f91ad11188a0a8e9f2293400e7db6f844",
+  "privacy": "raw logs/absolute file links remain temporary; normalized report only committed"
+}

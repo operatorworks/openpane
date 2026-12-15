@@ -1,0 +1,13 @@
+{
+  "seat": "sol",
+  "phase": "proposal",
+  "status": "complete",
+  "exit_code": 0,
+  "prompt_sha256": "978fd89fdb3f28411798e81da6f2556915c3029e05e6137dbd09b42604188855",
+  "repository_unchanged": true,
+  "requested_model": "gpt-6.1-sol",
+  "reported_model": null,
+  "transport": "Codex CLI",
+  "attempt": 1,
+  "response_scrubbing": "private execution-channel spelling removed; raw logs and paths retained only in temporary storage"
+}

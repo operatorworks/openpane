@@ -1,0 +1,11 @@
+{
+  "probe": "pngjs-browser-distribution-vm-with-browser-buffer",
+  "version": "7.0.0",
+  "bufferVersion": "6.0.3",
+  "width": 32,
+  "height": 32,
+  "pixelBytes": 4096,
+  "crcTamperRefused": true,
+  "nodeGlobalsAbsent": true,
+  "limitations": "VM probe, not actual Chromium/DOM/resource activation or full validation parity"
+}

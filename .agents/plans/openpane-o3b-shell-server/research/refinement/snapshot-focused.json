@@ -1,0 +1,9 @@
+{
+  "00-overview.md": "8d1087a81f61ec3e91e1f524e0fb2379af1819940c96133268da73f2b013aa7c",
+  "01-contracts-and-transactions.md": "682a0c7618654d60799f271b88be4a99daca6899f01115f83b9cf5c5f0f90f8f",
+  "02-service-and-display.md": "be3acb2b98330fe6fd884f613c3f76907d154a1bf53f1c78a0226e48061e8b8e",
+  "03-sqlite-and-recovery.md": "32219b227fd073612b721f80163c9b99092b3b6276e96ab3a5b59bc6a423b00f",
+  "04-local-consumer-and-packaging.md": "5bd162f42485347ffedac2d7e51bde40ca4f5ae859ab6413c5284263e7f45cb0",
+  "05-verification.md": "427ba87d59fa598a5ad4f93511adbd8299af116c47400e6b564ddec04b58208a",
+  "06-execution-handoff.md": "23a4b352bfda2730bef856a7cca44145aa6c32bb82be7a6a8bc734ae9dec28f2"
+}

@@ -1,0 +1,11 @@
+{
+  "seat": "opus",
+  "phase": "refinement",
+  "status": "complete",
+  "requested_model": "opus",
+  "reported_model": "claude-opus-5-5",
+  "prompt_sha256": "dbb78de17e19af315f2ba7e7a51aa43e43173b8b52c460480403f23150bcba0b",
+  "attempt": 1,
+  "repository_unchanged": true,
+  "raw_evidence": "temporary storage only; committed response privacy scrubbed"
+}

@@ -1,0 +1,8 @@
+{
+  "status": "failed",
+  "exit_code": 3,
+  "failure": "15-minute print timeout; partial response does not satisfy completion contract",
+  "prompt_sha256": "8662ecf60a599ca72b0c2ac245148c335e664702baf1e3dec7db63f05af91359",
+  "recovery": "one fresh retry with same packet/model and 20-minute timeout",
+  "partial_not_counted": true
+}

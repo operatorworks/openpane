@@ -1,0 +1,7 @@
+{
+  "status": "failed",
+  "exit_code": 2,
+  "failure": "CLI rejected print-timeout=600 because duration requires units",
+  "recovery": "retried exactly once with print-timeout=600s; completed SUCCESS",
+  "same_packet": true
+}

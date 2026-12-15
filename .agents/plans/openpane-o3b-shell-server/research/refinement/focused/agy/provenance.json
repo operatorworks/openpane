@@ -1,0 +1,13 @@
+{
+  "seat": "agy",
+  "phase": "focused-follow-up",
+  "status": "complete",
+  "requested_model": "gemini-4-neon-high",
+  "reported_model": null,
+  "attempt": 2,
+  "prompt_sha256": "8662ecf60a599ca72b0c2ac245148c335e664702baf1e3dec7db63f05af91359",
+  "repository_unchanged": true,
+  "raw_response_sha256": "4f692cd8db3a380f8e9327e0fa15eb65af33c0eaf21cf1b106145aafe2e69500",
+  "published_response_sha256": "402d515e359d08133fc25bdfbb980404e6a8c4220cbc009db1af0ecfcae6175e",
+  "privacy": "raw logs/absolute file links remain temporary; normalized report only committed"
+}

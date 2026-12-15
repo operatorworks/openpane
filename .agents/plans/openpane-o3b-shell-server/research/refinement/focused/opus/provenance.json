@@ -1,0 +1,13 @@
+{
+  "seat": "opus",
+  "phase": "focused-follow-up",
+  "status": "complete",
+  "requested_model": "opus",
+  "reported_model": "claude-opus-5-5",
+  "attempt": 1,
+  "prompt_sha256": "8662ecf60a599ca72b0c2ac245148c335e664702baf1e3dec7db63f05af91359",
+  "repository_unchanged": true,
+  "raw_response_sha256": "39c0451c4dd7c2823225cb93693758509f64f0e1faef8cf5300df48ad5cb5932",
+  "published_response_sha256": "39c0451c4dd7c2823225cb93693758509f64f0e1faef8cf5300df48ad5cb5932",
+  "privacy": "raw logs/absolute file links remain temporary; normalized report only committed"
+}
