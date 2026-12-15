@@ -72,7 +72,7 @@ export function openUiAuthority(directory: string, installationId: string, purpo
     const profile = { installationId, profileId: randomUUID() };
     if (existsSync(journalPath)) throw new Error('Retained action admissions exist without authority');
     persist({ version: 1, profile, recoveryEpoch: 1, selectionPublicKey: publicKey, instanceId, phase: 'initializing', completed: [],
-      marker: { profile, targetRecoveryEpoch: 1, restoreId: randomUUID(), targetSnapshotDigest: sha256('OpenPane empty UI schema 5'), stagedTargetReference: 'initial', phase: 'initializing' } });
+      marker: { profile, targetRecoveryEpoch: 1, restoreId: randomUUID(), targetSnapshotDigest: sha256('OpenPane empty UI schema 6'), stagedTargetReference: 'initial', phase: 'initializing' } });
     checkpoint('initialization-recorded');
   }
   owned(authorityPath); owned(keyPath);

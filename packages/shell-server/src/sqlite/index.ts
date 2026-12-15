@@ -53,12 +53,13 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
     chmodSync(path, 0o600);
     const existing = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all();
     const version = db.prepare('PRAGMA user_version').get()?.user_version;
-    if (existing.length && (version !== 5 || tables.some(table => !existing.some(row => row.name === table)) || existing.some(row => !tables.includes(row.name as keyof Rows) && (String(row.name).startsWith('shell_') || row.name === 'ui_state')))) throw new ShellUnavailable('Unsupported UI schema; retain the old file and use offline authority-fenced reset');
+    if (existing.length && (version !== 6 || tables.some(table => !existing.some(row => row.name === table)) || existing.some(row => !tables.includes(row.name as keyof Rows) && (String(row.name).startsWith('shell_') || row.name === 'ui_state')))) throw new ShellUnavailable('Unsupported UI schema; retain the old file and use offline authority-fenced reset');
     if (db.prepare('PRAGMA integrity_check').get()?.integrity_check !== 'ok') throw new ShellUnavailable('UI database integrity failed');
     db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=DELETE; PRAGMA busy_timeout=0; BEGIN IMMEDIATE');
     try {
-      for (const table of tables) db.exec(`CREATE TABLE IF NOT EXISTS ${table} (profile TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, bytes INTEGER NOT NULL CHECK(bytes>=0), PRIMARY KEY(profile,id))`);
-      db.exec('PRAGMA user_version=5; COMMIT');
+      for (const table of tables) db.exec(`CREATE TABLE IF NOT EXISTS ${table} (profile TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, bytes INTEGER NOT NULL CHECK(bytes>=0)${table === 'shell_display_publications' ? ', scope TEXT NOT NULL' : ''}, PRIMARY KEY(profile,id))`);
+      db.exec('CREATE INDEX IF NOT EXISTS shell_publication_scope ON shell_display_publications(profile,scope)');
+      db.exec('PRAGMA user_version=6; COMMIT');
     } catch (error) { if (db.isTransaction) db.exec('ROLLBACK'); throw error; }
   } catch (error) { db.close(); throw error; }
   return createTransactionStore({
@@ -82,7 +83,10 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
       const put = async <K extends keyof Rows>(table: K, id: string, row: Rows[K], insert = false): Promise<void> => {
         const value = encode(row), sql = insert ? `INSERT INTO ${table} VALUES (?,?,?,?)` : `INSERT INTO ${table} VALUES (?,?,?,?) ON CONFLICT(profile,id) DO UPDATE SET value=excluded.value,bytes=excluded.bytes`;
         const accounting = table === 'shell_operations' ? ['reset', 'restoreBuiltin'].includes((row as ShellOperationRow).kind) ? 0 : (row as ShellOperationRow).reservedBytes : Buffer.byteLength(value);
-        db.prepare(sql).run(key, id, value, accounting);
+        if (table === 'shell_display_publications') {
+          const scope = canonicalJson((row as DisplayPublicationRow).publication.scope);
+          db.prepare(`INSERT INTO ${table} VALUES (?,?,?,?,?)${insert ? '' : ' ON CONFLICT(profile,id) DO UPDATE SET value=excluded.value,bytes=excluded.bytes,scope=excluded.scope'}`).run(key, id, value, accounting, scope);
+        } else db.prepare(sql).run(key, id, value, accounting);
       };
       const remove = async (table: keyof Rows, id: string): Promise<void> => { db.prepare(`DELETE FROM ${table} WHERE profile=? AND id=?`).run(key, id); };
       const receipt = async (scope: ConversationScope, id: string) => {
@@ -98,6 +102,8 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
         return value;
       };
       const publication = async (scope: ConversationScope, sequence: number) => {
+        const indexed = db.prepare('SELECT scope FROM shell_display_publications WHERE profile=? AND id=?').get(key, String(sequence));
+        if (indexed && indexed.scope !== canonicalJson(scope)) throw new ShellUnavailable('Stored publication scope changed');
         const row = await get('shell_display_publications', String(sequence));
         if (!row) throw new ShellUnavailable('Stored publication missing');
         const value = parseDisplayPublication(row.publication), { event, ...metadata } = value;
@@ -110,10 +116,10 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
         return { ...row, publication: value };
       };
       const publications = async (scope: ConversationScope) => {
-        const rows = db.prepare('SELECT id,value FROM shell_display_publications WHERE profile=?').all(key);
+        const rows = db.prepare('SELECT id FROM shell_display_publications WHERE profile=? AND scope=?').all(key, canonicalJson(scope));
         const receipts = await list('shell_display_receipts');
         const sequences = new Set(receipts.filter(row => sameScope(row.receipt.scope, scope)).map(row => row.receipt.sequence));
-        for (const row of rows) if (sameScope(decode('shell_display_publications', String(row.value)).publication.scope, scope)) sequences.add(Number(row.id));
+        for (const row of rows) sequences.add(Number(row.id));
         const result: DisplayPublicationRow[] = [];
         for (const sequence of sequences) result.push(await publication(scope, sequence));
         return result.sort((a, b) => a.publication.sequence - b.publication.sequence);
