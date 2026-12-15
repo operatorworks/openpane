@@ -130,7 +130,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
       identity(request.identity, options.profile); count(request.expectedSequence);
       const intentDigest = 'candidate' in request ? undefined : digest({ kind: 'select-intent', ...request });
       // Authorize and reconcile the original opaque intent before touching sources.
-      const prior = await read(request.identity, 'select', (tx, row) => replay(tx, row, request.identity, intentDigest));
+      const prior = await read(request.identity, 'select', (tx, row) => replay(options, tx, row, request.identity, intentDigest));
       if (prior && intentDigest) return prior;
       let input;
       if ('candidate' in request) input = request.candidate;
@@ -173,13 +173,14 @@ export async function createShellService(options: ShellServerOptions): Promise<S
           const action = retained.action;
           await options.authorization.authorize(operation, 'action', action.scope);
           const original = await tx.operations.get(operation.recoveryEpoch, operation.operationId);
-          if (original) return original.result;
+          if (original && (original.kind !== 'action' || original.requestDigest !== action.digest)) throw new ShellRefusal('conflict', 'Retained action operation changed');
+          if (original?.result.action?.kind === 'receipt') return original.result;
           const stored = await tx.display.action(action.scope, action.actionId);
           const receipt = stored?.result ?? null;
           return { receipt: { identity: operation, sequence: row.context.revision.sequence, outcome: { kind: receipt && !['pending', 'uncertain'].includes(receipt.state.kind) ? 'committed' as const : 'pending' as const } }, requestDigest: action.digest, context: row.context,
             delivery: null, action: receipt ? { kind: 'receipt' as const, receipt } : { kind: retained.admission === 'not-admitted' ? 'not-admitted' as const : 'in-flight' as const, requestId: action.actionId }, removed: [] };
         }
-        const result = await replay(tx, row, operation);
+        const result = await replay(options, tx, row, operation);
         if (!result) throw new ShellRefusal('not_found', 'Operation not found; reconcile the original identity');
         return result;
       });

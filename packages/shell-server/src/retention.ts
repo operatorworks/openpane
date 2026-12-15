@@ -6,7 +6,7 @@ import { capacity, replay } from './selection.js';
 
 export async function prune(tx: ShellTransaction, row: ShellProfileRow, options: ShellServerOptions, request: ShellPruneRequest): Promise<ShellOperationResult> {
   const requestDigest = digest({ kind: 'prune', ...request });
-  const prior = await replay(tx, row, request.identity, requestDigest);
+  const prior = await replay(options, tx, row, request.identity, requestDigest);
   if (prior) return prior;
   const protectedHashes = new Set<string>();
   const roots = [row.context.revision, row.healthy, row.previousHealthy];

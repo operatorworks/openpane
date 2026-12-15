@@ -98,3 +98,34 @@ for(const variant of ['rejection','terminal','compaction','invalid-id','oversize
  if(variant==='terminal'){receipt={...receipt,state:{kind:'completed'}};assert.equal((await f.service.action(request,conversation)).receipt.outcome.kind,'committed');}
  if(variant==='compaction'){await f.service.compact({profile:f.profile,expectedRecoveryEpoch:1,expectedRequestEpoch:1,abandonWaits:true});assert.equal((await f.service.action(request,conversation)).action.kind,'receipt');await f.service.status(request.identity);await assert.rejects(f.service.action({...request,value:'changed'},conversation),e=>e.reason==='conflict');assert.equal(sends,1);}
 });
+
+for (const scenario of ['status', 'retry-check', 'ownership', 'pre-admission']) test(`FIX2 action ${scenario}`, async t => {
+ const f = await fixture(t), pub = await f.service.publishDisplay(f.publication());
+ await f.service.present({...f.presence(), display:{identity:{...f.profile,recoveryEpoch:1},scope,subscriptionId:'sub',cursor:null}});
+ const request={identity:{...f.identity(),scope,surfaceId:pub.surfaceId,surfaceRevision:1,actionId:randomUUID()},componentId:'submit',value:'Edited',documentId:'main',incarnation:'main',subscriptionId:'sub'};
+ const retained=()=>f.options.admission.run(f.profile,()=>f.options.actionJournal.action(f.profile,request.identity.actionId));
+ let sends=0;
+ const rejected={async receipt(){return null;},async submit(){return {kind:'rejected',reason:'run-active'};}};
+ if(scenario==='ownership'){
+  f.fail('operation');await assert.rejects(f.service.action(request,rejected),/Injected/);f.fail(null);
+  await assert.rejects(f.service.refresh({identity:request.identity,expectedSequence:0}),e=>e.reason==='conflict');
+  await assert.rejects(f.service.prune({identity:request.identity,keep:0}),e=>e.reason==='conflict');
+  assert.equal((await f.service.action(request,rejected)).action.kind,'in-flight');
+ }else if(scenario==='pre-admission'){
+  await assert.rejects(f.service.action(request,{async receipt(){return null;},async submit(_cmd,a){await f.service.publishDisplay({...f.publication(),expectedRevision:1,operations:[update()]});return a.withAdmission(()=>{sends++;throw Error('unexpected');});}}),/revision changed/);
+  assert.equal((await retained()).admission,'not-admitted');assert.equal(sends,0);
+ }else{
+  await f.service.action(request,rejected);
+  if(scenario==='status'){
+   assert.equal((await f.service.status(request.identity)).action.kind,'not-admitted');
+   const other={...request,identity:{...request.identity,operationId:f.identity().operationId,actionId:randomUUID()}};
+   assert.equal((await f.service.action(other,rejected)).action.kind,'not-admitted');
+   await f.service.compact({profile:f.profile,expectedRecoveryEpoch:1,expectedRequestEpoch:1,abandonWaits:true});
+   assert.equal((await f.service.status(request.identity)).action.kind,'not-admitted');
+  }else{
+   await f.service.publishDisplay({...f.publication(),expectedRevision:1,operations:[update()]});
+   await assert.rejects(f.service.action(request,{...rejected,async submit(_cmd,a){return a.withAdmission(()=>{sends++;});}}),/revision changed/);
+   assert.equal((await retained()).admission,'not-admitted');assert.equal(sends,0);
+  }
+ }
+});

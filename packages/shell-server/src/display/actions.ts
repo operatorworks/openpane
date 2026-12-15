@@ -39,10 +39,11 @@ export async function action(options: ShellServerOptions, request: ShellActionRe
     if (retainedIdentity && (retainedIdentity.action.digest !== requestDigest || retainedIdentity.action.actor !== actor)) throw new ShellRefusal('conflict', 'Action identity has different input');
     if (retainedIdentity) {
       const operation = await tx.operations.get(identity.recoveryEpoch, identity.operationId);
+      if (operation && (operation.kind !== 'action' || operation.requestDigest !== requestDigest || canonicalJson(operation.identity) !== canonicalJson(identity))) throw new ShellRefusal('conflict', 'Retained action operation changed');
       const result: ShellOperationResult = operation?.result ?? { receipt: { identity, sequence: row.context.revision.sequence, outcome: { kind: 'pending' } }, requestDigest, context: row.context, delivery: null, action: { kind: 'in-flight', requestId: identity.actionId }, removed: [] };
       return { result, action: retainedIdentity.action, replay: true };
     }
-    const prior = await replay(tx, row, identity, requestDigest);
+    const prior = await replay(options, tx, row, identity, requestDigest);
     if (prior) return { result: prior, action: await tx.display.action(scope, identity.actionId), replay: true };
     const publication = await check(tx, row, request, options.clock.now());
     const retainedControl = await options.actionJournal.control(options.profile, { scope, surfaceId: identity.surfaceId, publicationId: publication.publicationId, componentId: request.componentId, surfaceRevision: identity.surfaceRevision });
@@ -90,7 +91,11 @@ export async function action(options: ShellServerOptions, request: ShellActionRe
   const retry = reserved.replay && reserved.action.actionId === identity.actionId && reserved.action.digest === requestDigest
     && await write(async (_tx, row) => {
       if (identity.recoveryEpoch !== row.context.revision.recoveryEpoch) throw new ShellRefusal('stale', 'Recovery epoch changed');
-      await checkPresence(_tx, request, options.clock.now());
+      const retained = await options.actionJournal.action(options.profile, identity.actionId);
+      if (retained?.admission !== 'not-admitted') return false;
+      await check(_tx, row, request, options.clock.now());
+      const current = await _tx.display.action(scope, identity.actionId);
+      if (!current || current.recoveryEpoch !== identity.recoveryEpoch || canonicalJson(current.command) !== canonicalJson(reserved.action!.command)) throw new ShellRefusal('conflict', 'Action reservation changed');
       return options.actionJournal.claimRetry(options.profile, identity.actionId);
     });
   if (reserved.replay && !retry) {
@@ -100,8 +105,9 @@ export async function action(options: ShellServerOptions, request: ShellActionRe
     return write(async (tx, row) => {
       if (identity.recoveryEpoch !== row.context.revision.recoveryEpoch) throw new ShellRefusal('stale', 'Recovery epoch changed');
       const action = reserved.action!;
+      const retained = await options.actionJournal.action(options.profile, action.actionId);
       const checked = receipt ? { ...receipt, state: 'reason' in receipt.state ? { ...receipt.state, reason: receipt.state.reason.slice(0, 256) } : receipt.state } : null;
-      const result: ShellOperationResult = { ...reserved.result, receipt: { ...reserved.result.receipt, outcome: { kind: !checked || ['pending', 'uncertain'].includes(checked.state.kind) ? 'pending' : 'committed' } }, action: checked ? action.actionId === identity.actionId ? { kind: 'receipt', receipt: checked } : { kind: 'prior', requestId: action.actionId, result: { kind: 'receipt', receipt: checked } } : { kind: 'in-flight', requestId: action.actionId } };
+      const result: ShellOperationResult = { ...reserved.result, receipt: { ...reserved.result.receipt, outcome: { kind: !checked || ['pending', 'uncertain'].includes(checked.state.kind) ? 'pending' : 'committed' } }, action: checked ? action.actionId === identity.actionId ? { kind: 'receipt', receipt: checked } : { kind: 'prior', requestId: action.actionId, result: { kind: 'receipt', receipt: checked } } : { kind: retained?.admission === 'not-admitted' ? 'not-admitted' : 'in-flight', requestId: action.actionId } };
       if (checked && action.recoveryEpoch === row.context.revision.recoveryEpoch && await tx.display.action(scope, action.actionId)) {
         await tx.display.bindAction(scope, action.actionId, checked);
         const operation = await tx.operations.get(action.recoveryEpoch, action.operationIdentity.operationId);
@@ -128,16 +134,29 @@ export async function action(options: ShellServerOptions, request: ShellActionRe
   if (reserved.action.result) return reserved.result;
   // This callback includes synchronous conversation reservation under the same
   // authority exclusion as the asynchronous surface/window recheck.
-  const result = await conversation.submit(reserved.action.command, { withAdmission: admit => read(async (tx, row) => {
+  let invoked = false;
+  const reject = () => write(async (tx) => {
+    await options.actionJournal.notAdmitted(options.profile, identity.actionId);
+    const operation = await tx.operations.get(identity.recoveryEpoch, identity.operationId);
+    if (operation) await tx.operations.updateDelivery(identity.recoveryEpoch, identity.operationId, { ...operation.result, action: { kind: 'not-admitted', requestId: identity.actionId } });
+  });
+  const result = await conversation.submit(reserved.action.command, { withAdmission: async admit => {
+    try { return await read(async (tx, row) => {
     await options.authorization.authorize(identity, 'action', scope);
     await check(tx, row, request, options.clock.now());
     const retained = await options.actionJournal.action(options.profile, identity.actionId);
     if (!retained || canonicalJson(retained.action.command) !== canonicalJson(reserved.action!.command)) throw new ShellRefusal('conflict', 'Retained action admission changed');
     const current = await tx.display.action(scope, identity.actionId);
     if (!current || current.recoveryEpoch !== identity.recoveryEpoch || canonicalJson(current.command) !== canonicalJson(reserved.action!.command)) throw new ShellRefusal('conflict', 'Action reservation changed');
+    invoked = true;
     return admit();
-  }) });
+    }); } catch (error) {
+      // A failed recheck proves non-admission only before the callback starts.
+      if (!invoked) await reject();
+      throw error;
+    }
+  } });
   if (result.kind === 'receipt') return bind(result.receipt);
-  await write(async () => options.actionJournal.notAdmitted(options.profile, identity.actionId));
+  await reject();
   return { ...reserved.result, action: { kind: 'not-admitted', requestId: identity.actionId } };
 }

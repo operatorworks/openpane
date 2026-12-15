@@ -151,12 +151,13 @@ export function openUiAuthority(directory: string, installationId: string, purpo
     const value = record(JSON.parse(readFileSync(journalPath, 'utf8')), ['version', 'profile', 'rows']);
     if (value.version !== 1 || canonicalJson(value.profile) !== canonicalJson(profile) || !Array.isArray(value.rows)) throw new Error('Invalid retained action journal');
     const rows = value.rows as ShellActionAdmission[];
-    const actions = new Set<string>(), controls = new Set<string>();
+    const actions = new Set<string>(), controls = new Set<string>(), operations = new Set<string>();
     for (const row of rows) {
       validateAdmission(row);
       const control = canonicalJson(row.control);
-      if (actions.has(row.action.actionId) || controls.has(control)) throw new Error('Duplicate retained action binding');
-      actions.add(row.action.actionId); controls.add(control);
+      const operation = canonicalJson([row.action.recoveryEpoch, row.action.operationIdentity.operationId]);
+      if (actions.has(row.action.actionId) || controls.has(control) || operations.has(operation)) throw new Error('Duplicate retained action binding');
+      actions.add(row.action.actionId); controls.add(control); operations.add(operation);
     }
     return rows;
   }
@@ -181,6 +182,7 @@ export function openUiAuthority(directory: string, installationId: string, purpo
       assertAdmission(input); await authority.observeOwnership(input);
       const rows = readJournal(), prior = rows.find(item => item.action.actionId === row.action.actionId || canonicalJson(item.control) === canonicalJson(row.control));
       if (prior) return { row: prior, inserted: false };
+      if (rows.some(item => item.action.recoveryEpoch === row.action.recoveryEpoch && item.action.operationIdentity.operationId === row.action.operationIdentity.operationId)) throw new ShellRefusal('conflict', 'Operation identity belongs to a retained action');
       validateAdmission(row);
       persistJournal([...rows, row]);
       return { row: structuredClone(row), inserted: true };

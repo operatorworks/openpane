@@ -10,7 +10,9 @@ import { bytes, digest, next, requestFence } from './requests.js';
 import { fence, livePresence, receiptStatus, updateDelivery } from './delivery.js';
 import { randomUUID } from 'node:crypto';
 
-export async function replay(snapshot: ShellSnapshot, row: ShellProfileRow, identity: UiOperationIdentity, requestDigest?: string): Promise<ShellOperationResult | null> {
+export async function replay(options: ShellServerOptions, snapshot: ShellSnapshot, row: ShellProfileRow, identity: UiOperationIdentity, requestDigest?: string): Promise<ShellOperationResult | null> {
+  const retained = await options.actionJournal.operation(options.profile, identity.recoveryEpoch, identity.operationId);
+  if (retained && (requestDigest !== retained.action.digest)) throw new ShellRefusal('conflict', 'Operation identity belongs to a retained action');
   const reserved = /^recovery:/i.test(identity.operationId);
   requestFence(row, identity, reserved);
   const prior = await snapshot.operations.get(identity.recoveryEpoch, identity.operationId);
@@ -46,7 +48,7 @@ export async function select(tx: ShellTransaction, row: ShellProfileRow, options
   identity: UiOperationIdentity, expectedSequence: number, candidate: ShellVerifiedCandidate | null, expectedRecoveryGeneration?: number, intentDigest?: string): Promise<ShellOperationResult> {
   const requestDigest = intentDigest ?? digest({ kind, identity, expectedSequence, shellArtifactHash: candidate?.shellArtifactHash ?? null,
     experienceHash: candidate?.experienceHash ?? null, expectedRecoveryGeneration: expectedRecoveryGeneration ?? null });
-  const prior = await replay(tx, row, identity, requestDigest);
+  const prior = await replay(options, tx, row, identity, requestDigest);
   if (prior) return prior;
   const reserved = kind === 'restoreBuiltin';
   if (reserved !== /^recovery:/i.test(identity.operationId)) throw new TypeError('Incorrect operation namespace');
