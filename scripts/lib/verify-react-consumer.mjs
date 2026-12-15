@@ -15,12 +15,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { ConversationView, CONVERSATION_FEATURES } from '@openpane/react';
 import { ConversationView as FocusedView } from '@openpane/react/application/ConversationView';
 const scope = { hostId: 'fixture', conversationId: 'ssr' };
-const snapshot = { draft: '', outbox: [], submitting: [], connection: { kind: 'connected' }, document: { receipts: {}, decisions: {}, domain: { messages: [{ id: 'message', role: 'assistant', text: 'SSR &copy; fixture', complete: true }], currentRun: null } } };
+const snapshot = { draft: '', outbox: [], submitting: [], connection: { kind: 'connected' }, document: { receipts: {}, decisions: {}, domain: { messages: [{ messageId: 'message', revision: 1, role: 'assistant', text: 'SSR &copy; fixture', complete: true }], currentRun: null } } };
 const active = { scope, viewId: 'ssr', store: { getSnapshot() { return snapshot; }, subscribe() { return () => {}; } }, agent: { label: 'Fixture', commands: ['send'], availability: { kind: 'ready' }, imageInput: { kind: 'unsupported', reason: 'No images' } } };
 const actions = { capabilities: Object.fromEntries(CONVERSATION_FEATURES.map(feature => [feature, { kind: 'available', value: true }])), commands: {}, presentation: { assistant: 'Assistant', placeholder: 'Message', live: false } };
 for (const View of [ConversationView, FocusedView]) {
   const html = renderToStaticMarkup(React.createElement(View, { active, actions, enabled: true, storageFailure: '' }));
   assert.match(html, /Your conversation/);
+  assert.match(html, /SSR © fixture/);
 }
 console.log('PASS: packed root and ConversationView server render without DOM globals using a PNG loader.');
 `);
@@ -35,7 +36,7 @@ console.log('PASS: packed root and ConversationView server render without DOM gl
     assert(!/(?:node:|\/apps\/|\/packages\/)/iu.test(input), `Forbidden browser dependency: ${input}`);
   }
   const files = new Map(built.outputFiles.map(file => [file.path.split('/').at(-1), file.contents]));
-  files.set('index.html', Buffer.from('<!doctype html><html lang="en"><meta charset="utf-8"><title>Packed reference consumer</title><link rel="stylesheet" href="consumer.css"><div id="root"></div><script type="module" src="consumer.js"></script></html>'));
+  files.set('index.html', Buffer.from('<!doctype html><html lang="en"><meta charset="utf-8"><title>Packed reference consumer</title><link rel="stylesheet" href="consumer.css"><div id="root"></div><div id="host-isolation"><div class="composer"><textarea aria-label="Host composer"></textarea><div class="composer-footer"><span>Host hint</span></div></div><div class="outbox"><div class="action-row">Host outbox actions</div></div><p class="message">Host notice</p><div class="empty-state">Host empty</div><div class="application-alert">Host alert</div><p class="composer-note">Host note</p><div class="action-row">Host actions</div></div><script type="module" src="consumer.js"></script></html>'));
   const server = createServer((request, response) => {
     const pathname = request.url.split('?')[0];
     const name = pathname === '/' ? 'index.html' : pathname.slice(1);
@@ -63,8 +64,39 @@ console.log('PASS: packed root and ConversationView server render without DOM gl
     if (proof) { mkdirSync(proof, { recursive: true }); await page.screenshot({ path: join(proof, 'packed-themed-home.png'), fullPage: true }); }
     await page.evaluate(() => globalThis.packedConsumer.open());
     await page.getByText('Packed conversation fixture', { exact: true }).last().waitFor();
+    await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.id = 'openpane-isolation-probe';
+      probe.setAttribute('data-openpane-part', 'main');
+      probe.innerHTML = '<div class="outbox">Own outbox</div><p class="empty-state">Own empty</p><div class="application-alert">Own alert</div><p class="composer-note">Own note</p>';
+      document.body.append(probe);
+    });
+    const isolation = await page.evaluate(() => ({
+      hostOutboxPadding: getComputedStyle(document.querySelector('#host-isolation .outbox')).paddingTop,
+      hostEmptyLineHeight: getComputedStyle(document.querySelector('#host-isolation .empty-state')).lineHeight,
+      hostAlertPadding: getComputedStyle(document.querySelector('#host-isolation .application-alert')).paddingTop,
+      hostNoteFont: getComputedStyle(document.querySelector('#host-isolation .composer-note')).fontSize,
+      ownOutboxPadding: getComputedStyle(document.querySelector('#openpane-isolation-probe .outbox')).paddingTop,
+      ownEmptyLineHeight: getComputedStyle(document.querySelector('#openpane-isolation-probe .empty-state')).lineHeight,
+      ownAlertPadding: getComputedStyle(document.querySelector('#openpane-isolation-probe .application-alert')).paddingTop,
+      ownNoteFont: getComputedStyle(document.querySelector('#openpane-isolation-probe .composer-note')).fontSize,
+      hostComposer: getComputedStyle(document.querySelector('#host-isolation .composer')).display,
+      hostTextarea: getComputedStyle(document.querySelector('#host-isolation .composer textarea')).resize,
+      hostMessage: getComputedStyle(document.querySelector('#host-isolation .message')).fontSize,
+      hostFooter: getComputedStyle(document.querySelector('#host-isolation .composer-footer')).display,
+      hostHint: getComputedStyle(document.querySelector('#host-isolation .composer-footer span')).fontSize,
+      hostOutboxActionRow: getComputedStyle(document.querySelector('#host-isolation .outbox .action-row')).display,
+      openpaneActionRows: [...document.querySelectorAll('[data-openpane-part="action-row"]')].map(node => getComputedStyle(node).display),
+      hostActionRow: getComputedStyle(document.querySelector('#host-isolation .action-row')).display,
+      openpaneComposer: getComputedStyle(document.querySelector('[data-openpane-part="composer"]')).display,
+    }));
+    assert(isolation.openpaneActionRows.length > 0);
+    assert(isolation.openpaneActionRows.every(display => display === 'flex'));
+    delete isolation.openpaneActionRows;
+    assert.deepEqual(isolation, { hostOutboxPadding: '0px', hostEmptyLineHeight: 'normal', hostAlertPadding: '0px', hostNoteFont: '16px', ownOutboxPadding: '20px', ownEmptyLineHeight: '25.6px', ownAlertPadding: '16px', ownNoteFont: '12px', hostFooter: 'block', hostHint: '16px', hostOutboxActionRow: 'block', hostComposer: 'block', hostTextarea: 'both', hostMessage: '16px', hostActionRow: 'block', openpaneComposer: 'grid' });
+    await page.locator('#openpane-isolation-probe').evaluate(node => node.remove());
     await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Packed composer submission');
-    if (proof) await page.locator('.composer').screenshot({ path: join(proof, 'packed-composer.png') });
+    if (proof) await page.locator('[data-openpane-part="composer"]').screenshot({ path: join(proof, 'packed-composer.png') });
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.waitForFunction(() => globalThis.packedConsumer.submissions === 1);
     await page.getByText('Packed composer submission', { exact: true }).last().waitFor();
@@ -98,7 +130,8 @@ console.log('PASS: packed root and ConversationView server render without DOM gl
     await page.evaluate(() => globalThis.packedConsumer.picker());
     const picker = page.getByRole('combobox', { name: 'Agent', exact: true });
     await picker.waitFor({ state: 'visible' });
-    assert(await picker.evaluate(node => { const label = node.closest('label'); return label.clientWidth > 1 && getComputedStyle(label).clipPath === 'none'; }));
+    const pickerLabel = await picker.evaluate(node => { const label = node.closest('label'); return { width: label.clientWidth, clip: getComputedStyle(label).clipPath }; });
+    assert(pickerLabel.width > 1 && pickerLabel.clip === 'none', JSON.stringify(pickerLabel));
     await picker.selectOption('second-agent');
     assert.equal(await page.evaluate(() => globalThis.packedConsumer.selectedAgent), 'second-agent');
     await page.evaluate(() => globalThis.packedConsumer.lifecycle('a'));

@@ -66,6 +66,7 @@ export class DisplayClient {
         const stage = this.stage;
         if (!stage || stage.id !== page.snapshotId || stage.highWater !== page.highWater) throw new Error('Display snapshot identity changed');
         for (const publication of page.publications) {
+          if (!sameScope(publication.scope, scope)) throw new Error('Display scope mismatch');
           if (stage.publications.has(publication.surfaceId) || stage.ids.has(publication.publicationId)) throw new Error('Duplicate snapshot publication');
           stage.ids.add(publication.publicationId);
           stage.publications.set(publication.surfaceId, publication);
@@ -83,7 +84,10 @@ export class DisplayClient {
       } else {
         if (cursor?.kind !== 'live') throw new Error('Display changes arrived before a complete snapshot');
         const publications = new Map(existing.map(publication => [publication.surfaceId, publication]));
-        for (const change of page.changes) merge(publications, change.publication);
+        for (const change of page.changes) {
+          if (!sameScope(change.publication.scope, scope)) throw new Error('Display scope mismatch');
+          merge(publications, change.publication);
+        }
         if (publications.size > a2uiLimits.lifetimeSurfaces) throw new Error('Display changes exceed capacity');
         const kind = displayPageNeedsFollowUp(page) ? 'loading' : 'ready';
         if (page.changes.length || this.view.kind !== kind) {

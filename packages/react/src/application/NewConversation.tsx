@@ -18,7 +18,7 @@ export function NewConversation({ text, onText, placeholder, note, canSend, onSe
   readonly opening: boolean;
 }) {
   const composerId = useId();
-  return <section className="conversation-panel new-conversation" aria-label="Start a conversation" aria-busy={opening || undefined} data-empty="true">
+  return <section className="conversation-panel new-conversation" data-openpane-part="chat-window" aria-label="Start a conversation" aria-busy={opening || undefined} data-empty="true">
     <h1 className="conversation-greeting">A conversation that stays with you.</h1>
     {note && <p className="new-conversation-note">{note}</p>}
     <Composer id={composerId} label="First message" text={text} onText={onText} placeholder={placeholder} readOnly={opening} canSend={canSend} onSend={onSend} centred controls={controls} />

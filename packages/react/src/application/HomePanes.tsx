@@ -6,7 +6,7 @@ export function AgentsPane({ agents, enabled, onCreate }: {
   readonly enabled: boolean;
   readonly onCreate: (id: string) => void;
 }) {
-  return <div className="home-agents">
+  return <div className="home-agents" data-openpane-part="home-agents">
     {agents.length === 0 && <p data-openpane-part="status">No agents are available on this host.</p>}
     {agents.map((agent, index) => <div key={agent.id} className="home-agent-row">
       <button type="button" data-openpane-essential="agent" data-openpane-part="button" data-openpane-role="agent-row" disabled={!enabled || agent.availability.kind !== 'ready'}

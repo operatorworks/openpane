@@ -11,6 +11,13 @@ export function useDisplayScope(scope: ConversationScope | null): void {
   const transport = useContext(DisplayTransportContext);
   useEffect(() => { transport?.selectScope(scope); return () => transport?.selectScope(null); }, [transport, scope?.hostId, scope?.conversationId]);
 }
+function scopedDisplayView(view: DisplayView, scope: ConversationScope): DisplayView {
+  if (view.kind === 'none' || !sameScope(view.scope, scope)) return NO_DISPLAY;
+  if (view.publications.some(publication => !sameScope(publication.scope, scope))) {
+    return { kind: 'unavailable', scope, publications: [], subscriptionId: null, reason: 'Display scope mismatch' };
+  }
+  return view;
+}
 export function useDisplayView(scope: ConversationScope, source?: { readonly owner?: object; readonly explicit?: boolean; readonly readable: boolean; readonly read?: (signal: AbortSignal) => Promise<readonly DisplayPublication[]> }): { readonly view: DisplayView; readonly refresh: () => void; readonly documentIncarnation: string | null } {
   const ambient = useContext(DisplayTransportContext);
   const transport = source?.explicit ? null : ambient;
@@ -23,16 +30,19 @@ export function useDisplayView(scope: ConversationScope, source?: { readonly own
   useEffect(() => {
     const commit = (view: DisplayView) => setSnapshot({ owner, view });
     if (transport) { transport.selectScope(readable ? scope : null); return () => transport.selectScope(null); }
-    if (!readable || !reader.current) { commit(NO_DISPLAY); return; }
+    const read = reader.current;
+    if (!readable || !read) { commit(NO_DISPLAY); return; }
     const abort = new AbortController();
     commit({ kind: 'loading', scope, publications: [], subscriptionId: '' });
-    void reader.current(abort.signal).then(publications => {
-      if (abort.signal.aborted) return;
-      if (publications.some(publication => !sameScope(publication.scope, scope))) {
-        commit({ kind: 'unavailable', scope, publications: [], subscriptionId: null, reason: 'Display scope mismatch' }); return;
+    void (async () => {
+      try {
+        const publications = await read(abort.signal);
+        if (abort.signal.aborted) return;
+        commit(scopedDisplayView({ kind: 'ready', scope, publications, subscriptionId: '' }, scope));
+      } catch (error) {
+        if (!abort.signal.aborted) commit({ kind: 'unavailable', scope, publications: [], subscriptionId: null, reason: error instanceof Error ? error.message : 'Surface read failed' });
       }
-      commit({ kind: 'ready', scope, publications, subscriptionId: '' });
-    }, error => { if (!abort.signal.aborted) commit({ kind: 'unavailable', scope, publications: [], subscriptionId: null, reason: error instanceof Error ? error.message : 'Surface read failed' }); });
+    })();
     return () => abort.abort();
   }, [transport, readable, hasReader, owner, scope.hostId, scope.conversationId, refresh]);
   const subscribe = useMemo(() => transport ? (listener: () => void) => transport.subscribe(listener) : noSubscription, [transport]);
@@ -41,7 +51,7 @@ export function useDisplayView(scope: ConversationScope, source?: { readonly own
   const context = useSyncExternalStore(subscribe, () => transport?.getSnapshot().deliveryContext ?? null, () => null);
   const window = useMemo(() => context ? parseWindowContext(JSON.parse(context)) : null, [context]);
   return {
-    view: view.kind !== 'none' && sameScope(view.scope, scope) ? view : NO_DISPLAY,
+    view: scopedDisplayView(view, scope),
     refresh: () => { if (transport) transport.refreshDisplay(); else setRefresh(value => value + 1); },
     documentIncarnation: window?.hostId === scope.hostId ? window.documentIncarnation : null,
   };

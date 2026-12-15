@@ -33,7 +33,7 @@ export function ConversationPermissions({ state, actions, enabled, retained }: {
     setError('');
     void actions.permissions.read().catch(() => {});
   }
-  return <section aria-label="Permissions" className="permissions-panel" onFocus={event => {
+  return <section aria-label="Permissions" className="permissions-panel" data-openpane-part="permissions-panel" onFocus={event => {
     if (!event.currentTarget.contains(event.relatedTarget) && enabled && state.kind === 'stale') refresh();
   }}>
     <h2>Permissions</h2>

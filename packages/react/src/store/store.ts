@@ -1,3 +1,4 @@
+import { CommandNotDispatched } from '../conversation-source.js';
 import { parseCommand, parseScope, sameScope, applyDelivery, createDeliveryState, decodeReceipt, DeliveryError } from '@openpane/core';
 import type { CommandBody, DeliveryState, Feed, Receipt, SubmitResult } from '@openpane/core';
 import { utf8Bytes } from '@openpane/core/decode';
@@ -68,6 +69,8 @@ export function createConversationStore<E, P>(options: StoreOptions<E, P>): Conv
     delivery: createDeliveryState(immutable({ domain: projection.initial(), receipts: {}, decisions: {} })) };
   let connection: ConnectionState = { kind: 'disconnected' };
   const inFlight = new Set<string>();
+  // Disposal drains fresh durable writes and their cleanup, without waiting for backend replies.
+  const preparations = new Set<Promise<void>>();
   let uploading: { readonly selectionId: string; promise?: Promise<void> } | null = null;
   let failure: { readonly selectionId: string; readonly reason: string } | null = null;
   let view: ClientView<P> = makeView();
@@ -106,8 +109,8 @@ export function createConversationStore<E, P>(options: StoreOptions<E, P>): Conv
     void result.then(() => composerEdits.delete(result), () => composerEdits.delete(result));
     return result;
   }
-  function enqueue<T>(operation: () => Promise<T>): Promise<T> {
-    if (closed) return Promise.reject(new Error('This conversation store has closed.'));
+  function enqueue<T>(operation: () => Promise<T>, duringClose = false): Promise<T> {
+    if (closed && !duringClose) return Promise.reject(new Error('This conversation store has closed.'));
     const result = saves.then(async () => {
       await ready;
       return operation();
@@ -169,7 +172,7 @@ export function createConversationStore<E, P>(options: StoreOptions<E, P>): Conv
     return enqueue(async () => {
       await persist(immutable({ ...local, frontendSends: local.frontendSends.map(entry => entry.command.clientCommandId === id && entry.state !== 'unavailable-confirmed' ? { ...entry, state } : entry) }));
       publish();
-    });
+    }, preparations.size > 0);
   }
   function requireWritableRetryStorage(): Promise<void> { return drafts.save(local); }
   function requireCompatible(): void {
@@ -191,14 +194,26 @@ export function createConversationStore<E, P>(options: StoreOptions<E, P>): Conv
     if (inFlight.has(id)) throw new Error('Command submission already in progress');
     inFlight.add(id);
   }
-  async function dispatch(entry: OutboxEntry, admission: 'known-absent' | 'unknown-or-observed'): Promise<SubmitResult> {
+  async function dispatch(entry: OutboxEntry, admission: 'known-absent' | 'unknown-or-observed', prepared: () => void = () => {}): Promise<SubmitResult> {
     const id = entry.command.clientCommandId;
+    let dispatched = false, cancelledBeforeDispatch = false;
     try {
       requireCompatible();
       publish();
       requireOpen();
       if (entry.command.version === 2 && !options.frontend?.canRetry(entry.command)) throw new Error('Original captured tools are unavailable. Release or reconnect before continuing.');
-      const result = await port.submit(entry.command);
+      requireOpen();
+      dispatched = true;
+      const pending = port.dispatch ? port.dispatch(entry.command, prepared) : port.submit(entry.command);
+      if (!port.dispatch) prepared();
+      const result = await pending.catch(error => {
+        if (error instanceof CommandNotDispatched) {
+          dispatched = false;
+          if (error.originalError !== undefined) { cancelledBeforeDispatch = true; throw error.originalError; }
+          return { kind: 'rejected' as const, reason: error.message };
+        }
+        throw error;
+      });
       requireOpen();
       if (result.kind === 'rejected') {
         if (admission === 'known-absent') await enqueue(async () => {
@@ -216,14 +231,33 @@ export function createConversationStore<E, P>(options: StoreOptions<E, P>): Conv
         if (next !== local) { await persist(next); publish(); }
       });
       return { kind: 'receipt', receipt };
-    } finally { inFlight.delete(id); publish(); }
+    } catch (error) {
+      if (!dispatched && (closed || cancelledBeforeDispatch) && admission === 'known-absent') {
+        await enqueue(async () => {
+          await persist(immutable({ ...local, outbox: local.outbox.filter(value => value.command.clientCommandId !== id) }));
+          publish();
+        }, true);
+        if (entry.command.version === 2) await options.frontend?.rejected(id);
+      }
+      throw error;
+    } finally { prepared(); inFlight.delete(id); publish(); }
   }
-  async function submit(body: CommandBody | null): Promise<SubmitResult> {
+  function submit(body: CommandBody | null): Promise<SubmitResult> {
+    let finish!: () => void;
+    const preparation = new Promise<void>(resolve => { finish = resolve; });
+    preparations.add(preparation);
+    const prepared = () => { preparations.delete(preparation); finish(); };
+    const task = submitFresh(body, prepared);
+    void task.then(prepared, prepared);
+    return task;
+  }
+  async function submitFresh(body: CommandBody | null, prepared: () => void): Promise<SubmitResult> {
     if (closed) await ready;
     const edits = body === null ? Promise.all(composerEdits) : null;
     void edits?.catch(() => {});
     const entry = await enqueue(async () => {
       await edits;
+      requireOpen();
       requireCompatible();
       const intent = body ?? composerBody();
       port.admit?.(intent);
@@ -239,6 +273,11 @@ export function createConversationStore<E, P>(options: StoreOptions<E, P>): Conv
         const reference: FrontendRecoveryReference[] = offered ? [{ command: offered.command, ownerId: offered.capture.ownerId, state: 'retained' }] : [];
         reserve(id);
         await persist(immutable({ ...local, outbox: [...local.outbox, created], frontendSends: [...local.frontendSends, ...reference] }));
+        if (closed) {
+          await persist(immutable({ ...local, outbox: local.outbox.filter(value => value.command.clientCommandId !== id),
+            frontendSends: local.frontendSends.filter(value => value.command.clientCommandId !== id) }));
+          requireOpen();
+        }
         if (offered && !offered.capture.commit(offered.command, journal)) {
           await persist(immutable({ ...local, frontendSends: local.frontendSends.map(entry => entry.command.clientCommandId === id ? { ...entry, state: 'unavailable-pending' } : entry) }));
           throw new Error('The capture session changed before sending. Reconnect to recover.');
@@ -247,7 +286,7 @@ export function createConversationStore<E, P>(options: StoreOptions<E, P>): Conv
         return created;
       } catch (error) { capture?.release(); inFlight.delete(id); publish(); throw error; }
     });
-    return dispatch(entry, 'known-absent');
+    return dispatch(entry, 'known-absent', prepared);
   }
   return {
     ready,
@@ -255,7 +294,7 @@ export function createConversationStore<E, P>(options: StoreOptions<E, P>): Conv
     dispose() {
       if (!disposal) {
         closed = true;
-        disposal = saves.then(() => undefined, () => undefined);
+        disposal = Promise.allSettled([saves, ...preparations]).then(() => undefined);
         try { stop(connection.kind === 'failed' ? connection : { kind: 'disconnected' }); }
         catch (error) { disposal = disposal.then(() => { throw error; }); }
       }
@@ -356,6 +395,7 @@ export function createConversationStore<E, P>(options: StoreOptions<E, P>): Conv
     async retry(clientCommandId) {
       await ready;
       const entry = await enqueue(async () => {
+        requireOpen();
         requireCompatible();
         const found = local.outbox.find(value => value.command.clientCommandId === clientCommandId);
         if (!found) throw new Error('Command is not in the outbox');

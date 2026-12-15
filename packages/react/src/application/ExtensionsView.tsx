@@ -103,7 +103,7 @@ export function ExtensionsList({ rows, onOpen, enabled, tools = null, conversati
   /** Runnable modules for the active conversation; null when no extension contributes any. */
   readonly tools?: ReactNode | null; readonly conversation?: string | null;
 }) {
-  return <section className="extensions-panel" aria-label="Extensions">
+  return <section className="extensions-panel" data-openpane-part="extensions-panel" aria-label="Extensions">
     <h1>Extensions</h1>
     {rows.length === 0 ? <p className="empty-state">No extensions are installed in this build or configured on this host.</p>
       : <ul className="extension-list">
@@ -189,7 +189,7 @@ export function ExtensionWorkspace({ contentPalette = palettes, row, metadata, w
     },
   };
   const View = row.workspace.component;
-  return <div className="extension-workspace-frame">
+  return <div className="extension-workspace-frame" data-openpane-part="extension-workspace">
     <div className="extension-status-strip">
       <button data-openpane-part="button" type="button" className="extension-back" onClick={onBack}>All extensions</button>
       {status}

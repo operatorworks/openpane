@@ -4,7 +4,7 @@ import { activityStatus } from './activity-status.js';
 export function FileActivity({ transcript, connected, paused = false }: { readonly transcript: Transcript; readonly connected: boolean; readonly paused?: boolean }) {
   const files = transcript.activities?.filter(activity => activity.kind === 'file-change');
   if (!files?.length) return null;
-  return <section className="command-activity" aria-label="File changes">
+  return <section className="command-activity" data-openpane-part="command-activity" aria-label="File changes">
     <h2>File changes</h2>
     {files.map(activity => <details key={activity.activityId} className="command-activity-row">
       <summary><code>{activity.changes.map(change => change.path || 'Path not provided').join(', ') || 'File change'}</code>

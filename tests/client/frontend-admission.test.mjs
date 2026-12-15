@@ -139,7 +139,7 @@ test('journal can recover after an ordinary save error once hydration succeeded'
 
 
 for (const [kind, action] of [['generic', 'dispose'], ['offered', 'dispose'], ['offered', 'release']]) {
-  test(`${kind} ${action} during submitting publication prevents transport and retains the original command`, async t => {
+  test(`${kind} ${action} during submitting publication prevents transport and ${action === 'dispose' ? 'removes the fresh command' : 'retains the original command'}`, async t => {
     const drafts = storage(), port = fakePort();
     let retained = true, invalidated = false;
     const frontend = kind === 'offered' ? {
@@ -156,9 +156,15 @@ for (const [kind, action] of [['generic', 'dispose'], ['offered', 'dispose'], ['
     await assert.rejects(store.send('Original'), action === 'dispose' ? /closed/ : /unavailable/);
     assert.equal(invalidated, true);
     assert.equal(port.submitted.length, 0);
-    assert.equal(drafts.value.outbox[0].command.clientCommandId, 'command');
-    assert.equal(drafts.value.outbox[0].command.body.text, 'Original');
+    if (action === 'dispose') assert.deepEqual(drafts.value.outbox, []);
+    else {
+      assert.equal(drafts.value.outbox[0].command.clientCommandId, 'command');
+      assert.equal(drafts.value.outbox[0].command.body.text, 'Original');
+    }
     assert.deepEqual(store.getSnapshot().submitting, []);
-    if (kind === 'offered') assert.deepEqual(drafts.value.frontendSends[0].command, drafts.value.outbox[0].command);
+    if (kind === 'offered') {
+      assert.equal(drafts.value.frontendSends[0].command.clientCommandId, 'command');
+      assert.equal(drafts.value.frontendSends[0].command.body.text, 'Original');
+    }
   });
 }

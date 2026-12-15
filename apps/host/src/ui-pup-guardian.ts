@@ -54,7 +54,7 @@ try {
       leaderStart = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19] ?? null;
     } catch {}
   }
-  if (child.pid !== undefined) writeSync(3, String(child.pid) + '\n');
+  if (child.pid !== undefined) writeSync(3, String(child.pid) + (leaderStart !== null ? ' ' + leaderStart : '') + '\n');
 }
 catch { process.exit(failures['pup-unavailable']); }
 child.stdin?.on('error', () => stop('pup-unavailable'));

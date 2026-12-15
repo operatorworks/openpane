@@ -11,14 +11,17 @@ export function ContinuationChoices({ continuation, actions, enabled }: {
   const notice = continuationNotice(continuation);
   if (!notice) return null;
   const ready = enabled && continuation.action === null;
+  const openUnavailable = actions.capabilities.open.kind !== 'available' ? actions.capabilities.open.reason : null;
+  const hasOpeningChoice = notice.choices.some(choice => choice !== 'Check again');
   const run: Record<ContinuationChoice, () => Promise<void>> = { Continue: actions.continueConversation, 'Try again': actions.continueConversation,
     'Check again': actions.checkContinuation, 'Start a new chat': actions.startNewChat };
   // The persistent region above the view announces the state line, so this part of the notice stays quiet.
-  return <div className="continuation-choices" aria-live="off">
+  return <div className="continuation-choices" data-openpane-part="continuation-choices" aria-live="off">
     {notice.status && <p>{notice.status}</p>}
     {notice.disclosure && <p className="continuation-disclosure">{BEFORE_CONTINUE}</p>}
-    {notice.choices.length > 0 && <div className="action-row">{notice.choices.map(choice =>
-      <button data-openpane-part="button" key={choice} type="button" disabled={!ready} onClick={() => void run[choice]()}>{choice}</button>)}</div>}
+    {openUnavailable !== null && hasOpeningChoice && <p role="status">{openUnavailable}</p>}
+    {notice.choices.length > 0 && <div className="action-row" data-openpane-part="action-row">{notice.choices.map(choice =>
+      <button data-openpane-part="button" key={choice} type="button" disabled={!ready || (choice !== 'Check again' && openUnavailable !== null)} onClick={() => void run[choice]()}>{choice}</button>)}</div>}
     {notice.choices.includes('Start a new chat') && <p>{NEW_CHAT_NOTE}</p>}
     {continuation.error && continuation.error !== notice.status && <p role="alert">{continuation.error}</p>}
   </div>;
@@ -31,9 +34,15 @@ export function ContinuationHistory({ continuation, actions, enabled, assistant 
   const experience = useExperience();
   if (!continuation.boundary) return null;
   const earlier = earlierLabel(continuation);
-  return <div className="continuation-history">
-    {earlier && <button data-openpane-part="button" type="button" disabled={!enabled || continuation.action !== null}
+  const earlierUnavailable = actions.capabilities.open.kind !== 'available'
+    ? actions.capabilities.open.reason
+    : actions.capabilities.observe.kind !== 'available'
+      ? actions.capabilities.observe.reason
+      : null;
+  return <div className="continuation-history" data-openpane-part="continuation-history">
+    {earlier && <button data-openpane-part="button" type="button" disabled={!enabled || continuation.action !== null || earlierUnavailable !== null}
       onClick={() => void actions.loadEarlierSegment()}>{earlier}</button>}
+    {earlier && earlierUnavailable !== null && <p role="status">{earlierUnavailable}</p>}
     {continuation.earlierError && <p role="alert">{continuation.earlierError}</p>}
     {continuation.earlier.map(segment => <Fragment key={segment.scope.conversationId}>
       {segment.boundary && <p className="continuation-boundary" role="note">{boundaryNote(segment.boundary)}</p>}

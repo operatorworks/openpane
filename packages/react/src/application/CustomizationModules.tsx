@@ -93,10 +93,11 @@ function ConversationModules({ owner, active, actions, enabled }: {
   const actionStates = conversationActions(owner.generation, active.store);
   if (modules.length === 0) return null;
   const context: ConversationModuleProps = { conversation: active.scope, activity: view.document, commands: actions.commands, permissions: actions.permissions };
-  const available = enabled && active.agent.availability.kind === 'ready' && active.agent.commands.includes('send') && view.connection.kind === 'connected' && !conversationResponding(view.document.domain, presentation);
-  return <fieldset disabled={!available} className="customization-modules">
+  const sendUnavailable = actions.capabilities.send.kind !== 'available' ? actions.capabilities.send.reason : null;
+  const available = enabled && active.agent.availability.kind === 'ready' && active.agent.commands.includes('send') && sendUnavailable === null && view.connection.kind === 'connected' && !conversationResponding(view.document.domain, presentation);
+  return <fieldset disabled={!available} className="customization-modules" data-openpane-part="customization-modules">
     <legend>Custom tools</legend>
-    {!available && <p>Available when this conversation is connected and ready.</p>}
+    {!available && <p role={sendUnavailable !== null ? 'status' : undefined}>{sendUnavailable ?? 'Available when this conversation is connected and ready.'}</p>}
     {modules.map(module => <ConversationModuleView key={module.id} module={module} context={context} actions={actionStates} path={[module.id]} />)}
   </fieldset>;
 }
@@ -120,7 +121,7 @@ export function CustomizationModules({ owner, active, actions, enabled, surface 
     // Nothing to show, but the activation state stays readable (the customization qualifier checks it): no box, no landmark.
     return <aside hidden aria-label={label} data-customization-namespace={owner.namespace} data-customization-state={owner.kind} />;
   }
-  return <aside className="customization-panel" aria-label={`Customization ${owner.namespace}`}
+  return <aside className="customization-panel" data-openpane-part="customization-panel" aria-label={`Customization ${owner.namespace}`}
     data-customization-namespace={owner.namespace} data-customization-state={owner.kind}>
     {owner.kind === 'loading' && <BuiltinColors><p data-openpane-part="status" role="status">Loading custom tools…</p></BuiltinColors>}
     {owner.kind === 'failed' && <BuiltinColors><p role="alert">Custom tools could not load. {owner.message} Use Restore default view to continue without them.</p></BuiltinColors>}

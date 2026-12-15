@@ -90,7 +90,7 @@ export function PersonalizationSettings({ state, customizations, namespaces, fil
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }
   return <>
-    <section className="settings-section" aria-label="Appearance"><h2>Appearance</h2>
+    <section className="settings-section" data-openpane-part="settings-section" aria-label="Appearance"><h2>Appearance</h2>
       <p>Saved for this origin and browser profile. Other applications, workspaces and ports can have separate choices. Export/import moves choices manually.</p>
       <label data-openpane-part="field-label">Appearance mode <select data-openpane-part="select" aria-label="Appearance mode" value={document.appearance} onChange={event => {
         const appearance = event.target.value;
@@ -131,7 +131,7 @@ export function PersonalizationSettings({ state, customizations, namespaces, fil
         <button data-openpane-part="button" disabled={palettesUnavailable} onClick={() => void perform(session.importPalette(canonicalPaletteText(preview)))}>Import palette</button>
       </>}
     </section>
-    <section className="settings-section" aria-label="Executable UI"><h2>Executable UI</h2>
+    <section className="settings-section" data-openpane-part="settings-section" aria-label="Executable UI"><h2>Executable UI</h2>
       <p>Full-trust code in this app build. Disabling a desktop view leaves its host provider, credentials, palettes and remote runs available.</p>
       <PreferenceCheckbox checked={document.ui.enabled} onChange={enabled => perform(session.patchPreferences({ kind: 'ui-enabled', enabled }))}>Enable executable UI customizations</PreferenceCheckbox>
       {customizations.map(item => <PreferenceCheckbox key={item.manifest.namespace} checked={!document.ui.disabledNamespaces.some(namespace => namespace === item.manifest.namespace)} onChange={enabled => perform(session.patchPreferences({ kind: 'namespace-enabled', namespace: parseNamespace(item.manifest.namespace), enabled }))}>Enable {item.manifest.namespace} desktop UI</PreferenceCheckbox>)}
@@ -149,7 +149,7 @@ export function PersonalizationSettings({ state, customizations, namespaces, fil
         </select></label>;
       })}
     </section>
-    <section className="settings-section" aria-label="Preferences JSON"><h2>Preferences JSON</h2>
+    <section className="settings-section" data-openpane-part="settings-section" aria-label="Preferences JSON"><h2>Preferences JSON</h2>
       <div className="personalization-controls">
         <button data-openpane-part="button" onClick={() => {
           fileIntents.current.preferences++;

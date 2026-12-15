@@ -1839,7 +1839,8 @@ test('a navigation failure after durable pending creation reports its same reser
   f.views.set('original-view/host', { ...empty(), route: scope }); await f.app.start();
   f.behavior.navigation = async () => { if (f.app.getSnapshot().saved.pendingCreation) throw new Error('Catalog navigation write failed'); };
   const result = await f.app.create(); assert.equal(result.kind, 'pending'); assert.deepEqual(result.scope, f.app.getSnapshot().saved.pendingCreation.scope);
-  assert.equal(f.created.length, 0); assert.match(f.app.getSnapshot().storageFailure, /Catalog navigation/);
+  assert.equal(f.created.length, 1); assert.deepEqual(f.created[0], result.scope);
+  assert.match(f.app.getSnapshot().storageFailure, /Catalog navigation/);
   const saved = [...f.views]; await f.app.dispose();
   const restored = fixture(); for (const entry of saved) restored.views.set(...entry); t.after(() => restored.app.dispose());
   await restored.app.start(); await restored.app.recoverCreation();

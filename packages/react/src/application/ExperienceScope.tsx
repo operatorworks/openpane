@@ -240,7 +240,7 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
     return request;
   }, [connection]);
   const [phase, setPhase] = useState<'staging' | 'composition-deferred' | 'validating' | 'committed' | 'failed'>('staging');
-  const [visible, setVisible] = useState(document.visibilityState === 'visible');
+  const [visible, setVisible] = useState(() => typeof document === 'undefined' ? false : document.visibilityState === 'visible');
   const appearanceOwner = useRef(connection);
   useLayoutEffect(() => {
     if (appearanceOwner.current === connection) return;
@@ -259,6 +259,7 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
     connectionSubscribers.set(connection, (connectionSubscribers.get(connection) ?? 0) + 1);
     connection.start();
     const visibility = () => setVisible(document.visibilityState === 'visible');
+    visibility();
     const recover = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key === 'Backspace') { event.preventDefault(); restore(); }
     };

@@ -1,9 +1,11 @@
-import { parseScope, sameScope } from '@openpane/core';
-import type { ClientCommand, CommandBody, ConversationPort, ConversationScope, DisplayPublication, Receipt, SubmitResult } from '@openpane/core';
+import { applyDelivery, createDeliveryState, parseScope, sameScope } from '@openpane/core';
+import type { ClientCommand, CommandBody, ConversationPort, ConversationScope, DisplayPublication, Feed, Receipt, SubmitResult } from '@openpane/core';
+import { a2uiCommandId } from '@openpane/core/a2ui';
+import { transcriptProjection } from '@openpane/core/conversation';
 import type { Transcript, TranscriptEvent } from '@openpane/core/conversation';
 import type { CancellationSignal, CapabilityResult } from '@openpane/shell';
 import { SERVICE_CATALOG_PAGE } from '@openpane/contracts/service';
-import type { A2uiActionRequest, A2uiActionResult, AgentDescriptor, ConversationCatalogEntry, CatalogFilter, ServiceConnection } from '@openpane/contracts/service';
+import type { A2uiActionRequest, A2uiActionResult, AgentDescriptor, ContinuationView, ConversationCatalogEntry, CatalogFilter, ConversationSearchPage, ServiceConnection } from '@openpane/contracts/service';
 
 /** Identifies the one backend execution lane, before a run exists. RunIdentity
  * continues to carry the backend's full run authority after admission. */
@@ -16,9 +18,14 @@ export class ConversationUnavailable extends Error {
   readonly kind = 'unavailable';
   constructor(readonly feature: ConversationFeature, reason: string) { super(reason); }
 }
+export class CommandNotDispatched extends ConversationUnavailable {
+  constructor(feature: ConversationFeature, reason: string, readonly originalError?: unknown) { super(feature, reason); }
+}
 export interface ConversationSourcePort extends ConversationPort<TranscriptEvent, Transcript> {
   /** Local admission before the one store creates an outbox/capture entry. */
   admit(body: CommandBody): void;
+  /** Reports the backend dispatch boundary; refusal leaves the preparation owned by the caller. */
+  dispatch?(command: ClientCommand, dispatched: () => void): Promise<SubmitResult>;
 }
 export type CommandFor<K extends CommandBody['kind']> = ClientCommand & { readonly body: Extract<CommandBody, { readonly kind: K }> };
 export interface ConversationPage { readonly entries: readonly ConversationCatalogEntry[]; readonly after: string | null }
@@ -51,6 +58,270 @@ export function commandFeature(kind: CommandBody['kind']): 'send' | 'decide' | '
 
 const available = <T>(value: T): CapabilityResult<T> => ({ kind: 'available', value });
 function checkSignal(signal: CancellationSignal): void { if (signal.aborted) throw new DOMException('Observation or request cancelled', 'AbortError'); }
+function validateReceipt(receipt: Receipt | null, scope: ConversationScope, id: string): Receipt | null {
+  if (receipt && (!sameScope(receipt.scope, scope) || receipt.clientCommandId !== id)) throw new Error('Receipt identity mismatch');
+  return receipt;
+}
+function validateDisplayAction(value: A2uiActionResult, scope: ConversationScope, requestId: string): A2uiActionResult {
+  const submitted = value.kind === 'prior' ? value.result : value;
+  if (submitted.kind === 'receipt') validateReceipt(submitted.receipt, scope, a2uiCommandId(value.kind === 'prior' ? value.requestId : requestId));
+  return value;
+}
+function validateDisplayPublications(publications: readonly DisplayPublication[], scope: ConversationScope): readonly DisplayPublication[] {
+  if (publications.some(publication => !sameScope(publication.scope, scope))) throw new Error('Display scope mismatch');
+  return publications;
+}
+function validateContinuationView(view: ContinuationView, scope: ConversationScope): ContinuationView {
+  if (view.predecessor !== null) {
+    const predecessor = parseScope(view.predecessor);
+    if (predecessor.hostId !== scope.hostId || sameScope(predecessor, scope)) throw new Error('Foreign continuation scope');
+  }
+  if (view.successor?.kind === 'confirmed') {
+    const successor = parseScope(view.successor.scope);
+    if (successor.hostId !== scope.hostId || sameScope(successor, scope)) throw new Error('Foreign continuation scope');
+  }
+  return view;
+}
+function raceSignals<T>(signals: readonly CancellationSignal[], operation: () => Promise<T>): Promise<T> {
+  for (const signal of signals) checkSignal(signal);
+  return new Promise<T>((resolve, reject) => {
+    const cleanup = () => { for (const signal of signals) signal.removeEventListener('abort', abort); };
+    const abort = () => { cleanup(); reject(new DOMException('Request cancelled', 'AbortError')); };
+    for (const signal of signals) signal.addEventListener('abort', abort, { once: true });
+    if (signals.some(signal => signal.aborted)) { abort(); return; }
+    let pending: Promise<T>;
+    try { pending = operation(); }
+    catch (error) { cleanup(); reject(error); return; }
+    Promise.resolve(pending).then(
+      value => { cleanup(); resolve(value); },
+      error => { cleanup(); reject(error); },
+    );
+  });
+}
+
+/** Single backend-facing capability, cancellation, disposal and scope gate for one live source session. */
+export interface SourceSessionGate {
+  readonly connection: ConversationSession;
+  require(feature: ConversationFeature, signal?: CancellationSignal): void;
+  openPort(scope: ConversationScope, signal?: CancellationSignal): ConversationSourcePort;
+  list(hostId: string, after: string | null, filter?: CatalogFilter, signal?: CancellationSignal): Promise<ConversationPage>;
+  search(query: string, after: string | null, signal: CancellationSignal): Promise<ConversationSearchPage>;
+  displayRead(scope: ConversationScope, signal: CancellationSignal): Promise<readonly DisplayPublication[]>;
+  displayAction(scope: ConversationScope, action: Omit<A2uiActionRequest, 'scope'>, signal?: CancellationSignal): Promise<A2uiActionResult>;
+  readTranscriptSnapshot(scope: ConversationScope, signal?: CancellationSignal): Promise<Transcript>;
+}
+
+/** Wraps any ConversationSource (standard or structural) so every backend-facing session operation
+ * passes through one capability, cancellation, disposal and scope-validation boundary. */
+export function createSourceSessionGate(source: ConversationSource, options: {
+  readonly signal: CancellationSignal;
+  readonly isDisposed: () => boolean;
+}): SourceSessionGate {
+  const sessionSignal = options.signal;
+  const isDisposed = options.isDisposed;
+  const rawSession = source.session(source.authority);
+  function checkState(features: readonly ConversationFeature[], signal?: CancellationSignal): void {
+    if (isDisposed()) throw new Error('This application has closed.');
+    checkSignal(sessionSignal);
+    if (signal) checkSignal(signal);
+    for (const feature of features) {
+      const capability = source.capabilities[feature];
+      if (capability.kind !== 'available') throw new ConversationUnavailable(feature, capability.reason);
+    }
+  }
+  function gateSync<T>(features: readonly ConversationFeature[], operation: () => T, signal?: CancellationSignal): T {
+    checkState(features, signal);
+    return operation();
+  }
+  async function gateAsync<T>(features: readonly ConversationFeature[], operation: () => Promise<T>, call?: { readonly signal?: CancellationSignal; readonly abortable?: boolean }): Promise<T> {
+    checkState(features, call?.signal);
+    const signals = call?.signal && call.signal !== sessionSignal ? [sessionSignal, call.signal] : [sessionSignal];
+    try {
+      const result = await (call?.abortable ? raceSignals(signals, operation) : operation());
+      if (isDisposed()) throw new Error('This application has closed.');
+      return result;
+    } catch (error) {
+      if (isDisposed()) throw new Error('This application has closed.');
+      throw error;
+    }
+  }
+  function wrapPort(expectedScope: ConversationScope, port: ConversationSourcePort, signal: CancellationSignal): ConversationSourcePort {
+    const scope = Object.freeze(parseScope(expectedScope));
+    if (!sameScope(port.scope, scope)) throw new Error('Conversation port scope mismatch');
+    const admit = (body: CommandBody): void => {
+      const feature = commandFeature(body.kind);
+      checkState(feature ? [feature] : [], signal);
+      port.admit?.(body);
+    };
+    async function dispatch(command: ClientCommand, dispatched: () => void = () => {}): Promise<SubmitResult> {
+      if (!sameScope(command.scope, scope)) throw new Error('Command scope mismatch');
+      const feature = commandFeature(command.body.kind);
+      try { checkState(feature ? [feature] : [], signal); }
+      catch (error) {
+        if (error instanceof ConversationUnavailable) throw new CommandNotDispatched(error.feature, error.message);
+        throw new CommandNotDispatched(feature ?? 'send', error instanceof Error ? error.message : 'Command cancelled', error);
+      }
+      // Once dispatched, cancellation cannot hide the admitted command outcome.
+      const pending = port.submit(command);
+      dispatched();
+      const result = await pending;
+      if (result.kind === 'receipt') validateReceipt(result.receipt, scope, command.clientCommandId);
+      return result;
+    }
+    return {
+      scope,
+      admit,
+      submit: command => dispatch(command),
+      dispatch,
+      receipt: id => gateAsync(['status'], async () => validateReceipt(await port.receipt(id), scope, id), { signal, abortable: true }),
+      watch: (request, receive) => {
+        checkState(['observe'], signal);
+        let closed = false;
+        const feed = port.watch(request, item => closed || isDisposed() || sessionSignal.aborted || signal.aborted ? Promise.resolve() : receive(item));
+        const close = () => {
+          if (closed) return;
+          closed = true;
+          sessionSignal.removeEventListener('abort', close);
+          signal.removeEventListener('abort', close);
+          feed.close();
+        };
+        sessionSignal.addEventListener('abort', close, { once: true });
+        if (signal !== sessionSignal) signal.addEventListener('abort', close, { once: true });
+        if (isDisposed() || sessionSignal.aborted || signal.aborted) close();
+        const detach = () => {
+          sessionSignal.removeEventListener('abort', close);
+          signal.removeEventListener('abort', close);
+        };
+        void feed.ended.then(detach, detach);
+        return { ended: feed.ended, close };
+      },
+    };
+  }
+  function openPort(expectedScope: ConversationScope, signal?: CancellationSignal): ConversationSourcePort {
+    const activeSignal = signal ?? sessionSignal;
+    return gateSync(['open'], () => {
+      const scope = Object.freeze(parseScope(expectedScope));
+      const admitted = source.open({ scope, authority: source.authority }, activeSignal);
+      if (admitted.kind !== 'available') throw new ConversationUnavailable('open', admitted.reason);
+      return wrapPort(scope, admitted.value, activeSignal);
+    }, signal);
+  }
+  function list(hostId: string, after: string | null, filter?: CatalogFilter, signal?: CancellationSignal): Promise<ConversationPage> {
+    const activeSignal = signal ?? sessionSignal;
+    return gateAsync(['list'], async () => {
+      const listed = await source.list({ hostId, authority: source.authority }, after, activeSignal, filter);
+      if (listed.kind !== 'available') throw new ConversationUnavailable('list', listed.reason);
+      return listed.value;
+    }, { signal: activeSignal, abortable: true });
+  }
+  function search(query: string, after: string | null, signal: CancellationSignal): Promise<ConversationSearchPage> {
+    return gateAsync(['list'], () => rawSession.search(query, after), { signal, abortable: true });
+  }
+  function displayRead(expectedScope: ConversationScope, signal: CancellationSignal): Promise<readonly DisplayPublication[]> {
+    const scope = Object.freeze(parseScope(expectedScope));
+    return gateAsync(['displayRead'], async () => {
+      const result = await source.displayRead({ scope, authority: source.authority }, signal);
+      if (result.kind !== 'available') throw new ConversationUnavailable('displayRead', result.reason);
+      return validateDisplayPublications(result.value, scope);
+    }, { signal, abortable: true });
+  }
+  function displayAction(expectedScope: ConversationScope, action: Omit<A2uiActionRequest, 'scope'>, signal?: CancellationSignal): Promise<A2uiActionResult> {
+    const scope = Object.freeze(parseScope(expectedScope));
+    const activeSignal = signal ?? sessionSignal;
+    return gateAsync(['displayAction'], async () => {
+      const result = await source.displayAction({ scope, authority: source.authority }, action, activeSignal);
+      if (result.kind !== 'available') throw new ConversationUnavailable('displayAction', result.reason);
+      return validateDisplayAction(result.value, scope, action.requestId);
+    }, { signal: activeSignal, abortable: true });
+  }
+  async function readTranscriptSnapshot(expectedScope: ConversationScope, signal?: CancellationSignal): Promise<Transcript> {
+    const scope = Object.freeze(parseScope(expectedScope));
+    checkState(['open', 'observe'], signal);
+    const port = openPort(scope, signal);
+    checkState(['open', 'observe'], signal);
+    let feed: Feed | null = null;
+    let settled = false;
+    let resolveSnapshot!: (transcript: Transcript) => void;
+    let rejectSnapshot!: (error: unknown) => void;
+    const snapshot = new Promise<Transcript>((resolve, reject) => {
+      resolveSnapshot = value => { if (!settled) { settled = true; resolve(value); } };
+      rejectSnapshot = error => { if (!settled) { settled = true; reject(error); } };
+    });
+    // A synchronous source can cancel or throw before watch returns.
+    void snapshot.catch(() => {});
+    const initial = createDeliveryState({ domain: transcriptProjection.initial(), receipts: {}, decisions: {} });
+    const stop = () => {
+      rejectSnapshot(isDisposed() ? new Error('This application has closed.') : new Error('Earlier segment load cancelled'));
+      feed?.close();
+    };
+    sessionSignal.addEventListener('abort', stop, { once: true });
+    if (signal && signal !== sessionSignal) signal.addEventListener('abort', stop, { once: true });
+    if (sessionSignal.aborted || signal?.aborted) stop();
+    try {
+      try {
+        feed = port.watch({ after: null, projectionVersion: transcriptProjection.version }, async item => {
+          if (settled) return;
+          try {
+            const next = applyDelivery(initial, item, scope, transcriptProjection);
+            resolveSnapshot(next.document.domain);
+          } catch (error) {
+            feed?.close();
+            rejectSnapshot(error);
+          }
+        });
+      } catch (error) { rejectSnapshot(error); }
+      if (feed) {
+        void feed.ended.then(end => rejectSnapshot(new Error(end.reason)), rejectSnapshot);
+        if (settled) feed.close();
+      }
+      const transcript = await snapshot;
+      if (isDisposed()) throw new Error('This application has closed.');
+      return transcript;
+    } finally {
+      settled = true;
+      sessionSignal.removeEventListener('abort', stop);
+      if (signal && signal !== sessionSignal) signal.removeEventListener('abort', stop);
+      feed?.close();
+    }
+  }
+  const connection: ConversationSession = {
+    conversationOutputs: scope => gateAsync([], () => rawSession.conversationOutputs(scope)),
+    readOutput: (scope, id) => gateAsync([], () => rawSession.readOutput(scope, id)),
+    frontendBinding: input => gateAsync([], () => rawSession.frontendBinding(input)),
+    uploadImage: input => gateAsync([], () => rawSession.uploadImage(input)),
+    readImage: (scope, id) => gateAsync([], () => rawSession.readImage(scope, id)),
+    metadata: () => gateAsync([], () => rawSession.metadata()),
+    catalog: (after = null, limit = SERVICE_CATALOG_PAGE, filter) => gateAsync(['list'], () => rawSession.catalog(after, limit, filter)),
+    search: (query, after) => gateAsync(['list'], () => rawSession.search(query, after)),
+    create: (scope, agent) => gateAsync(['open'], () => rawSession.create(scope, agent)),
+    conversationPermissions: scope => gateAsync([], () => rawSession.conversationPermissions(scope)),
+    providerObservation: input => gateAsync([], () => rawSession.providerObservation(input)),
+    continuation(input) {
+      const scope = Object.freeze(parseScope(input.scope));
+      return gateAsync(input.action === 'start' ? ['open'] : [], async () => validateContinuationView(await rawSession.continuation({ ...input, scope }), scope));
+    },
+    abandon: (scope, id) => gateAsync([], () => rawSession.abandon(scope, id)),
+    extensionCall: request => gateAsync([], () => rawSession.extensionCall(request)),
+    reconcile(scope, id) {
+      const captured = Object.freeze(parseScope(scope));
+      return gateAsync(['status'], async () => validateReceipt(await rawSession.reconcile(captured, id), captured, id));
+    },
+    conversationAgent: scope => gateAsync([], () => rawSession.conversationAgent(scope)),
+    conversation: scope => openPort(scope),
+    a2uiAction: action => displayAction(action.scope, action),
+  };
+  return {
+    connection,
+    require: (feature, signal) => checkState([feature], signal),
+    openPort,
+    list,
+    search,
+    displayRead,
+    displayAction,
+    readTranscriptSnapshot,
+  };
+}
+
 /** Adapts an existing service; it never creates a journal or retries a command.
  * Command identity/body come from the existing store and are forwarded intact. */
 export function createConversationSource(input: {
@@ -100,7 +371,11 @@ export function createConversationSource(input: {
     async create(scope, agent) { return requireAvailable('open', await enabledAsync('open', () => connection.create(scope, agent))); },
     conversationPermissions: scope => connection.conversationPermissions(scope),
     providerObservation: input => connection.providerObservation(input),
-    continuation: input => connection.continuation(input),
+    async continuation(input) {
+      const scope = Object.freeze(parseScope(input.scope));
+      const run = async () => validateContinuationView(await connection.continuation({ ...input, scope }), scope);
+      return input.action === 'start' ? requireAvailable('open', await enabledAsync('open', run)) : run();
+    },
     abandon: (scope, id) => connection.abandon(scope, id),
     extensionCall: request => connection.extensionCall(request),
     async reconcile(scope, id) {
@@ -160,10 +435,6 @@ export function createConversationSource(input: {
       };
     });
   }
-  function validateReceipt(receipt: Receipt | null, scope: ConversationScope, id: string): Receipt | null {
-    if (receipt && (!sameScope(receipt.scope, scope) || receipt.clientCommandId !== id)) throw new Error('Receipt identity mismatch');
-    return receipt;
-  }
   function admit(body: CommandBody): void {
     const feature = commandFeature(body.kind);
     if (!feature) return;
@@ -171,16 +442,7 @@ export function createConversationSource(input: {
     if (capability.kind !== 'available') throw new ConversationUnavailable(feature, capability.reason);
   }
   function wait<T>(signal: CancellationSignal, operation: () => Promise<T>): Promise<T> {
-    checkSignal(signal);
-    return new Promise((resolve, reject) => {
-      const abort = () => reject(new DOMException('Request cancelled', 'AbortError'));
-      signal.addEventListener('abort', abort, { once: true });
-      if (signal.aborted) { abort(); signal.removeEventListener('abort', abort); return; }
-      let pending: Promise<T>;
-      try { pending = operation(); }
-      catch (error) { signal.removeEventListener('abort', abort); reject(error); return; }
-      Promise.resolve(pending).then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
-    });
+    return raceSignals([signal], operation);
   }
   async function submit(feature: 'send' | 'decide' | 'cancel', target: ConversationTarget, command: ClientCommand, signal: CancellationSignal): Promise<CapabilityResult<SubmitResult>> {
     check(target, signal);
@@ -205,7 +467,7 @@ export function createConversationSource(input: {
   }
   async function displayAction(target: ConversationTarget, action: Omit<A2uiActionRequest, 'scope'>, signal: CancellationSignal): Promise<CapabilityResult<A2uiActionResult>> {
     check(target, signal); const request = { ...action, scope: Object.freeze(parseScope(target.scope)) };
-    return enabledAsync('displayAction', () => wait(signal, () => connection.a2uiAction(request)));
+    return enabledAsync('displayAction', () => wait(signal, async () => validateDisplayAction(await connection.a2uiAction(request), request.scope, request.requestId)));
   }
   return {
     authority, capabilities,
@@ -226,11 +488,7 @@ export function createConversationSource(input: {
     async displayRead(target, signal) {
       check(target, signal);
       const scope = Object.freeze(parseScope(target.scope));
-      return enabledAsync('displayRead', () => wait(signal, async () => {
-        const publications = await readDisplay!(scope, signal);
-        if (publications.some(publication => !sameScope(publication.scope, scope))) throw new Error('Display scope mismatch');
-        return publications;
-      }));
+      return enabledAsync('displayRead', () => wait(signal, async () => validateDisplayPublications(await readDisplay!(scope, signal), scope)));
     },
     displayAction,
   };

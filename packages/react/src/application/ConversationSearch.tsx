@@ -59,7 +59,7 @@ export function ConversationSearch({ controller, connectionKey, enabled, active,
   const current = searchUnavailable === undefined && result.controller === controller && result.query === query && result.connectionKey === connectionKey && connectionKey !== null ? result : null;
   const items = current?.items ?? [];
   const selectedIndex = items.findIndex(entry => entry.scope.conversationId === selected);
-  return <section className="chat-search" aria-label="Saved chat search">
+  return <section className="chat-search" data-openpane-part="chat-search" aria-label="Saved chat search">
     <label data-openpane-part="field-label" htmlFor={`${listId}-input`}>Search chats</label>
     <input data-openpane-part="input" id={`${listId}-input`} type="search" role="combobox" autoComplete="off" maxLength={SERVICE_SEARCH_QUERY_LENGTH}
       placeholder="Search messages and chats" value={input} disabled={connectionKey === null || searchUnavailable !== undefined}

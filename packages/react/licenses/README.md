@@ -1,3 +1,5 @@
 # Dependency license sources
 
 `cfworker-json-schema-LICENSE` is the MIT license from [1a0aa37471850c28a4673e12e871e010ea6c26e0](https://raw.githubusercontent.com/cfworker/cfworker/1a0aa37471850c28a4673e12e871e010ea6c26e0/LICENSE.md) for `@cfworker/json-schema` 4.1.6. The npm archive omits its repository license, so the package build uses this pinned copy.
+
+`lit-labs-ssr-dom-shim-LICENSE` is the BSD-3-Clause license for `@lit-labs/ssr-dom-shim` 1.6.0 from the upstream [`lit/lit` monorepo (`packages/labs/ssr-dom-shim`)](https://github.com/lit/lit/tree/%40lit-labs/ssr-dom-shim%401.6.0/packages/labs/ssr-dom-shim) and root [`LICENSE`](https://github.com/lit/lit/blob/main/LICENSE), carrying the Google LLC copyright years (`2019, 2023, 2024`) from the package's shipped `SPDX-License-Identifier: BSD-3-Clause` source headers. Because the npm archive's `files` list omits a `LICENSE` file, `scripts/build-react-package.mjs` substitutes this pinned copy alongside the matching `1.6.0` pin in `scripts/lib/react-bundled-dependencies.mjs`; update both pins and re-check the shipped copyright headers when upgrading `@lit-labs/ssr-dom-shim`.
