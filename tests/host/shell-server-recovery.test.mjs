@@ -139,3 +139,43 @@ test('SQLite preserves ordinary display JSON whose fields resemble the binary co
   const publication = await f.service.latestDisplay(f.profile, scope, receipt.surfaceId);
   assert.deepEqual(publication.event.content.a2ui_operations[0].createSurface.dataModel.binaryLike, { shellBytes: 'ordinary text' });
 });
+test('restoring a snapshot from before action admission cannot dispatch the same published control twice', async t => {
+  const f = await fixture(t), before = await f.service.context(f.profile);
+  const publication = await f.service.publishDisplay({ identity: f.identity(before), scope, expectedRevision: 0, operations: [create()] });
+  const snapshot = join(f.directory, 'before-action.sqlite');
+  await f.close(); await copyFile(f.path, snapshot);
+  const retained = new DatabaseSync(join(f.directory, 'conversation-receipts.sqlite'));
+  retained.exec('CREATE TABLE receipts(id TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  t.after(() => retained.close());
+  const conversation = {
+    async receipt(id) { const row = retained.prepare('SELECT value FROM receipts WHERE id=?').get(id); return row ? JSON.parse(row.value) : null; },
+    async submit(command, admission) {
+      return admission.withAdmission(() => {
+        const existing = retained.prepare('SELECT value FROM receipts WHERE id=?').get(command.clientCommandId);
+        if (existing) return { kind: 'receipt', receipt: JSON.parse(existing.value) };
+        const receipt = { scope, clientCommandId: command.clientCommandId, hostOperationId: randomUUID(), sequence: 1, state: { kind: 'pending' } };
+        retained.prepare('INSERT INTO receipts VALUES (?,?)').run(command.clientCommandId, JSON.stringify(receipt));
+        return { kind: 'receipt', receipt };
+      });
+    },
+  };
+  const presence = (context, name) => ({ profile: f.profile, recoveryEpoch: context.revision.recoveryEpoch, documentId: name, incarnation: name,
+    presenceSequence: 1, visible: true, nativePlacement: false, placement: null, display: { scope, subscriptionId: 'sub', cursor: null },
+    context: { hostId: f.profile.installationId, profileId: f.profile.profileId, role: 'main', brokerInstance: name, label: 'main', documentIncarnation: name, viewId: 'main' } });
+  const request = (context, requestEpoch, name) => ({ identity: { ...f.profile, recoveryEpoch: context.revision.recoveryEpoch, operationId: `${requestEpoch}:${randomUUID()}`,
+    scope, surfaceId: publication.surfaceId, surfaceRevision: publication.revision, actionId: randomUUID() },
+    componentId: 'submit', value: 'Edited', documentId: name, incarnation: name, subscriptionId: 'sub' });
+  const live = await f.open();
+  await live.service.present(presence(before, 'original'));
+  const original = request(before, 1, 'original');
+  await live.service.action(original, conversation);
+  assert.equal(retained.prepare('SELECT count(*) AS count FROM receipts').get().count, 1);
+  const restored = await f.restore(snapshot), current = await restored.service.context(f.profile);
+  assert.equal(current.revision.recoveryEpoch, before.revision.recoveryEpoch + 1);
+  assert.equal((await restored.service.latestDisplay(f.profile, scope, publication.surfaceId)).publicationId, publication.publicationId);
+  await assert.rejects(restored.service.action(original, conversation), error => error.reason === 'stale');
+  await restored.service.present(presence(current, 'restored'));
+  await restored.service.action(request(current, 2, 'restored'), conversation);
+  assert.equal(retained.prepare('SELECT count(*) AS count FROM receipts').get().count, 1,
+    'The original published control already admitted a command; restoring UI SQL must not permit a second command identity');
+});
