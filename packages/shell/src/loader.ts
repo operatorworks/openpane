@@ -32,6 +32,7 @@ function freeze<T>(value: T): T {
 export function createTrustedLoader(policy: TrustedLoaderPolicy) {
   // Snapshot configuration so a caller cannot change trust roots mid-verification.
   const config = { ...policy };
+  if (config.releasePublicKey === config.selectionPublicKey) throw new Error('Shell release and selection keys must differ');
   const revision = (value: unknown): UiRevisionV1 => {
     const next = verifyUiRevision(value, config.selectionPublicKey);
     if (next.installationId !== config.installationId || next.profileId !== config.profileId) throw new Error('Foreign shell profile');

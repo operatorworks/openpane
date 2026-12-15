@@ -2,6 +2,7 @@ import { canonicalJson } from '@openpane/core';
 import { count, hex, identifier, record } from '@openpane/core/decode';
 import type { UiRevisionV1 } from './contracts.js';
 import { validateClosedExecutable } from './executable.js';
+import { validateStylesheetAssets } from './stylesheet.js';
 import { sha256, utf8, verifyEd25519 } from './crypto.js';
 
 export const SHELL_LIMITS = Object.freeze({ totalBytes: 32 * 1024 * 1024, assets: 256, assetBytes: 8 * 1024 * 1024 });
@@ -45,7 +46,8 @@ export function parseShellArtifact(value: unknown): ShellArtifactV1 {
     // Case-folding avoids aliasing on the native default case-insensitive filesystem.
     if (seen.has(path.toLowerCase())) throw new Error('Duplicate shell path');
     seen.add(path.toLowerCase());
-    const mime = mimeByExtension[path.split('.').at(-1)!];
+    const extension = /\.([^.]+)$/.exec(path.split('/').at(-1)!)?.[1];
+    const mime = extension && Object.hasOwn(mimeByExtension, extension) ? mimeByExtension[extension] : undefined;
     if (!mime || asset.mime !== mime) throw new Error('Shell asset MIME mismatch');
     total += bytes;
     if (bytes > SHELL_LIMITS.assetBytes || total > SHELL_LIMITS.totalBytes) throw new Error('Shell bytes exceed limit');
@@ -53,8 +55,16 @@ export function parseShellArtifact(value: unknown): ShellArtifactV1 {
   });
   const entry = shellPath(input.entry);
   if (!assets.some(asset => asset.path === entry && asset.mime === 'text/javascript') || assets.filter(asset => asset.mime === 'text/javascript').length !== 1) throw new Error('Shell requires one executable entry');
-  // No file may also be an ancestor directory of another asset.
-  for (const asset of assets) if (assets.some(other => other.path.startsWith(asset.path + '/'))) throw new Error('Shell path collision');
+  // Files and directory prefixes must have one spelling on case-insensitive filesystems.
+  const directories = new Map<string, string>();
+  for (const asset of assets) {
+    const parts = asset.path.split('/');
+    for (let length = 1; length < parts.length; length++) {
+      const directory = parts.slice(0, length).join('/'), folded = directory.toLowerCase();
+      if (seen.has(folded) || directories.has(folded) && directories.get(folded) !== directory) throw new Error('Shell path collision');
+      directories.set(folded, directory);
+    }
+  }
   return { version: 1, entry, assets, libraryPinDigest: hex(input.libraryPinDigest, 64), bridgeAbi: 1 };
 }
 export function artifactSigningBytes(value: unknown): Uint8Array {
@@ -95,17 +105,19 @@ export interface ShellResource {
 }
 export function verifyShellAssets(artifactValue: unknown, resources: readonly ShellResource[]): ReadonlyMap<string, Uint8Array> {
   const artifact = parseShellArtifact(artifactValue);
-  if (resources.length !== artifact.assets.length) throw new Error('Shell inventory mismatch');
+  if (!Array.isArray(resources) || resources.length !== artifact.assets.length) throw new Error('Shell inventory mismatch');
   const verified = new Map<string, Uint8Array>();
   for (const value of resources) {
     const resource = record(value, ['path', 'mime', 'kind', 'redirected', 'bytes']);
     const path = shellPath(resource.path), declared = artifact.assets.find(asset => asset.path === path);
     if (!declared || verified.has(path) || resource.kind !== 'file' || resource.redirected !== false || resource.mime !== declared.mime || !(resource.bytes instanceof Uint8Array)) throw new Error('Unsafe shell resource');
     if (resource.bytes.byteLength !== declared.bytes) throw new Error('Shell resource length mismatch');
-    const bytes = resource.bytes.slice();
+    const bytes = new Uint8Array(resource.bytes);
     if (sha256(bytes) !== declared.sha256) throw new Error('Shell resource hash mismatch');
     if (path === artifact.entry) validateClosedExecutable(bytes);
     verified.set(path, bytes);
   }
+  if (verified.size !== artifact.assets.length) throw new Error('Shell inventory mismatch');
+  for (const asset of artifact.assets) if (asset.mime === 'text/css') validateStylesheetAssets(verified.get(asset.path)!, asset.path, new Set(verified.keys()));
   return verified;
 }

@@ -31,7 +31,7 @@ export function validateWindowRequest(value: unknown, configuredProfile: UiProfi
   if (profile.installationId !== configuredProfile.installationId || profile.profileId !== configuredProfile.profileId) throw new Error('Foreign window profile');
   const geometry = record(input.geometry, ['width', 'height']), policy = record(input.policy, ['titlebar', 'resizable']);
   const width = count(geometry.width), height = count(geometry.height);
-  if (width < 240 || width > 4096 || height < 200 || height > 4096 || policy.titlebar !== 'native' || typeof policy.resizable !== 'boolean') throw new Error('Invalid window policy');
+  if (width < 360 || width > 1600 || height < 480 || height > 1200 || policy.titlebar !== 'native' || typeof policy.resizable !== 'boolean') throw new Error('Invalid window policy');
   return { profile, scope: parseScope(input.scope), transitionId: identifier(input.transitionId, 200), geometry: { width, height }, policy: { titlebar: 'native', resizable: policy.resizable } };
 }
 function unsupported<T>(): Promise<CapabilityResult<T>> { return Promise.resolve({ kind: 'unsupported', reason: 'Native capability is unavailable in the browser' }); }

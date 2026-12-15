@@ -157,3 +157,103 @@ test('closed executable rejects unbundled dependencies, workers and malformed UT
   for (const invalid of [[0xff], [0xc0, 0x80], [0xe0, 0x80, 0x80], [0xed, 0xa0, 0x80], [0xf4, 0x90, 0x80, 0x80]]) assert.throws(() => validateClosedExecutable(Uint8Array.from(invalid)));
   validateClosedExecutable(new TextEncoder().encode("const unicode = '☃😀'; export { unicode }; // import('not code')"));
 });
+
+test('verified bytes own their storage even when resources are Node Buffers', () => {
+  const source = resources();
+  source[0].bytes = Buffer.from(bytes);
+  const checked = verifyShellAssets(descriptor(), source);
+  source[0].bytes.write('import "evil.js";');
+  assert.deepEqual(checked.get('app.js'), bytes);
+  assert.equal(checked.size, descriptor().assets.length);
+});
+
+test('resource inventory requires a real array and full declared coverage', () => {
+  const fake = { length: 1, *[Symbol.iterator]() {} };
+  assert.throws(() => verifyShellAssets(descriptor(), fake), /inventory/);
+  const incomplete = resources();
+  incomplete[Symbol.iterator] = function* () {};
+  assert.throws(() => verifyShellAssets(descriptor(), incomplete), /inventory/);
+  const duplicate = descriptor();
+  duplicate.assets.push({ path: 'icon.png', mime: 'image/png', bytes: 0, sha256: sha256('') });
+  assert.throws(() => verifyShellAssets(duplicate, [...resources(), ...resources()]), /resource/);
+});
+
+test('case folded file ancestors and directory aliases collide in either asset order', () => {
+  const image = path => ({ path, mime: 'image/png', bytes: 0, sha256: sha256('') });
+  for (const additions of [[image('APP.js/icon.png')], [image('Dir/a.png'), image('dir/b.png')], [image('Dir/sub/a.png'), image('dir/sub/b.png')], [image('Dir/Sub/a.png'), image('Dir/sub/b.png')]]) {
+    const assets = [...descriptor().assets, ...additions];
+    for (const order of [assets, [...assets].reverse()]) assert.throws(() => parseShellArtifact({ ...descriptor(), assets: order }), /collision/);
+  }
+  assert.doesNotThrow(() => parseShellArtifact({ ...descriptor(), assets: [...descriptor().assets, image('Dir/a.png'), image('Dir/b.png')] }));
+});
+
+test('MIME requires a last-segment extension and never inherits prototype entries', () => {
+  for (const [path, mime] of [['js', 'text/javascript'], ['png', 'image/png'], ['nested/png', 'image/png'], ['nested.png/png', 'image/png'], ['foo.toString', Object.prototype.toString], ['foo.constructor', Object], ['foo.__proto__', Object.prototype]]) {
+    const candidate = descriptor();
+    if (mime === 'text/javascript') {
+      candidate.entry = path;
+      candidate.assets[0].path = path;
+    } else candidate.assets.push({ path, mime, bytes: 0, sha256: sha256('') });
+    assert.throws(() => parseShellArtifact(candidate), /MIME/);
+  }
+});
+
+test('trusted loader requires separate release and selection authorities', () => {
+  const policy = { releasePublicKey: releaseKey.hex, selectionPublicKey: releaseKey.hex, installationId: 'install', profileId: 'profile', parseExperienceBundle: value => value };
+  assert.throws(() => createTrustedLoader(policy), /keys must differ/);
+  assert.doesNotThrow(() => createTrustedLoader({ ...policy, selectionPublicKey: selectionKey.hex }));
+});
+
+function stylesheetFixture(css, extras = []) {
+  const stylesheet = new TextEncoder().encode(css);
+  const files = [...resources(), { path: 'styles/theme.css', mime: 'text/css', bytes: stylesheet, kind: 'file', redirected: false }, ...extras];
+  return {
+    artifact: { ...descriptor(), assets: files.map(file => ({ path: file.path, mime: file.mime, bytes: file.bytes.length, sha256: sha256(file.bytes) })) },
+    files,
+  };
+}
+function verifyStylesheet(css, extras) {
+  const { artifact, files } = stylesheetFixture(css, extras);
+  // These are signed, hash-matching bytes; graph checks must still refuse them.
+  const signed = { artifact, artifactHash: artifactHash(artifact), signature: sign(null, artifactSigningBytes(artifact), releaseKey.privateKey).toString('hex') };
+  return verifyShellAssets(verifyShellRelease(signed, releaseKey.hex).artifact, files);
+}
+
+test('signed stylesheets refuse missing, remote, absolute and escaping URL dependencies', () => {
+  for (const target of ['./missing.png', '../../etc/x.png', 'https://example.invalid/x.png', '//example.invalid/x.png', '/x.png', 'data:image/png;base64,AA==', 'file:///x.png', '..\\\\x.png', '%2e%2e/x.png']) {
+    for (const value of [`url("${target}")`, `URL('${target}')`, `url(${target})`]) {
+      assert.throws(() => verifyStylesheet(`body { background: ${value}; }`), undefined, value);
+    }
+  }
+  for (const name of ['u\\72l', 'u\\72 l', '\\75 rl']) assert.throws(() => verifyStylesheet(`body { background: ${name}("https://example.invalid/x.png"); }`));
+  assert.throws(() => verifyStylesheet('body { background: image-set("https://example.invalid/x.png" 1x); }'));
+});
+
+test('signed stylesheet imports must resolve to declared local assets', () => {
+  for (const target of ['./missing.css', '../../other.css', 'https://example.invalid/theme.css', '//example.invalid/theme.css', '/theme.css', 'data:text/css,body{}']) {
+    for (const statement of [`@import "${target}";`, `@IMPORT url('${target}') screen;`]) {
+      assert.throws(() => verifyStylesheet(statement), undefined, statement);
+    }
+  }
+  assert.throws(() => verifyStylesheet('@im\\70ort "https://example.invalid/x.css";'));
+});
+
+test('stylesheet graph accepts declared sibling and parent assets and checks imported CSS too', () => {
+  const file = (path, mime, text) => ({ path, mime, bytes: new TextEncoder().encode(text), kind: 'file', redirected: false });
+  const extras = [file('styles/base.css', 'text/css', '.base { color: red; }'), file('icon.png', 'image/png', 'image'), file('styles/font.woff2', 'font/woff2', 'font')];
+  assert.equal(verifyStylesheet('@import "./base.css"; @import url(base.css) screen; body { background: url("../icon.png"); content: "url(missing.png)"; } @font-face { src: url(font.woff2); } /* url(missing.png) */', extras).size, 5);
+  extras[0] = file('styles/base.css', 'text/css', '.base { background: url(missing.png); }');
+  assert.throws(() => verifyStylesheet('@import "base.css";', extras), /Undeclared/);
+});
+
+test('public window geometry matches native and experience boundaries', () => {
+  const profile = { installationId: 'install', profileId: 'profile' };
+  const request = { profile, scope: { hostId: 'host', conversationId: 'chat' }, transitionId: 'transition', policy: { titlebar: 'native', resizable: true } };
+  for (const width of [360, 1600]) for (const height of [480, 1200]) {
+    const value = { ...request, geometry: { width, height } };
+    assert.deepEqual(validateWindowRequest(value, profile), value);
+  }
+  for (const geometry of [{ width: 359, height: 660 }, { width: 1601, height: 660 }, { width: 2000, height: 660 }, { width: 600, height: 479 }, { width: 600, height: 1201 }]) {
+    assert.throws(() => validateWindowRequest({ ...request, geometry }, profile), /window policy/);
+  }
+});
