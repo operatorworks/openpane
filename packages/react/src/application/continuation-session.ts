@@ -309,7 +309,6 @@ export function createContinuationSession<Owner extends ContinuationOwner>(port:
     record.action = action;
     record.follow = true;
     record.purpose = 'explicit';
-    if (action === 'start') owner.continuationCarries.add(carryKey(target.scope));
     record.error = '';
     record.delay = CONTINUATION_POLL_MS;
     record.failures = 0;
@@ -318,7 +317,13 @@ export function createContinuationSession<Owner extends ContinuationOwner>(port:
     record.placement = null;
     publishContinuation(record);
     let view: ContinuationView | null = null, error = '', lost = false;
-    try { view = await readContinuation(owner, target.scope, action); }
+    try {
+      if (action === 'start') {
+        owner.gate.require('open');
+        owner.continuationCarries.add(carryKey(target.scope));
+      }
+      view = await readContinuation(owner, target.scope, action);
+    }
     catch (cause) {
       if (port.owner() !== owner) throw cause;
       error = port.message(cause);

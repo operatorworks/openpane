@@ -554,3 +554,195 @@ for (const captured of [false, true]) for (const retry of [false, true]) test(`$
   assert.equal(saved.frontendSends.length, captured ? 1 : 0);
   if (captured) assert.equal(saved.frontendSends[0].state, retry ? 'retained' : 'unavailable-pending');
 });
+
+for (const reserved of [false, true]) for (const handoff of ['owned', 'released', 'published']) test(`${reserved ? 'reserved' : 'ordinary'} open refuses revoked admission during ${handoff} inline placement`, async t => {
+  let armed = false;
+  const entered = deferred(), release = deferred();
+  const f = mutableFixture({ placement: { async acquire(request, owner) {
+    if (!armed) return { kind: 'inline', view: { kind: 'owned', viewId: owner.storage.viewId } };
+    if (handoff !== 'owned') await owner.release();
+    entered.resolve(); await release.promise;
+    return handoff === 'owned' ? { kind: 'inline', view: { kind: 'owned', viewId: owner.storage.viewId } }
+      : { kind: 'inline', view: { kind: 'acquired', storage: await f.storage.reopen('destination', () => {}) } };
+  } } });
+  t.after(() => f.app.dispose());
+  f.views.set('original-view/host', { ...empty(), route: scope });
+  await f.app.start();
+  const target = { ...scope, conversationId: 'target' };
+  armed = true;
+  const unsubscribe = f.app.subscribe(() => {
+    if (handoff === 'published' && f.app.getSnapshot().saved.route === null && f.leases.some(lease => lease.viewId === 'destination' && !lease.closed)) f.capabilities.open = { kind: 'denied', reason: 'Opening denied' };
+  });
+  t.after(unsubscribe);
+  const opening = reserved ? f.app.openReserved(target) : f.app.open(target);
+  await entered.promise;
+  if (handoff !== 'published') f.capabilities.open = { kind: 'denied', reason: 'Opening denied' };
+  release.resolve();
+  assert.deepEqual(await opening, { kind: 'refused', reason: 'Opening denied' });
+  if (handoff === 'owned') assert.deepEqual(f.app.getSnapshot().active.scope, scope);
+  else assert.equal(f.app.getSnapshot().active, null);
+  assert.deepEqual(f.app.getSnapshot().saved.route, scope);
+  assert.deepEqual(f.views.get('original-view/host').route, scope);
+  assert.equal(f.views.get('destination/host')?.route ?? null, null);
+  assert.equal(f.feeds.filter(feed => feed.scope.conversationId === 'target').length, 0);
+  armed = false; unsubscribe();
+  f.capabilities.open = { kind: 'available', value: true };
+  assert.equal((await f.app.open(target)).kind, 'inline');
+});
+
+for (const earlierStart of [false, true]) test(`refused continuation start ${earlierStart ? 'retains earlier dispatched' : 'does not record new'} draft carry consent`, async t => {
+  const f = mutableFixture(); t.after(() => f.app.dispose());
+  const successor = { ...scope, conversationId: 'succ-1' };
+  f.views.set('original-view/host', { ...empty(), route: scope });
+  let confirmed = false, starts = 0;
+  f.behavior.continuation = async input => {
+    if (input.scope.conversationId === 'succ-1') return { predecessor: scope, carried: null, closure: null, successor: null };
+    if (input.action === 'start') starts++;
+    return { predecessor: null, carried: null, closure: 'cancelled', successor: confirmed ? { kind: 'confirmed', scope: successor } : { kind: 'unconfirmed' } };
+  };
+  await f.app.start();
+  await eventually(() => Boolean(f.app.getSnapshot().continuation?.view));
+  const active = f.app.getSnapshot().active, actions = f.app.conversationActions(active);
+  await active.store.setDraft('Earlier draft');
+  f.drafts.set('original-view/host/succ-1', { version: 3, scope: successor, draft: 'Existing successor draft', draftRevision: 1, outbox: [], frontendSends: [], image: null });
+  if (earlierStart) await actions.continueConversation();
+  const unsubscribe = f.app.subscribe(() => {
+    if (f.app.getSnapshot().continuation?.action === 'start') f.capabilities.open = { kind: 'denied', reason: 'Opening denied' };
+  });
+  await actions.continueConversation(); unsubscribe();
+  assert.equal(starts, earlierStart ? 1 : 0);
+  assert.equal(f.app.getSnapshot().continuation.error, 'Opening denied');
+  f.capabilities.open = { kind: 'available', value: true }; confirmed = true;
+  await actions.checkContinuation();
+  assert.deepEqual(f.app.getSnapshot().active.scope, successor);
+  assert.equal(f.app.getSnapshot().active.store.getSnapshot().draft, earlierStart ? 'Earlier draft\n\nExisting successor draft' : 'Existing successor draft');
+  assert.equal(f.drafts.get('original-view/host/conversation').draft, earlierStart ? '' : 'Earlier draft');
+});
+
+for (const captured of [false, true]) for (const retry of [false, true]) for (const cancellation of ['dispose', 'port']) test(`${captured ? 'captured' : 'plain'} ${retry ? 'saved retry survives' : 'fresh command is removed after'} ${cancellation} during outbox save`, async () => {
+  const saving = deferred(), release = deferred(), f = gateFixture();
+  const command = { version: captured ? 2 : 1, scope, clientCommandId: 'command', body: { kind: 'send', text: 'Message', ...(captured ? { frontend: { platform: 'desktop', tools: [{ activationId: 'original', definition: { name: 'fixture__echo', description: 'Original' } }] } } : {}) } };
+  const reference = { command, ownerId: 'owner', state: 'retained' }, released = [];
+  let saved, storageClosed = false, first = true;
+  const store = createConversationStore({ scope, port: f.gate.openPort(scope, f.call.signal), projection: transcriptProjection,
+    drafts: { load: async () => retry ? { version: 3, scope, draft: '', draftRevision: 0, outbox: [{ command, draftRevision: null }], frontendSends: captured ? [reference] : [], image: null } : null,
+      save: async next => { assert.equal(storageClosed, false); if (first) { first = false; saving.resolve(); await release.promise; } saved = next; }, loadImage: async () => null }, createCommandId: () => 'command',
+    frontend: captured ? { capture: () => ({ ownerId: 'owner', offer: command.body.frontend, commit: () => true, release() { released.push('command'); } }),
+      canRetry: () => true, rejected: async id => { released.push(id); await store.frontendJournal.unavailable(id); } } : undefined });
+  await store.ready;
+  const sending = retry ? store.retry('command') : store.send('Message');
+  const rejected = assert.rejects(sending, cancellation === 'dispose' ? /store has closed/ : { name: 'AbortError' });
+  await saving.promise;
+  const disposing = cancellation === 'dispose' ? store.dispose().then(() => { storageClosed = true; }) : null;
+  if (cancellation === 'port') f.call.abort();
+  release.resolve(); await rejected; await disposing;
+  assert.equal(f.submissions(), 0);
+  assert.equal(store.getSnapshot().outbox.length, retry ? 1 : 0);
+  assert.equal(saved.outbox.length, retry ? 1 : 0);
+  assert.deepEqual(released, captured && !retry ? ['command'] : []);
+  if (captured && !retry && cancellation === 'dispose') assert.deepEqual(saved.frontendSends, []);
+  else if (captured) assert.equal(saved.frontendSends[0].state, retry ? 'retained' : 'unavailable-pending');
+  await store.dispose();
+});
+
+test('fresh creation keeps the catalog route until backend dispatch is admitted', async t => {
+  let armed = false;
+  const f = mutableFixture({ placement: { async acquire(request, owner) {
+    if (!armed) return { kind: 'inline', view: { kind: 'owned', viewId: owner.storage.viewId } };
+    const storage = await f.storage.reopen('inline-editor', () => {}), save = storage.saveView.bind(storage);
+    storage.saveView = async (host, value) => { await save(host, value); if (value.pendingCreation) f.capabilities.open = { kind: 'denied', reason: 'Opening denied' }; };
+    return { kind: 'inline', view: { kind: 'acquired', storage } };
+  } } });
+  Object.defineProperty(f.storage, 'catalogViewId', { get: () => 'original-view' });
+  t.after(() => f.app.dispose());
+  f.views.set('original-view/host', { ...empty(), route: scope });
+  await f.app.start(); armed = true;
+  assert.deepEqual(await f.app.create('default'), { kind: 'refused', reason: 'Opening denied' });
+  assert.equal(f.created.length, 0);
+  assert.deepEqual(f.views.get('original-view/host').route, scope);
+  assert.deepEqual(f.views.get('inline-editor/host'), empty());
+});
+
+for (const prior of [false, true]) for (const mismatch of ['scope', 'command', 'none']) test(`${prior ? 'prior' : 'direct'} display action validates receipt ${mismatch} identity`, async () => {
+  const f = gateFixture();
+  const requestId = 'current-request', priorId = 'prior-request';
+  const receipt = { scope: mismatch === 'scope' ? { ...scope, conversationId: 'another-chat' } : scope,
+    clientCommandId: mismatch === 'command' ? 'foreign-command' : `a2ui:${prior ? priorId : requestId}`, state: { kind: 'completed' } };
+  const result = { kind: 'receipt', receipt }, value = prior ? { kind: 'prior', requestId: priorId, result } : result;
+  f.source.displayAction = async () => ({ kind: 'available', value });
+  const action = f.gate.displayAction(scope, { requestId });
+  if (mismatch === 'none') assert.deepEqual(await action, value);
+  else await assert.rejects(action, /Receipt identity mismatch/);
+});
+
+test('disposal does not wait for a fresh command already dispatched with an uncertain reply', async () => {
+  const reply = deferred(), entered = deferred();
+  const f = gateFixture({ submit() { entered.resolve(); return reply.promise; } });
+  let saved;
+  const store = createConversationStore({ scope, port: f.gate.openPort(scope), projection: transcriptProjection,
+    drafts: { load: async () => null, save: async next => { saved = next; }, loadImage: async () => null }, createCommandId: () => 'command' });
+  await store.ready;
+  const sending = store.send('Message');
+  const rejected = assert.rejects(sending, /store has closed/);
+  await entered.promise; await store.dispose();
+  assert.equal(saved.outbox.length, 1);
+  reply.resolve({ kind: 'rejected', reason: 'Late outcome' }); await rejected;
+  assert.equal(saved.outbox.length, 1);
+});
+
+test('application disposal drains a fresh outbox removal before closing its owned storage', async () => {
+  const f = fixture(), saving = deferred(), release = deferred();
+  await f.app.start(); await f.app.open(scope);
+  f.behavior.write = async () => { saving.resolve(); await release.promise; };
+  const store = f.app.getSnapshot().active.store;
+  const sending = store.send('Unsent message');
+  const rejected = assert.rejects(sending, /store has closed/);
+  await saving.promise;
+  const disposing = f.app.dispose();
+  assert.equal(f.leases[0].closed, false);
+  release.resolve(); await rejected; await disposing;
+  assert.equal(f.submitted.length, 0);
+  assert.equal(store.getSnapshot().outbox.length, 0);
+  assert.equal(f.drafts.get('original-view/host/conversation').outbox.length, 0);
+  assert.equal(f.leases.every(lease => lease.closed), true);
+});
+
+test('a creation dispatched before a lost reply keeps catalog navigation to its saved editor', async t => {
+  const f = mutableFixture({ placement: { async acquire(request, owner) {
+    if (!request.creation) return { kind: 'inline', view: { kind: 'owned', viewId: owner.storage.viewId } };
+    return { kind: 'inline', view: { kind: 'acquired', storage: await f.storage.reopen('inline-editor', () => {}) } };
+  } } });
+  Object.defineProperty(f.storage, 'catalogViewId', { get: () => 'original-view' });
+  t.after(() => f.app.dispose());
+  f.views.set('original-view/host', { ...empty(), route: scope });
+  await f.app.start();
+  f.behavior.create = async () => { throw new Error('Create reply lost'); };
+  f.behavior.navigation = async () => { assert.equal(f.created.length, 1); };
+  const result = await f.app.create('default');
+  assert.equal(result.kind, 'pending');
+  assert.deepEqual(f.views.get('original-view/host').route, result.scope);
+  assert.deepEqual(f.views.get('inline-editor/host').pendingCreation, { scope: result.scope, agentId: 'default' });
+});
+
+test('open restores inline placement when admission is revoked while the destination store hydrates', async t => {
+  const target = { ...scope, conversationId: 'target' };
+  const f = mutableFixture({ placement: { async acquire(request, owner) {
+    return request.scope.conversationId === 'target'
+      ? { kind: 'inline', view: { kind: 'acquired', storage: await f.storage.reopen('destination', () => {}) } }
+      : { kind: 'inline', view: { kind: 'owned', viewId: owner.storage.viewId } };
+  } } });
+  t.after(() => f.app.dispose());
+  f.views.set('original-view/host', { ...empty(), route: scope });
+  await f.app.start();
+  f.behavior.load = async (selected, viewId) => {
+    if (viewId === 'destination' && selected.conversationId === 'target') f.capabilities.open = { kind: 'denied', reason: 'Opening denied' };
+  };
+  assert.deepEqual(await f.app.open(target), { kind: 'refused', reason: 'Opening denied' });
+  assert.equal(f.app.getSnapshot().active, null);
+  assert.deepEqual(f.app.getSnapshot().saved.route, scope);
+  assert.equal(f.views.get('destination/host')?.route ?? null, null);
+  assert.equal(f.feeds.filter(feed => feed.scope.conversationId === 'target').length, 0);
+  f.behavior.load = async () => {};
+  f.capabilities.open = { kind: 'available', value: true };
+  assert.equal((await f.app.open(target)).kind, 'inline');
+});

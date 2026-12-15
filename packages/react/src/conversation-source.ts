@@ -1,5 +1,6 @@
 import { applyDelivery, createDeliveryState, parseScope, sameScope } from '@openpane/core';
 import type { ClientCommand, CommandBody, ConversationPort, ConversationScope, DisplayPublication, Feed, Receipt, SubmitResult } from '@openpane/core';
+import { a2uiCommandId } from '@openpane/core/a2ui';
 import { transcriptProjection } from '@openpane/core/conversation';
 import type { Transcript, TranscriptEvent } from '@openpane/core/conversation';
 import type { CancellationSignal, CapabilityResult } from '@openpane/shell';
@@ -17,7 +18,9 @@ export class ConversationUnavailable extends Error {
   readonly kind = 'unavailable';
   constructor(readonly feature: ConversationFeature, reason: string) { super(reason); }
 }
-export class CommandNotDispatched extends ConversationUnavailable {}
+export class CommandNotDispatched extends ConversationUnavailable {
+  constructor(feature: ConversationFeature, reason: string, readonly originalError?: unknown) { super(feature, reason); }
+}
 export interface ConversationSourcePort extends ConversationPort<TranscriptEvent, Transcript> {
   /** Local admission before the one store creates an outbox/capture entry. */
   admit(body: CommandBody): void;
@@ -147,13 +150,12 @@ export function createSourceSessionGate(source: ConversationSource, options: {
       scope,
       admit,
       submit: async command => {
-        if (isDisposed()) throw new Error('This application has closed.');
         if (!sameScope(command.scope, scope)) throw new Error('Command scope mismatch');
         const feature = commandFeature(command.body.kind);
         try { checkState(feature ? [feature] : [], signal); }
         catch (error) {
           if (error instanceof ConversationUnavailable) throw new CommandNotDispatched(error.feature, error.message);
-          throw error;
+          throw new CommandNotDispatched(feature ?? 'send', error instanceof Error ? error.message : 'Command cancelled', error);
         }
         // Once dispatched, cancellation cannot hide the admitted command outcome.
         const result = await port.submit(command);
@@ -218,7 +220,11 @@ export function createSourceSessionGate(source: ConversationSource, options: {
     return gateAsync(['displayAction'], async () => {
       const result = await source.displayAction({ scope, authority: source.authority }, action, activeSignal);
       if (result.kind !== 'available') throw new ConversationUnavailable('displayAction', result.reason);
-      return result.value;
+      const value = result.value;
+      const submitted = value.kind === 'prior' ? value.result : value;
+      const requestId = value.kind === 'prior' ? value.requestId : action.requestId;
+      if (submitted.kind === 'receipt') validateReceipt(submitted.receipt, scope, a2uiCommandId(requestId));
+      return value;
     }, { signal: activeSignal, abortable: true });
   }
   async function readTranscriptSnapshot(expectedScope: ConversationScope, signal?: CancellationSignal): Promise<Transcript> {
