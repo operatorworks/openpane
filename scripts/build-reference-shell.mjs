@@ -1,0 +1,12 @@
+import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { buildReferenceBrowser, checkReferenceBrowser } from './lib/build-reference-browser.mjs';
+import { bundledPlan } from './bundled-extensions.mjs';
+const root = fileURLToPath(new URL('../', import.meta.url));
+const { values } = parseArgs({ options: { build: { type: 'boolean' }, check: { type: 'boolean' }, 'key-dir': { type: 'string' } } });
+if (Boolean(values.build) === Boolean(values.check) || values.check && values['key-dir']) throw new Error('Use --build [--key-dir DIRECTORY] or --check');
+const outDir = join(root, 'apps/desktop/web-dist-browser');
+if (values.build) await buildReferenceBrowser({ plan: bundledPlan(root), outDir, releaseKeyDirectory: values['key-dir'] });
+const release = await checkReferenceBrowser(outDir);
+console.log(`Fixed reference shell verified: ${release.artifactHash}`);

@@ -223,7 +223,9 @@ test('literal dynamic imports and CSS URLs build from contained sources', { time
   buildCustom(f);
   const artifact = readArtifactBytes(join(f.directory, 'browser'), 'browser-development');
   assert.match([...artifact.files.values()].map(bytes => bytes.toString()).join('\n'), /lazy loaded marker/);
-  assert.ok([...artifact.files.keys()].some(path => /assets\/style-.*\.css$/u.test(path)));
+  assert.ok(artifact.files.has('browser-shell/style.css'));
+  assert.match(artifact.files.get('browser-shell/app.js').toString(), /lazy loaded marker/);
+  assert.ok(artifact.files.has('browser-shell/release.json'));
 });
 
 test('equal child trees compile once while each pinned commit remains in provenance', { timeout: 30_000 }, t => {
