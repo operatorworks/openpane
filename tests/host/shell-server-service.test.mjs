@@ -160,3 +160,15 @@ test('FIX1 retained hash selection needs no source',async t=>{
  await f.service.restoreBuiltin({identity:{...f.identity(),operationId:`recovery:1:${randomUUID()}`},expectedSequence:1,expectedBuiltinRecoveryGeneration:1});
  const back=await f.service.select({identity:f.identity(),expectedSequence:2,shellArtifactHash:first.context.revision.shellArtifactHash,experienceHash:bundle.digest});assert.equal(back.context.revision.experienceHash,bundle.digest);
 });
+
+test('FIX2 late paint respects ordinary pin capacity and prune accepts recovery headroom', async t=>{
+ const f=await fixture(t);f.options.limits={...f.options.limits,pins:2};
+ for(const name of ['one','two'])await f.service.present(f.presence(name));
+ const selected=await f.service.refresh({identity:f.identity(),expectedSequence:0});
+ await f.service.present(f.presence('three'));
+ await assert.rejects(f.service.recordPaint({context:selected.context,documentId:'three',incarnation:'three'}),e=>e.reason==='limit');
+ const restored=await f.service.restoreBuiltin({identity:{...f.identity(),operationId:`recovery:1:${randomUUID()}`},expectedSequence:0,expectedBuiltinRecoveryGeneration:1});
+ assert.ok([...f.state.values()][0].pins.size>2);
+ await f.service.prune({identity:f.identity(),keep:0});
+ await f.service.recordPaint({context:restored.context,documentId:'one',incarnation:'one'});
+});

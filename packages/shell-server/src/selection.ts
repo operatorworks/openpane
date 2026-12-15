@@ -92,7 +92,7 @@ export async function select(tx: ShellTransaction, row: ShellProfileRow, options
   if (older.length) await updateDelivery(tx, updated, older.map(item => ({ ...item, participant: { ...item.participant,
     visual: item.participant.visual.kind === 'pending' ? { kind: 'superseded' as const } : item.participant.visual,
     placement: item.participant.placement.kind === 'pending' ? { kind: 'failed' as const, transitionId: item.participant.placement.transitionId, reason: 'Newer delivery superseded placement' } : item.participant.placement } })));
-  const pins = await tx.pins.list(options.limits.pins + 1);
+  const pins = await tx.pins.list(options.limits.pins + 65);
   const owner = (documentId: string) => digest([documentId]) + ':' + (context.revision.experienceHash ?? 'builtin');
   const additionalPins = sessions.filter(session => !pins.some(pin => pin.owner === owner(session.documentId) && pin.hash === context.revision.shellArtifactHash)).length;
   if (!reserved && pins.length + additionalPins > options.limits.pins) throw new ShellRefusal('limit', 'Delivery pin capacity reached');

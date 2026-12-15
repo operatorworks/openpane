@@ -322,3 +322,15 @@ test('FIX1 close rejects admission arriving during drain', async t=>{
  const closing=a.close(); const late=a.admission.run(a.profile,async()=> 'late'); const rejected=assert.rejects(late,/closed/);
  release();await first;await closing;await rejected;
 });
+
+test('FIX2 recovery retires high-generation pins from the previous epoch',async t=>{
+ const f=await fixture(t), current=await f.service.context(f.profile);
+ const main={profile:f.profile,recoveryEpoch:1,documentId:'returning',incarnation:'returning',presenceSequence:1,visible:true,nativePlacement:false,placement:null,display:null,context:{hostId:'fixture',profileId:f.profile.profileId,role:'main',brokerInstance:'fixture',label:'main',documentIncarnation:'returning',viewId:'main'}};
+ await f.service.present(main);
+ for(let i=0;i<6;i++)await f.service.refresh({identity:f.identity(current),expectedSequence:0});
+ const db=new DatabaseSync(f.path);assert.ok(JSON.parse(db.prepare('SELECT value FROM shell_pins').get().value).generation>1);db.close();
+ const snapshot=join(f.directory,'pins.sqlite');await f.close();await copyFile(f.path,snapshot);
+ const live=await f.restore(snapshot,'restore-pins');
+ await live.service.present({...main,recoveryEpoch:2,presenceSequence:2});
+ const restoredDb=new DatabaseSync(f.path);try{assert.equal(restoredDb.prepare('SELECT count(*) AS count FROM shell_pins').get().count,0);}finally{restoredDb.close();}
+});

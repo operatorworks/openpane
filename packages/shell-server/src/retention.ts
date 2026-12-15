@@ -11,8 +11,8 @@ export async function prune(tx: ShellTransaction, row: ShellProfileRow, options:
   const protectedHashes = new Set<string>();
   const roots = [row.context.revision, row.healthy, row.previousHealthy];
   for (const root of roots) { protectedHashes.add(root.shellArtifactHash); if (root.experienceHash) protectedHashes.add(root.experienceHash); }
-  const pins = await tx.pins.list(options.limits.pins + 1);
-  if (pins.length > options.limits.pins) throw new ShellRefusal('limit', 'Pin capacity exceeded');
+  const pins = await tx.pins.list(options.limits.pins + 65);
+  if (pins.length > options.limits.pins + 64) throw new ShellRefusal('limit', 'Pin capacity exceeded');
   for (const pin of pins) { protectedHashes.add(pin.hash); pin.dependencies.forEach(hash => protectedHashes.add(hash)); }
   const operations = await tx.operations.list(row.context.revision.recoveryEpoch, options.limits.operations + 2);
   if (operations.length > options.limits.operations + 1) throw new ShellRefusal('limit', 'Operation capacity exceeded');

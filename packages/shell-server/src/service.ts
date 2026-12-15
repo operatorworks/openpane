@@ -73,6 +73,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
         completedRecovery: { restoreId: marker.restoreId, targetSnapshotDigest: marker.targetSnapshotDigest } };
       if (!await tx.profile.compareAndSet(previous ? fence(previous) : null, row)) throw new ShellRefusal('conflict', 'Recovery profile changed');
       if (previous) await tx.deliveries.retire(previous.context.revision.recoveryEpoch);
+      for (const pin of await tx.pins.list(options.limits.pins + 65)) if (pin.recoveryEpoch < marker.targetRecoveryEpoch) await tx.pins.release(pin.owner, pin.hash);
       await tx.display.retireLeases();
       await tx.outbox.append({ recoveryEpoch: marker.targetRecoveryEpoch, position: 1, kind: 'reset', context });
       const operationIdentity = { ...profile, recoveryEpoch: marker.targetRecoveryEpoch, operationId: marker.restoreId };
@@ -88,7 +89,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
     row = await validateStartupContent(tx, row, builtin, options);
     const presence = await tx.presence.list(options.limits.presence + 1);
     if (presence.length > options.limits.presence) throw new ShellRefusal('limit', 'Presence capacity exceeded');
-    for (const pin of await tx.pins.list(options.limits.pins + 1)) orphanPins.set(pin.owner, options.clock.now() + presenceLifetime);
+    for (const pin of await tx.pins.list(options.limits.pins + 65)) orphanPins.set(pin.owner, options.clock.now() + presenceLifetime);
     for (const item of presence) await tx.presence.depart(item.documentId, item.incarnation);
     const deliveries = await tx.deliveries.list(row.context.revision.recoveryEpoch, row.context.cursor.deliveryGeneration);
     if (deliveries.length) await updateDelivery(tx, row, deliveries.map(item => ({ ...item, paint: null, participant: { ...item.participant,
@@ -97,7 +98,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
   });
   async function expire(tx: ShellTransaction, row: ShellProfileRow, retained = new Set<string>()): Promise<void> {
     const sessions = await tx.presence.list(options.limits.presence + 1);
-    for (const pin of await tx.pins.list(options.limits.pins + 1)) {
+    for (const pin of await tx.pins.list(options.limits.pins + 65)) {
       const deadline = orphanPins.get(pin.owner);
       const returned = sessions.some(session => pin.owner.startsWith(digest([session.documentId]) + ':'));
       if (deadline !== undefined && !returned && options.clock.now() > deadline) await tx.pins.release(pin.owner, pin.hash);
@@ -224,7 +225,9 @@ export async function createShellService(options: ShellServerOptions): Promise<S
         await tx.presence.put({ ...presence, painted: context });
         const pins = await tx.pins.list(options.limits.pins + 65);
         if (pins.length > options.limits.pins + 64) throw new ShellRefusal('limit', 'Pin enumeration exceeded');
-        for (const pin of pins) if (pin.owner.startsWith(digest([request.documentId]) + ':') && pin.generation <= context.cursor.deliveryGeneration) await tx.pins.release(pin.owner, pin.hash);
+        const released = pins.filter(pin => pin.owner.startsWith(digest([request.documentId]) + ':') && (pin.recoveryEpoch < context.revision.recoveryEpoch || pin.generation <= context.cursor.deliveryGeneration));
+        if (pins.length - released.length + 1 > Math.max(options.limits.pins, pins.length)) throw new ShellRefusal('limit', 'Paint pin capacity reached');
+        for (const pin of released) await tx.pins.release(pin.owner, pin.hash);
         await tx.pins.put({ owner: digest([request.documentId]) + ':cached', hash: context.revision.shellArtifactHash, kind: 'cached', recoveryEpoch: context.revision.recoveryEpoch,
           generation: context.cursor.deliveryGeneration, dependencies: context.revision.experienceHash ? [context.revision.experienceHash] : [], seenAt: options.clock.now() });
       });
