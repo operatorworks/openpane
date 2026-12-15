@@ -63,6 +63,7 @@ export interface ShellUiState {
   readonly deliveries: readonly ApplyReceipt[];
 }
 export interface ShellService {
+  reconcileInstalledExecutable(profile: UiProfileIdentity): Promise<ShellContext>;
   readUiState(profile: UiProfileIdentity): Promise<ShellUiState>;
   context(profile: UiProfileIdentity): Promise<ShellContext>;
   select(request: ShellSelectionRequest): Promise<ShellOperationResult>;

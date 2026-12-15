@@ -9,7 +9,7 @@ export async function prune(tx: ShellTransaction, row: ShellProfileRow, options:
   const requestDigest = digest({ kind: 'prune', ...request });
   const prior = await replay(options, tx, row, request.identity, requestDigest);
   if (prior) return prior;
-  const protectedHashes = new Set<string>();
+  const protectedHashes = new Set<string>([options.builtin.shellArtifactHash]);
   const roots = [row.context.revision, row.healthy, row.previousHealthy];
   for (const root of roots) { protectedHashes.add(root.shellArtifactHash); if (root.experienceHash) protectedHashes.add(root.experienceHash); }
   const pins = await tx.pins.list(options.limits.pins + 65);
@@ -37,7 +37,7 @@ export async function prune(tx: ShellTransaction, row: ShellProfileRow, options:
   }
   const candidates = await tx.content.listUnreferenced([], options.limits.contents + SHELL_LIMITS.assets + 2);
   if (candidates.length > options.limits.contents + SHELL_LIMITS.assets + 1) throw new ShellRefusal('limit', 'Content enumeration exceeds limit');
-  const removed = damagedProtectedRoot ? [] : candidates.filter(content => content.kind === 'experience').slice(request.keep).filter(content => !protectedHashes.has(content.hash)).map(content => content.hash);
+  const removed = damagedProtectedRoot ? [] : [...candidates.filter(content => content.kind === 'executable'), ...candidates.filter(content => content.kind === 'experience').slice(request.keep)].filter(content => !protectedHashes.has(content.hash)).map(content => content.hash);
   const result: ShellOperationResult = { receipt: { identity: request.identity, sequence: row.context.revision.sequence, outcome: { kind: 'committed' } }, requestDigest, context: row.context, delivery: null, action: null, removed };
   const reservedBytes = bytes(result);
   await capacity(tx, options, reservedBytes);

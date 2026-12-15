@@ -10,7 +10,7 @@ import { ShellRefusal, ShellUnavailable } from './errors.js';
 import { digest, identity, next, requestFence, sameProfile, verifyCandidate } from './requests.js';
 import { replay, saveContent, select, signedContext } from './selection.js';
 import { acknowledge, fence, livePresence, matchingContext, participantDocument, placement, presenceLifetime, resolvesPlacement, updateDelivery } from './delivery.js';
-import { validateStartupContent } from './content-recovery.js';
+import { reconcileInstalledExecutable, validateStartupContent } from './content-recovery.js';
 import { prune } from './retention.js';
 import { publish } from './display/service.js';
 import { readPage } from './display/pages.js';
@@ -118,6 +118,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
       visible: request.visible, nativePlacement: request.nativePlacement, display: request.visible ? request.display : null, presenceSequence: request.presenceSequence, seenAt: options.clock.now(), painted: previous?.painted ?? null });
   }
   const service: ShellService = {
+    reconcileInstalledExecutable: profile => write(profile, 'startup', (tx, row) => reconcileInstalledExecutable(tx, row, builtin, options)),
     readUiState: profile => read(profile, 'state', async (tx, row) => {
       const rows = await tx.deliveries.list(row.context.revision.recoveryEpoch, row.context.cursor.deliveryGeneration);
       if (rows.length > 64) throw new ShellRefusal('limit', 'Delivery enumeration exceeded');

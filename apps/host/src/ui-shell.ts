@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { createShellService } from '@openpane/shell-server';
 import type { ShellAuthorizationPort, ShellVerifiedCandidate } from '@openpane/shell-server';
@@ -47,13 +46,7 @@ export async function openUiShell(input: {
       limits: { operations: 4096, metadataBytes: 32 * 1024 * 1024, historyBytes: 32 * 1024 * 1024, contentBytes: 64 * 1024 * 1024, contents: 256, cohort: 64, outbox: 1024, presence: 64, pins: 1024 } });
     // The local HTTP host always serves the installed executable. Publish that
     // exact identity before any client can acknowledge a painted selection.
-    const state = await server.service.readUiState(owner.profile);
-    if (state.context.revision.shellArtifactHash !== input.fixed.candidate.shellArtifactHash) {
-      const experience = state.context.revision.experienceHash === null ? null : await server.service.readExperienceBundle(owner.profile, state.context.revision.experienceHash);
-      await server.service.select({ identity: { ...owner.profile, recoveryEpoch: state.context.revision.recoveryEpoch,
-        operationId: `${state.requestEpoch}:${randomUUID()}` }, expectedSequence: state.context.revision.sequence,
-        candidate: { ...input.fixed.candidate, experience, experienceHash: experience?.digest ?? null } });
-    }
+    await server.service.reconcileInstalledExecutable(owner.profile);
     const active = server;
     return { profile: owner.profile, service: active.service, loader, fixed: input.fixed,
       bootstrap: { ...owner.profile, releasePublicKey: input.fixed.releasePublicKey, selectionPublicKey: owner.signer.publicKey },
