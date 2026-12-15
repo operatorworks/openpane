@@ -17,13 +17,13 @@ generation, display sequence and outbox position remain independent.
 | DisplayDatabase save/receipt/history | Publication CAS includes head, history, receipt and surface pointer atomically |
 | DisplayDatabase capacity | Metadata/history/tombstone accounting, combined with selection metadata |
 | DisplayPages snapshot/issued | Transactional leases retain issued continuation positions, scope and independent epoch fences |
-| DisplayActions reserve/bind/rate | Action identity and control uniqueness, original command, receipt bind and rate query |
+| DisplayActions reserve/bind/rate | Action identity and control uniqueness, original command and operation identity, receipt bind and rate query |
 | UiStore native placement and relay | Frozen transition slots, exact binding report and document incarnation |
 
 Source review found and corrected omissions in the provisional contract:
 operation enumeration for restart/compaction, receipt growth reservation,
 logical-window presence high-water, display paging issuance and native relay
-binding reports. Read-only snapshots omit every corresponding mutation.
+binding reports. Action authorization resolves the trusted actor separately from the request body. Read-only snapshots omit every corresponding mutation.
 Bounded enumeration must refuse overflow rather than silently omit protected
 references. Publication insertion includes its receipt and tombstone reserve;
 an adapter cannot write a publication without those coupled records.

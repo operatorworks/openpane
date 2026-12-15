@@ -1,7 +1,8 @@
-import type { ClientCommand, ConversationScope, DisplayPublication, DisplayReceipt, Receipt } from '@openpane/core';
+import type { ClientCommand, ConversationScope, DisplayPublication, DisplayReceipt, Receipt, UiOperationIdentity } from '@openpane/core';
 
 export interface DisplayPublicationRow { readonly publication: DisplayPublication; readonly inputDigest: string; readonly live: boolean; readonly bytes: number }
 export interface DisplayActionRow {
+  readonly operationIdentity: UiOperationIdentity;
   readonly recoveryEpoch: number;
   readonly scope: ConversationScope;
   readonly actionId: string;

@@ -13,7 +13,7 @@ export interface ShellOperationResult {
 export type ShellActionResult = SubmitResult
   | { readonly kind: 'not-admitted' | 'in-flight'; readonly requestId: string }
   | { readonly kind: 'prior'; readonly requestId: string; readonly result: SubmitResult };
-export interface ShellSelectionRequest { readonly identity: UiOperationIdentity; readonly expectedSequence: number; readonly candidate: ShellVerifiedCandidate }
+export type ShellSelectionRequest = { readonly identity: UiOperationIdentity; readonly expectedSequence: number } & ({ readonly candidate: ShellVerifiedCandidate } | { readonly sourceReference: string });
 export interface ShellRefreshRequest { readonly identity: UiOperationIdentity; readonly expectedSequence: number }
 export interface ShellRestoreRequest extends ShellRefreshRequest { readonly expectedBuiltinRecoveryGeneration: number }
 export interface ShellPruneRequest { readonly identity: UiOperationIdentity; readonly keep: number }
@@ -67,8 +67,8 @@ export interface ShellRecoveryController { reconcileRecovery(profile: UiProfileI
 export interface ShellServer { readonly service: ShellService; readonly recovery: ShellRecoveryController; close(): Promise<void> }
 export interface SelectionSigningPort { sign(bytes: Uint8Array): string; readonly publicKey: string }
 export interface ShellSourcePort { read(reference: string, maximumBytes: number, signal?: CancellationSignal): Promise<Uint8Array> }
-export interface ShellBuildPort { build(reference: string, signal?: CancellationSignal): Promise<ShellVerifiedCandidate> }
-export interface ShellAuthorizationPort { authorize(profile: UiProfileIdentity, operation: string, scope?: ConversationScope): Promise<void> }
+export interface ShellBuildPort { build(reference: string, source: ShellSourcePort, signal?: CancellationSignal): Promise<ShellVerifiedCandidate> }
+export interface ShellAuthorizationPort { actionActor(profile: UiProfileIdentity, documentId: string, incarnation: string): Promise<string>; authorize(profile: UiProfileIdentity, operation: string, scope?: ConversationScope): Promise<void> }
 export interface ShellClock { now(): number }
 export interface ShellLimits { readonly operations: number; readonly metadataBytes: number; readonly historyBytes: number; readonly contentBytes: number; readonly contents: number; readonly cohort: number; readonly outbox: number; readonly presence: number; readonly pins: number }
 export interface ShellServerOptions {

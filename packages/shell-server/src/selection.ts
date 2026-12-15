@@ -1,0 +1,105 @@
+import { canonicalJson, receiptCohortLimit } from '@openpane/core';
+import type { ApplyReceipt, UiOperationIdentity } from '@openpane/core';
+import { revisionSigningBytes, verifyUiRevision } from '@openpane/shell';
+import type { ShellContext } from '@openpane/shell';
+import type { ShellOperationResult, ShellServerOptions } from './contracts.js';
+import type { ShellProfileRow, ShellSnapshot, ShellTransaction, ShellVerifiedCandidate } from './storage.js';
+import { ShellRefusal } from './errors.js';
+import { bytes, digest, next, requestFence } from './requests.js';
+import { fence, livePresence, receiptStatus, updateDelivery } from './delivery.js';
+import { randomUUID } from 'node:crypto';
+
+export async function replay(snapshot: ShellSnapshot, row: ShellProfileRow, identity: UiOperationIdentity, requestDigest?: string): Promise<ShellOperationResult | null> {
+  const reserved = /^recovery:/i.test(identity.operationId);
+  requestFence(row, identity, reserved);
+  const prior = await snapshot.operations.get(identity.recoveryEpoch, identity.operationId);
+  if (prior) {
+    if (reserved && Number(identity.operationId.split(':')[1]) + 1 !== row.builtinRecoveryGeneration) throw new ShellRefusal('stale', 'Reserved recovery record retired');
+    if (requestDigest !== undefined && prior.requestDigest !== requestDigest) throw new ShellRefusal('conflict', 'Operation identity has different input');
+    return prior.result;
+  }
+  if (reserved && identity.operationId.split(':')[1] !== String(row.builtinRecoveryGeneration)) throw new ShellRefusal('stale', 'Builtin recovery generation changed');
+  return null;
+}
+export async function capacity(snapshot: ShellSnapshot, options: ShellServerOptions, additionalBytes: number, additionalEntries = 1): Promise<void> {
+  const operations = await snapshot.operations.usage(), display = await snapshot.display.metadataUsage();
+  if (operations.entries + display.entries + additionalEntries > options.limits.operations || operations.bytes + display.bytes + additionalBytes > options.limits.metadataBytes) throw new ShellRefusal('limit', 'Operation capacity reached; compact explicitly');
+}
+export function signedContext(options: ShellServerOptions, epoch: number, sequence: number, generation: number, position: number,
+  shellArtifactHash: string, experienceHash: string | null): ShellContext {
+  const unsigned = { version: 1 as const, ...options.profile, recoveryEpoch: epoch, sequence, shellArtifactHash, experienceHash,
+    contractVersions: { core: 1, shell: 1, bridge: 1 }, signature: '0'.repeat(128) };
+  const revision = verifyUiRevision({ ...unsigned, signature: options.signer.sign(revisionSigningBytes(unsigned)) }, options.signer.publicKey);
+  return { revision, cursor: { position, deliveryGeneration: generation } };
+}
+export async function saveContent(tx: ShellTransaction, candidate: ShellVerifiedCandidate, options: ShellServerOptions, reserved: boolean): Promise<void> {
+  let usage = await tx.content.usage();
+  for (const content of candidate.contents) {
+    const previous = await tx.content.get(content.hash);
+    if (previous && (previous.kind !== content.kind || canonicalJson(previous.dependencies) !== canonicalJson(content.dependencies))) throw new ShellRefusal('conflict', 'Content identity changed');
+    const entries = usage.entries + (previous ? 0 : 1), bytes = usage.bytes - (previous?.bytes.byteLength ?? 0) + content.bytes.byteLength;
+    if (!reserved && (entries > options.limits.contents || bytes > options.limits.contentBytes)) throw new ShellRefusal('limit', 'Content capacity reached; prune unreferenced experiences');
+    await tx.content.putVerified(content);
+    usage = { entries, bytes };
+  }
+}
+export async function select(tx: ShellTransaction, row: ShellProfileRow, options: ShellServerOptions, kind: 'select' | 'refresh' | 'restoreBuiltin',
+  identity: UiOperationIdentity, expectedSequence: number, candidate: ShellVerifiedCandidate | null, expectedRecoveryGeneration?: number): Promise<ShellOperationResult> {
+  const requestDigest = digest({ kind, identity, expectedSequence, shellArtifactHash: candidate?.shellArtifactHash ?? null,
+    experienceHash: candidate?.experienceHash ?? null, expectedRecoveryGeneration: expectedRecoveryGeneration ?? null });
+  const prior = await replay(tx, row, identity, requestDigest);
+  if (prior) return prior;
+  const reserved = kind === 'restoreBuiltin';
+  if (reserved !== /^recovery:/i.test(identity.operationId)) throw new TypeError('Incorrect operation namespace');
+  if (reserved && expectedRecoveryGeneration !== row.builtinRecoveryGeneration) throw new ShellRefusal('stale', 'Builtin recovery generation changed');
+  if (expectedSequence !== row.context.revision.sequence) throw new ShellRefusal('conflict', 'Selection sequence changed');
+  if (candidate) await saveContent(tx, candidate, options, reserved);
+  const previous = row.context, revision = previous.revision;
+  const shellArtifactHash = candidate?.shellArtifactHash ?? revision.shellArtifactHash;
+  const experienceHash = reserved ? null : candidate ? candidate.experienceHash : revision.experienceHash;
+  const context = kind === 'refresh' ? { revision, cursor: { position: next(previous.cursor.position), deliveryGeneration: next(previous.cursor.deliveryGeneration) } }
+    : signedContext(options, revision.recoveryEpoch, next(revision.sequence), next(previous.cursor.deliveryGeneration), next(previous.cursor.position), shellArtifactHash, experienceHash);
+  const sessions = (await tx.presence.list(options.limits.presence + 1)).filter(session => livePresence(session, options.clock.now()) && session.recoveryEpoch === revision.recoveryEpoch);
+  if (sessions.length > options.limits.presence) throw new ShellRefusal('limit', 'Presence capacity exceeded');
+  let selectedManifest = candidate?.experience?.manifest ?? null;
+  if (!candidate && experienceHash) {
+    const stored = await tx.content.get(experienceHash);
+    if (!stored || stored.kind !== 'experience') throw new ShellRefusal('not_found', 'Selected experience missing');
+    selectedManifest = JSON.parse(new TextDecoder().decode(stored.bytes)).manifest;
+  }
+  const participants: ApplyReceipt['participants'][number][] = sessions.map(session => ({ slot: { kind: 'document', context: session.context },
+    visual: { kind: 'pending', reason: session.visible ? 'Awaiting a painted frame' : 'Window is hidden' }, placement: { kind: 'unchanged' } }));
+  if (selectedManifest?.presentation.chats === 'separate') for (const session of sessions) {
+    if (session.context.role !== 'main' || !session.nativePlacement) continue;
+    const transitionId = randomUUID();
+    participants.push({ slot: { kind: 'transition', source: session.context, transitionId, target: null, resolved: null },
+      visual: { kind: 'pending', reason: 'Waiting for placement target paint' }, placement: { kind: 'pending', transitionId, reason: 'Awaiting native placement' } });
+  }
+  if (participants.length > Math.min(receiptCohortLimit(identity.operationId), reserved ? 64 : options.limits.cohort)) throw new ShellRefusal('limit', 'Delivery cohort capacity exceeded');
+  const delivery: ApplyReceipt = { requestId: identity.operationId, requestDigest, deliveryGeneration: context.cursor.deliveryGeneration,
+    selectionRevision: context.revision.sequence, digest: context.revision.experienceHash, participants };
+  const result: ShellOperationResult = { receipt: { identity, sequence: context.revision.sequence, outcome: { kind: receiptStatus(delivery) === 'pending' ? 'pending' : 'committed' } }, requestDigest, context, delivery, action: null, removed: [] };
+  const reservedBytes = bytes(result) + participants.reduce((total, participant) => total + (participant.slot.kind === 'transition' ? 16384 : 4096), 0);
+  if (!reserved) await capacity(tx, options, reservedBytes);
+  const updated = { ...row, context, previousHealthy: row.healthy, builtinRecoveryGeneration: reserved ? next(row.builtinRecoveryGeneration) : row.builtinRecoveryGeneration };
+  if (!await tx.profile.compareAndSet(fence(row), updated)) throw new ShellRefusal('conflict', 'Selection changed');
+  const older = await tx.deliveries.list(revision.recoveryEpoch, previous.cursor.deliveryGeneration);
+  if (older.length) await updateDelivery(tx, updated, older.map(item => ({ ...item, participant: { ...item.participant,
+    visual: item.participant.visual.kind === 'pending' ? { kind: 'superseded' as const } : item.participant.visual,
+    placement: item.participant.placement.kind === 'pending' ? { kind: 'failed' as const, transitionId: item.participant.placement.transitionId, reason: 'Newer delivery superseded placement' } : item.participant.placement } })));
+  const pins = await tx.pins.list(options.limits.pins + 1);
+  if (!reserved && pins.length + sessions.length > options.limits.pins) throw new ShellRefusal('limit', 'Delivery pins full');
+  for (const session of sessions) await tx.pins.put({ owner: digest([session.documentId]) + ':' + context.cursor.deliveryGeneration, hash: context.revision.shellArtifactHash,
+    kind: 'pending', recoveryEpoch: revision.recoveryEpoch, generation: context.cursor.deliveryGeneration,
+    dependencies: [context.revision.shellArtifactHash, ...(context.revision.experienceHash ? [context.revision.experienceHash] : [])], seenAt: options.clock.now() });
+  for (const [index, participant] of participants.entries()) await tx.deliveries.put({ recoveryEpoch: revision.recoveryEpoch, generation: context.cursor.deliveryGeneration,
+    operationId: identity.operationId, slotId: String(index), participant, paint: null });
+  await tx.operations.insert({ identity, kind, requestEpoch: row.requestEpoch, requestDigest, result, reservedBytes });
+  await tx.outbox.append({ recoveryEpoch: revision.recoveryEpoch, position: context.cursor.position, kind: 'change', context });
+  const floor = Math.max(row.retentionFloor, context.cursor.position - options.limits.outbox);
+  if (floor > row.retentionFloor) {
+    await tx.outbox.compact(revision.recoveryEpoch, floor);
+    if (!await tx.profile.compareAndSet(fence(updated), { ...updated, retentionFloor: floor })) throw new ShellRefusal('conflict', 'Outbox changed');
+  }
+  return result;
+}

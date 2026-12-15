@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { serviceFixture } from '../support/shell-server.mjs';
+import { create, scope as originalScope, update } from '../a2ui/transport-fixture.mjs';
+const scope = { ...originalScope, hostId: 'fixture' };
+async function fixture(t) {
+  const f = await serviceFixture(); t.after(() => f.close());
+  const publication = () => ({ identity: f.identity(), scope, expectedRevision: 0, operations: [create()] });
+  return { ...f, publication };
+}
+test('display CAS, body replay and history are independent of selection and rollback atomically', async t => {
+  const f = await fixture(t), request = f.publication(), before = await f.service.context(f.profile);
+  const published = await f.service.publishDisplay(request);
+  assert.deepEqual(await f.service.publishDisplay(request), published);
+  assert.deepEqual(await f.service.context(f.profile), before);
+  await assert.rejects(f.service.publishDisplay({ ...request, operations: [update()] }), error => error.reason === 'conflict');
+  await f.service.refresh({ identity: f.identity(), expectedSequence: 0 });
+  assert.deepEqual((await f.service.latestDisplay(f.profile, scope, published.surfaceId)).revision, 1);
+  const snapshot = structuredClone(f.state);
+  f.fail('publication'); await assert.rejects(f.service.publishDisplay({ ...request, identity: f.identity(), expectedRevision: 1, operations: [update()] }), /Injected/); f.fail(null);
+  assert.deepEqual(f.state, snapshot);
+  const subscription = { scope, subscriptionId: 'sub', cursor: null };
+  const page = await f.service.readDisplay(f.profile, 1, subscription);
+  assert.equal(page.publications.length, 1); assert.equal(page.publications[0].revision, 1);
+  await f.service.publishDisplay({ ...request, identity: f.identity(), expectedRevision: 1, operations: [update()] });
+  const changes = await f.service.readDisplay(f.profile, 1, { ...subscription, cursor: page.next });
+  assert.equal(changes.changes.length, 1); assert.equal(changes.changes[0].publication.revision, 2);
+});
+test('lost action response reconciles original reservation and command without sending again', async t => {
+  const f = await fixture(t); const published = await f.service.publishDisplay(f.publication());
+  const presence = { ...f.presence(), display: { scope, subscriptionId: 'sub', cursor: null } };
+  await f.service.present(presence);
+  const identity = { ...f.identity(), scope, surfaceId: published.surfaceId, surfaceRevision: 1, actionId: randomUUID() };
+  const request = { identity, componentId: 'submit', value: 'Edited', documentId: 'main', incarnation: 'main', subscriptionId: 'sub' };
+  let receipt = null, sends = 0;
+  const conversation = { async receipt() { return receipt; }, async submit(command, admission) {
+    await admission.withAdmission(() => { sends++; receipt = { scope, clientCommandId: command.clientCommandId, hostOperationId: 'fixture-operation', sequence: 1, state: { kind: 'pending' } }; });
+    throw new Error('Lost reply');
+  } };
+  await assert.rejects(f.service.action(request, conversation), /Lost reply/);
+  assert.equal(sends, 1);
+  const recovered = await f.service.action(request, conversation);
+  assert.equal(recovered.action.kind, 'receipt'); assert.equal(sends, 1);
+  await f.service.refresh({ identity: f.identity(), expectedSequence: 0 });
+  await f.service.action(request, conversation); assert.equal(sends, 1);
+});
+test('publication changed during async action recheck cannot cross synchronous conversation admission', async t => {
+  const f = await fixture(t); const published = await f.service.publishDisplay(f.publication());
+  await f.service.present({ ...f.presence(), display: { scope, subscriptionId: 'sub', cursor: null } });
+  const request = { identity: { ...f.identity(), scope, surfaceId: published.surfaceId, surfaceRevision: 1, actionId: randomUUID() }, componentId: 'submit', value: 'Edited', documentId: 'main', incarnation: 'main', subscriptionId: 'sub' };
+  let admitted = false;
+  const conversation = { async receipt() { return null; }, async submit(_command, admission) {
+    await f.service.publishDisplay({ ...f.publication(), expectedRevision: 1, operations: [update()] });
+    return admission.withAdmission(() => { admitted = true; throw new Error('Unexpected admission'); });
+  } };
+  await assert.rejects(f.service.action(request, conversation), /revision changed/);
+  assert.equal(admitted, false);
+});
