@@ -52,7 +52,7 @@ test('compaction expires ordinary replay while preserving reserved builtin exact
   await f.service.refresh(ordinary);
   const reserved = { identity: { ...f.identity(), operationId: 'recovery:1:00000000-0000-0000-0000-000000000001' }, expectedSequence: 0, expectedBuiltinRecoveryGeneration: 1 };
   const restored = await f.service.restoreBuiltin(reserved);
-  assert.equal((await f.service.compact({ profile: f.profile, expectedRequestEpoch: 1, abandonWaits: false })).requestEpoch, 2);
+  assert.equal((await f.service.compact({ expectedRecoveryEpoch: 1, profile: f.profile, expectedRequestEpoch: 1, abandonWaits: false })).requestEpoch, 2);
   await assert.rejects(f.service.status(ordinary.identity), error => error.reason === 'stale');
   assert.deepEqual(await f.service.restoreBuiltin(reserved), restored);
   await assert.rejects(f.service.restoreBuiltin({ ...reserved, identity: { ...reserved.identity, operationId: 'recovery:1:00000000-0000-0000-0000-000000000002' } }), error => error.reason === 'stale');

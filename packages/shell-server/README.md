@@ -56,3 +56,8 @@ context. Display subscriptions, pages and cursors carry installation, profile
 and recovery epoch independently of request compaction epoch. An E+1 snapshot
 invalidates previous subscriptions and pending display/paint authority while
 conversation drafts and attachment stores retain ownership.
+
+Administrative mutations are recovery-fenced too: `compact` requires both
+`expectedRecoveryEpoch` and `expectedRequestEpoch`; `relay.main` requires its
+originating `recoveryEpoch`. The service checks these inside admission and the
+transaction before exact replay or any mutable effect.

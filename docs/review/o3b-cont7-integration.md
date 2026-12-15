@@ -17,10 +17,12 @@ retires pending appearance/paint/ACK and display subscriptions while conversatio
 stores retain their editor/draft/attachment ownership. Native child reports,
 recovery floors and action wire vectors carry the same fences.
 
-The shared adapter matrix passes 24 tests against SQLite and the independent
+The shared adapter matrix passes 26 tests against SQLite and the independent
 asynchronous adapter: service/replay/watch/interaction runners, every coupled
 selection write and precommit rollback, independent CAS clients, reads during
-suspended rollback, signer refusal and reserved recovery at full capacity.
+suspended rollback, signer refusal, reserved recovery at full capacity and mismatched administrative
+epochs. Actual older-SQL restore also refuses stale relay/compaction authority
+even with matching request counters and document identity.
 Display integrity, compaction, restart/restored copies and four display write
 boundaries are separately qualified against both adapters. The offline
 four-archive consumer imports the public entries and runs service/interaction

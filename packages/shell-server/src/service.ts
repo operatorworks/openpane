@@ -189,6 +189,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
     idlePlacement: request => write(request.context.revision, 'placement', (tx, row) => placement(tx, row, request, options.clock.now(), { kind: 'idle' })),
     failPlacement: request => write(request.context.revision, 'placement', (tx, row) => placement(tx, row, request, options.clock.now(), { kind: 'failed', reason: request.reason })),
     relay: request => write(request.main.profile, 'relay', async (tx, row) => {
+      if (request.main.recoveryEpoch !== row.context.revision.recoveryEpoch) throw new ShellRefusal('stale', 'Native relay recovery authority changed');
       const main = await tx.presence.get(request.main.documentId);
       if (!main || main.recoveryEpoch !== row.context.revision.recoveryEpoch || main.context.role !== 'main' || main.incarnation !== request.main.incarnation || canonicalJson(main.context) !== canonicalJson(request.main.context)) throw new ShellRefusal('denied', 'Unregistered native main');
       await tx.presence.put({ ...main, seenAt: options.clock.now() });
@@ -249,6 +250,8 @@ export async function createShellService(options: ShellServerOptions): Promise<S
     },
     action: (request, conversation) => action(options, request, conversation, run => write(request.identity, 'action', run), run => read(request.identity, 'action', run)),
     compact: request => write(request.profile, 'compact', async (tx, row) => {
+      count(request.expectedRecoveryEpoch);
+      if (request.expectedRecoveryEpoch !== row.context.revision.recoveryEpoch) throw new ShellRefusal('stale', 'Compaction recovery authority changed');
       const prior = row.compaction;
       if (prior?.fromEpoch === request.expectedRequestEpoch) {
         if (prior.abandonWaits !== request.abandonWaits) throw new ShellRefusal('conflict', 'Compaction replay changed abandon-waits');

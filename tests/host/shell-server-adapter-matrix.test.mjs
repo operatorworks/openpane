@@ -51,7 +51,7 @@ for (const kind of ['async', 'sqlite']) for (const boundary of boundaries) test(
   assert.equal((await f.service.context(f.profile)).revision.sequence, 1);
 });
 
-for (const kind of ['async', 'sqlite']) for (const scenario of ['independent CAS clients', 'suspended rollback read', 'signer refusal', 'reserved full capacity']) test(`${kind} / ${scenario}`, async t => {
+for (const kind of ['async', 'sqlite']) for (const scenario of ['independent CAS clients', 'suspended rollback read', 'signer refusal', 'reserved full capacity', 'administrative epoch mismatch']) test(`${kind} / ${scenario}`, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'shell-qualification-'));
   t.after(() => rm(directory, { force: true, recursive: true }));
   const path = join(directory, 'ui.sqlite');
@@ -84,6 +84,14 @@ for (const kind of ['async', 'sqlite']) for (const scenario of ['independent CAS
     release(); await rejected;
     assert.deepEqual(await reading, before);
     f.options.store = store;
+  } else if (scenario === 'administrative epoch mismatch') {
+    const main = f.presence(); await f.service.present(main);
+    await assert.rejects(f.service.relay({ main: { ...main, recoveryEpoch: 2 }, children: [], departed: [main.documentId] }), error => error.reason === 'stale');
+    await assert.rejects(f.service.compact({ profile: f.profile, expectedRecoveryEpoch: 2, expectedRequestEpoch: 1, abandonWaits: true }), error => error.reason === 'stale');
+    const request = { profile: f.profile, expectedRecoveryEpoch: 1, expectedRequestEpoch: 1, abandonWaits: false };
+    await f.service.compact(request);
+    await assert.rejects(f.service.compact({ ...request, expectedRecoveryEpoch: 2 }), error => error.reason === 'stale');
+    assert.deepEqual(await f.service.context(f.profile), before);
   } else if (scenario === 'signer refusal') {
     const sign = f.options.signer.sign;
     f.options.signer.sign = () => { throw new Error('Signer refused'); };
@@ -95,7 +103,7 @@ for (const kind of ['async', 'sqlite']) for (const scenario of ['independent CAS
     await assert.rejects(f.service.refresh({ identity: f.identity(), expectedSequence: 0 }), error => error.reason === 'limit');
     const reserved = { identity: { ...f.identity(), operationId: 'recovery:1:00000000-0000-0000-0000-000000000001' }, expectedSequence: 0, expectedBuiltinRecoveryGeneration: 1 };
     const selected = await f.service.restoreBuiltin(reserved);
-    await f.service.compact({ profile: f.profile, expectedRequestEpoch: 1, abandonWaits: false });
+    await f.service.compact({ expectedRecoveryEpoch: 1, profile: f.profile, expectedRequestEpoch: 1, abandonWaits: false });
     await f.restart();
     assert.deepEqual(await f.service.restoreBuiltin(reserved), selected);
   }

@@ -59,7 +59,7 @@ export class UiService {
   }
   status(context: ShellContext, requestId: string) { return this.shell.service.status(this.identity(context, requestId)); }
   prune(context: ShellContext, requestId: string, keep: number) { return this.mutation(() => this.shell.service.prune({ identity: this.identity(context, requestId), keep })); }
-  compact(expectedEpoch: number, abandonWaits: boolean) { return this.mutation(() => this.shell.service.compact({ profile: this.shell.profile, expectedRequestEpoch: expectedEpoch, abandonWaits })).then(result => ({ previousEpoch: expectedEpoch, epoch: result.requestEpoch, abandonedWaits: abandonWaits, retained: 'Drafts, current surfaces and tombstones, action reservations, native intents and the reserved recovery replay are retained' })); }
+  compact(expectedRecoveryEpoch: number, expectedEpoch: number, abandonWaits: boolean) { return this.mutation(() => this.shell.service.compact({ expectedRecoveryEpoch, profile: this.shell.profile, expectedRequestEpoch: expectedEpoch, abandonWaits })).then(result => ({ previousEpoch: expectedEpoch, epoch: result.requestEpoch, abandonedWaits: abandonWaits, retained: 'Drafts, current surfaces and tombstones, action reservations, native intents and the reserved recovery replay are retained' })); }
   async present(authority: ShellContext, context: WindowContext, visible: boolean, presenceSequence: number, nativePlacement: boolean, display: DisplaySubscription | null, liveChildren: readonly string[] = []) {
     const verified = this.shell.loader.context(authority);
     await this.shell.service.present({ profile: this.shell.profile, recoveryEpoch: verified.revision.recoveryEpoch, documentId: context.documentIncarnation,
@@ -125,7 +125,7 @@ export class UiService {
         return result(await this.restore(authority, request.requestId, request.expectedRevision, request.expectedRecoveryGeneration));
       case 'status': return result(await this.status(authority, request.requestId));
       case 'prune': return { removed: (await this.prune(authority, request.requestId, request.keep)).removed };
-      case 'compact': return this.compact(request.expectedEpoch, request.abandonWaits === true);
+      case 'compact': return this.compact(authority.revision.recoveryEpoch, request.expectedEpoch, request.abandonWaits === true);
       case 'display-publish': return this.publishDisplay(authority, request);
       case 'display-remove': return this.publishDisplay(authority, { ...request, operations: [{ version: '1.0', deleteSurface: { surfaceId: request.surfaceId } }] });
       case 'display-status': return this.shell.service.displayStatus(this.identity(authority, request.publicationId), request.scope);
@@ -153,7 +153,7 @@ export class UiService {
         return { ...snapshot, display: request.display && request.visible ? { kind: 'page', page: await this.readDisplay(snapshot.context, request.display) } : null };
       }
       case 'relay': {
-        const relayed = await this.mutation(() => this.shell.service.relay({ main: { profile: this.shell.profile, documentId: request.main.documentIncarnation, incarnation: request.main.documentIncarnation, context: request.main },
+        const relayed = await this.mutation(() => this.shell.service.relay({ main: { profile: this.shell.profile, recoveryEpoch: authority.revision.recoveryEpoch, documentId: request.main.documentIncarnation, incarnation: request.main.documentIncarnation, context: request.main },
           children: request.children.map(child => ({ profile: this.shell.profile, recoveryEpoch: authority.revision.recoveryEpoch, documentId: child.context.documentIncarnation, incarnation: child.context.documentIncarnation,
             context: child.context, visible: child.visible, presenceSequence: child.presenceSequence, nativePlacement: false, placement: child.placement ?? null, display: child.display ?? null })), departed: request.departed }));
         const children = await Promise.all(request.children.map(async child => {

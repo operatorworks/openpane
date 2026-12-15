@@ -137,7 +137,7 @@ export async function runShellInteractionConformance(fixture: {
   const settled = await service.status(request.identity);
   service = await fixture.reopen();
   require(canonicalJson(await service.status(request.identity)) === canonicalJson(settled));
-  const compacted = await service.compact({ profile: fixture.profile, expectedRequestEpoch: 1, abandonWaits: false });
+  const compacted = await service.compact({ expectedRecoveryEpoch: revision.recoveryEpoch, profile: fixture.profile, expectedRequestEpoch: 1, abandonWaits: false });
   require(compacted.requestEpoch === 2);
   await refuse(() => service.status(request.identity));
   const resumed = { ...fixture.identity(), operationId: fixture.identity().operationId.replace(/^1:/, '2:') };

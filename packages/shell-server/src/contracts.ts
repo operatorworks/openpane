@@ -73,13 +73,13 @@ export interface ShellService {
   reservePlacement(request: ShellPlacementRequest & { readonly target: NativePlacementTarget }): Promise<ShellOperationResult>;
   idlePlacement(request: ShellPlacementRequest): Promise<ShellOperationResult>;
   failPlacement(request: ShellPlacementRequest & { readonly reason: string }): Promise<ShellOperationResult>;
-  relay(request: { readonly main: Pick<ShellPresenceRequest, 'profile' | 'documentId' | 'incarnation' | 'context'>; readonly children: readonly ShellPresenceRequest[]; readonly departed: readonly string[] }): Promise<{ readonly context: ShellContext; readonly deliveries: readonly ApplyReceipt[] }>;
+  relay(request: { readonly main: Pick<ShellPresenceRequest, 'profile' | 'recoveryEpoch' | 'documentId' | 'incarnation' | 'context'>; readonly children: readonly ShellPresenceRequest[]; readonly departed: readonly string[] }): Promise<{ readonly context: ShellContext; readonly deliveries: readonly ApplyReceipt[] }>;
   publishDisplay(request: ShellDisplayRequest): Promise<DisplayReceipt>;
   displayStatus(identity: UiOperationIdentity, scope: ConversationScope): Promise<DisplayReceipt>;
   readDisplay(profile: UiProfileIdentity, recoveryEpoch: number, subscription: DisplaySubscription, limits?: { readonly items?: number; readonly bytes?: number }): Promise<DisplayPage>;
   latestDisplay(profile: UiProfileIdentity, scope: ConversationScope, surfaceId: string): Promise<DisplayPublication | null>;
   action(request: ShellActionRequest, conversation: ShellConversationPort): Promise<ShellOperationResult>;
-  compact(request: { readonly profile: UiProfileIdentity; readonly expectedRequestEpoch: number; readonly abandonWaits: boolean }): Promise<{ readonly requestEpoch: number }>;
+  compact(request: { readonly profile: UiProfileIdentity; readonly expectedRecoveryEpoch: number; readonly expectedRequestEpoch: number; readonly abandonWaits: boolean }): Promise<{ readonly requestEpoch: number }>;
 }
 /** Admission precedes the connection lock and encloses authority observation and commit. */
 export interface ShellAdmissionPort { run<T>(profile: UiProfileIdentity, callback: () => Promise<T>): Promise<T> }

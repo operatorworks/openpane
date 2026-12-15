@@ -42,6 +42,8 @@ that marker exactly once. Missing authority, keys, journal or active-owner SQL
 refuses startup. Missing/unsupported selected content uses the qualified signed
 builtin fallback with a durable visible fault notice and preserves older rows.
 
+Relay carries the originating recovery epoch, and compaction requires
+expectedRecoveryEpoch before replay or mutation in its admitted transaction.
 Request compaction epoch and reserved builtin recovery generation remain separate
 from recovery epoch, selection sequence, delivery generation, feed position,
 surface revision and native binding revision. Exact replay uses the original

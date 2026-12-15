@@ -189,7 +189,7 @@ test('a native transition stays pending after main paints and resolves once to t
   const { receipt } = await f.execute({ authority: (await f.store.context()).context, op: 'apply', requestId: (await f.id()), expectedRevision: 0, bundle: separate });
   assert.equal(receipt.participants.length, 2);
   const transition = receipt.participants.find(item => item.slot.kind === 'transition').slot;
-  const env = envelope(receipt), paint = async context => f.execute({ authority: (await f.store.context()).context, op: 'paint', session: context.documentIncarnation, ...Object.fromEntries(Object.entries(env).filter(([key]) => key !== 'requestId')) });
+  const env = envelope(receipt), paint = async context => f.execute({ authority: (await f.store.context()).context, op: 'paint', session: context.documentIncarnation, ...Object.fromEntries(Object.entries(env).filter(([key]) => key !== 'requestId' && key !== 'identity')) });
   await paint(main);
   assert.equal((await f.execute({ authority: f.authorityFor(env), op: 'ack', session: main.documentIncarnation, envelope: env, result: { kind: 'rendered' } })).outcome, 'pending');
   const target = { scope: { hostId: 'host', conversationId: 'assigned' }, viewId: 'dedicated', label: 'assigned-child', nativeTransitionId: 'native-transition', bindingRevision: 3 };
@@ -288,7 +288,7 @@ test('late nonparticipant paint does not bless an appearance that the fixed coho
   const f = await fixture(t), main = f.window(); await f.state(main);
   const selected = await f.execute({ authority: (await f.store.context()).context, op: 'apply', requestId: (await f.id()), expectedRevision: 0, bundle: bundle('unconfirmed') });
   const late = f.window('late'); await f.state(late);
-  await f.execute({ authority: (await f.store.context()).context, op: 'paint', session: late.documentIncarnation, ...Object.fromEntries(Object.entries(envelope(selected.receipt)).filter(([key]) => key !== 'requestId')) });
+  await f.execute({ authority: (await f.store.context()).context, op: 'paint', session: late.documentIncarnation, ...Object.fromEntries(Object.entries(envelope(selected.receipt)).filter(([key]) => key !== 'requestId' && key !== 'identity')) });
   await f.execute({ authority: f.authorityFor(envelope(selected.receipt)), op: 'ack', session: main.documentIncarnation, envelope: envelope(selected.receipt), result: { kind: 'failed', reason: 'Could not paint' } });
   await f.execute({ authority: (await f.store.context()).context, op: 'refresh', requestId: (await f.id()), expectedRevision: 1 });
   assert.deepEqual((await f.store.context()).selection.previousHealthy, { kind: 'builtin' });
@@ -542,7 +542,7 @@ for (const variant of ['failure-first', 'relay-first', 'wrong-binding', 'wrong-c
   const main = { hostId: 'host', profileId: initial.profileId, role: 'main', brokerInstance: 'browser', label: 'main', documentIncarnation: 'main', viewId: 'main' };
   const child = { ...main, role: 'chat', label: 'child', documentIncarnation: 'child', viewId: 'child', scope };
   await facade.present(initial.context, main, true, 1, true, null);
-  const relay = (sequence, placement = null, overrides = {}) => shell.service.relay({ main: { profile: shell.profile, documentId: 'main', incarnation: 'main', context: main },
+  const relay = (sequence, placement = null, overrides = {}) => shell.service.relay({ main: { recoveryEpoch: initial.context.revision.recoveryEpoch, profile: shell.profile, documentId: 'main', incarnation: 'main', context: main },
     children: [{ profile: shell.profile, recoveryEpoch: initial.context.revision.recoveryEpoch, documentId: 'child', incarnation: 'child',
       context: child, visible: true, presenceSequence: sequence, nativePlacement: false, display: null, placement, ...overrides }], departed: [] });
   await relay(1);

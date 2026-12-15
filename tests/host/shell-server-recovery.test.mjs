@@ -176,7 +176,7 @@ for (const variant of ['restore', 'lost reply', 'restart', 'compaction', 'change
   if (variant === 'lost reply') await assert.rejects(live.service.action(original, conversation), /Lost action reply/);
   else await live.service.action(original, conversation);
   if (variant === 'restart') { await f.close(); await f.open(); }
-  if (variant === 'compaction') await live.service.compact({ profile: f.profile, expectedRequestEpoch: 1, abandonWaits: true });
+  if (variant === 'compaction') await live.service.compact({ expectedRecoveryEpoch: 1, profile: f.profile, expectedRequestEpoch: 1, abandonWaits: true });
   if (variant === 'missing UI') {
     await f.close(); await unlink(f.path); await assert.rejects(f.open(), /no database/);
   }
@@ -263,4 +263,21 @@ test('exported service conformance runs against retained authority and the SQLit
   const { runShellServiceConformance } = await import('@openpane/shell-server/conformance');
   const f = await fixture(t), initial = await f.service.context(f.profile);
   await runShellServiceConformance({ profile: f.profile, service: f.service, candidate: f.candidate(), identity: () => f.identity(initial), async reopen() { await f.close(); return (await f.open()).service; } });
+});
+
+
+test('older SQL restore refuses old administrative authority even when request counters and document identity match', async t => {
+  const f = await fixture(t), old = await f.service.context(f.profile), snapshot = join(f.directory, 'administrative-target.sqlite');
+  await f.close(); await copyFile(f.path, snapshot);
+  const restored = await f.restore(snapshot), state = await restored.service.readUiState(f.profile), epoch = state.context.revision.recoveryEpoch;
+  assert.equal(epoch, old.revision.recoveryEpoch + 1);
+  const main = { profile: f.profile, recoveryEpoch: epoch, documentId: 'main', incarnation: 'main', presenceSequence: 1,
+    visible: true, nativePlacement: false, placement: null, display: null,
+    context: { hostId: f.profile.installationId, profileId: f.profile.profileId, role: 'main', brokerInstance: 'epoch-broker', label: 'main', documentIncarnation: 'main', viewId: 'main' } };
+  await restored.service.present(main);
+  await assert.rejects(restored.service.relay({ main: { ...main, recoveryEpoch: old.revision.recoveryEpoch }, children: [], departed: ['main'] }), error => error.reason === 'stale');
+  await assert.rejects(restored.service.compact({ profile: f.profile, expectedRecoveryEpoch: old.revision.recoveryEpoch, expectedRequestEpoch: state.requestEpoch, abandonWaits: true }), error => error.reason === 'stale');
+  assert.equal((await restored.service.readUiState(f.profile)).requestEpoch, state.requestEpoch);
+  const selected = await restored.service.refresh({ identity: { ...f.profile, recoveryEpoch: epoch, operationId: `${state.requestEpoch}:${randomUUID()}` }, expectedSequence: state.context.revision.sequence });
+  assert.equal(selected.delivery.participants.length, 1, 'stale relay cannot depart the current incarnation');
 });

@@ -31,7 +31,7 @@ test('signed snapshot rejects conflicting appearance, generation and unknown ide
 test('coherent UI state keeps compaction and recovery generations independent from signed revision', async t => {
   const f = await fixture(t);
   await f.service.refresh({ identity: f.identity(), expectedSequence: 0 });
-  await f.service.compact({ profile: f.profile, expectedRequestEpoch: 1, abandonWaits: false });
+  await f.service.compact({ expectedRecoveryEpoch: 1, profile: f.profile, expectedRequestEpoch: 1, abandonWaits: false });
   const current = await f.service.readUiState(f.profile);
   assert.equal(current.requestEpoch, 2);
   assert.equal(current.builtinRecoveryGeneration, 1);

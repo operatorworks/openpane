@@ -76,7 +76,7 @@ test('compaction preserves current publication replay/status before request reti
   await f.service.publishDisplay(first);
   const second = { ...first, identity: f.identity(), expectedRevision: 1, operations: [update()] };
   const receipt = await f.service.publishDisplay(second);
-  await f.service.compact({ profile: f.profile, expectedRequestEpoch: 1, abandonWaits: true });
+  await f.service.compact({ expectedRecoveryEpoch: 1, profile: f.profile, expectedRequestEpoch: 1, abandonWaits: true });
   assert.deepEqual(await f.service.publishDisplay(second), receipt);
   assert.deepEqual(await f.service.displayStatus(second.identity, scope), receipt);
   await assert.rejects(f.service.displayStatus(first.identity, scope), error => error.reason === 'stale');
