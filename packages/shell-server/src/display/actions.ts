@@ -149,7 +149,11 @@ export async function action(options: ShellServerOptions, request: ShellActionRe
     const current = await tx.display.action(scope, identity.actionId);
     if (!current || current.recoveryEpoch !== identity.recoveryEpoch || canonicalJson(current.command) !== canonicalJson(reserved.action!.command)) throw new ShellRefusal('conflict', 'Action reservation changed');
     invoked = true;
-    return admit();
+    const result = admit();
+    // A synchronous explicit reservation refusal proves this attempt did not
+    // admit. A later recheck can safely restore retry permission.
+    if (result && typeof result === 'object' && 'kind' in result && result.kind === 'rejected') invoked = false;
+    return result;
     }); } catch (error) {
       // A failed recheck proves non-admission only before the callback starts.
       if (!invoked) await reject();
