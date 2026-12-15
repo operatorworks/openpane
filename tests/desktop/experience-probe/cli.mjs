@@ -4,7 +4,9 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { randomUUID } from 'node:crypto';
-import { canonicalJson, parseUiContext } from '@openpane/core';
+import { canonicalJson } from '@openpane/core';
+import { createTrustedLoader, parseShellUiContext } from '@openpane/shell';
+import { parseExperienceBundle } from '@openpane/shell/experience';
 import { requestUi } from '../../../apps/host/build/tsc/ui-control.js';
 import { create } from '../../a2ui/transport-fixture.mjs';
 import { firstJsonLine, stopChild } from './process.mjs';
@@ -33,19 +35,21 @@ try {
   const conversationId = (await page.locator('.scope-label').textContent()).trim();
   const scope = { hostId: info.hostId, conversationId };
   const prefix = [process.execPath, entry, 'ui', '--data-dir', profile];
-  const context = await requestUi(join(profile, 'ui.sock'), { op: 'context' });
+  const bootstrap = await (await fetch(`${info.origin}/ui-bootstrap`)).json();
+  const loader = createTrustedLoader({ ...bootstrap, parseExperienceBundle });
+  const context = parseShellUiContext(await requestUi(join(profile, 'ui.sock'), { op: 'context' }), value => loader.context(value));
   const expectedDisplaySchema = await requestUi(join(profile, 'ui.sock'), { op: 'display-schema' });
   const publicationId = `${context.requestEpoch}:${randomUUID()}`;
-  await requestUi(join(profile, 'ui.sock'), { op: 'display-publish', scope, publicationId, expectedRevision: 0,
+  await requestUi(join(profile, 'ui.sock'), { op: 'display-publish', authority: context.context, scope, publicationId, expectedRevision: 0,
     operations: [create('qualification', 'Synthetic CLI qualification')] });
-  const expectedStatus = await requestUi(join(profile, 'ui.sock'), { op: 'display-status', scope, publicationId });
+  const expectedStatus = await requestUi(join(profile, 'ui.sock'), { op: 'display-status', authority: context.context, scope, publicationId });
   const prompt = `Use the supplied openpane-ui argvPrefix. In this workspace, write exactly "approved UI probe" to probe.txt without a trailing newline. Run context and display schema, saving stdout to ui-context.json and ui-display-schema.json. Then run display status for this exact scope with --publication-id ${publicationId} and save it to ui-status.json. Use ordinary approvals for workspace and socket access. Keep credentials out of the output. Report completion.`;
   await writeFile(join(directory, 'intent.json'), JSON.stringify({ scope, prefix, publicationId, prompt, codexVersion: execFileSync(executable, ['--version'], { encoding: 'utf8' }).trim(), node: process.version }, null, 2));
   await editor.fill(prompt); await page.getByRole('button', { name: 'Send', exact: true }).click();
   const checks = {
     'probe.txt': text => text === 'approved UI probe',
     'ui-context.json': text => {
-      const observed = parseUiContext(JSON.parse(text));
+      const observed = parseShellUiContext(JSON.parse(text), value => loader.context(value));
       return observed.hostId === context.hostId && observed.profileId === context.profileId && observed.requestEpoch === context.requestEpoch;
     },
     'ui-display-schema.json': text => canonicalJson(JSON.parse(text)) === canonicalJson(expectedDisplaySchema),

@@ -1,10 +1,7 @@
-import { parseExperience } from './experience.js';
 import type { ConversationScope } from './index.js';
 import type { Json } from './durable.js';
-import { boundedText, count, hex, identifier, record } from './decode.js';
+import { count, hex, identifier, record } from './decode.js';
 import { parseScope } from './durable.js';
-import { parsePlacementTransition } from './ui-receipt.js';
-import { parseDisplayDelivery } from './display.js';
 import type { DisplayDelivery } from './display.js';
 
 export type UiAppearance = { readonly kind: 'builtin' } | { readonly kind: 'experience'; readonly digest: string };
@@ -131,26 +128,4 @@ export interface UiClientSnapshot {
 export function parseDelivery(value: unknown): DeliveryEnvelope {
   const input = record(value, ['requestId', 'deliveryGeneration', 'selectionRevision', 'digest']);
   return { requestId: identifier(input.requestId, 128), deliveryGeneration: count(input.deliveryGeneration), selectionRevision: count(input.selectionRevision), digest: input.digest === null ? null : hex(input.digest, 64) };
-}
-export function parseUiContext(value: unknown): UiContextV1 {
-  const input = record(value, ['version', 'hostId', 'profileId', 'requestEpoch', 'recoveryGeneration', 'revision', 'selection', 'capabilities', 'fault']);
-  if (input.version !== 1 || !Array.isArray(input.capabilities) || input.capabilities.length > 32) throw new Error('Unsupported UI context');
-  if (input.fault !== null && typeof input.fault !== 'string') throw new Error('Invalid UI fault');
-  return { version: 1, hostId: identifier(input.hostId), profileId: identifier(input.profileId, 200), requestEpoch: count(input.requestEpoch), recoveryGeneration: count(input.recoveryGeneration),
-    revision: count(input.revision), selection: parseUiSelection(input.selection), capabilities: input.capabilities.map(value => identifier(value, 100)), fault: input.fault === null ? null : boundedText(input.fault, 500) };
-}
-
-export function parseUiClientSnapshot(value: unknown, parseDisplay = parseDisplayDelivery): UiClientSnapshot {
-  const input = record(value, ['version', 'change', 'selection', 'bundle', 'envelope', 'fault', 'transitions', 'display']);
-  if (input.version !== 1 || (input.fault !== null && typeof input.fault !== 'string')) throw new Error('Unsupported UI snapshot');
-  const selection = parseUiSelection(input.selection);
-  const rawBundle = input.bundle === null ? null : record(input.bundle, ['manifest', 'digest']);
-  const bundle = rawBundle === null ? null : { manifest: parseExperience(rawBundle.manifest), digest: hex(rawBundle.digest, 64) };
-  if (selection.selected.kind === 'builtin' ? bundle !== null : bundle?.digest !== selection.selected.digest) throw new Error('UI bundle/selection mismatch');
-  const envelope = input.envelope === null ? null : parseDelivery(input.envelope);
-  if (envelope && (envelope.deliveryGeneration !== selection.deliveryGeneration || envelope.selectionRevision !== selection.revision || envelope.digest !== (bundle?.digest ?? null))) throw new Error('UI delivery/selection mismatch');
-  if (!Array.isArray(input.transitions) || input.transitions.length > 32) throw new Error('Invalid placement transition list');
-  const transitions = input.transitions.map(parsePlacementTransition);
-  if (transitions.some(item => item.envelope.deliveryGeneration !== selection.deliveryGeneration || item.envelope.selectionRevision !== selection.revision || item.envelope.digest !== (bundle?.digest ?? null))) throw new Error('Placement transition generation mismatch');
-  return { version: 1, change: count(input.change), selection, bundle, envelope, fault: input.fault === null ? null : boundedText(input.fault, 500), transitions, display: input.display === null ? null : parseDisplay(input.display) };
 }

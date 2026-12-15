@@ -41,7 +41,7 @@ console.log('PASS: packed root and ConversationView server render without DOM gl
     contractVersions: { core: 1, shell: 1, bridge: 1 }, signature: '0'.repeat(128) };
   const context = { revision: { ...unsigned, signature: sign(null, revisionSigningBytes(unsigned), selection.privateKey).toString('hex') }, cursor: { position: 1, deliveryGeneration: 1 } };
   writeFileSync(join(consumer, 'signed-fixture.json'), JSON.stringify({ policy: { installationId: unsigned.installationId, profileId: unsigned.profileId, releasePublicKey: publicKey(release), selectionPublicKey: publicKey(selection) }, bundle,
-    snapshot: { version: 1, context, requestEpoch: 1, recoveryGeneration: 1, change: 1,
+    snapshot: { version: 1, context, requestEpoch: 1, recoveryGeneration: 1, wakeToken: { instance: 'packed-fixture', counter: 1 },
       selection: { revision: 1, deliveryGeneration: 1, selected: { kind: 'experience', digest: bundle.digest }, previousHealthy: { kind: 'builtin' } }, bundle: { manifest: bundle.manifest, digest: bundle.digest }, envelope: null, transitions: [], fault: null, display: null } }));
   writeFileSync(join(consumer, 'reference-consumer.jsx'), `import './all-entries.mjs';\n` + readFileSync(join(root, 'tests/library/reference-consumer.jsx'), 'utf8'));
   const built = await build({ absWorkingDir: consumer, entryPoints: ['reference-consumer.jsx'], outfile: 'consumer.js', bundle: true,

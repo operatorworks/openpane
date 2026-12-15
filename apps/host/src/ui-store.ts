@@ -405,7 +405,7 @@ export class UiStore {
       }
       return request.children.map(child => {
         let admitted = true;
-        try { this.present({ op: 'state', ...child, after: null, waitMs: 0 }); }
+        try { this.present({ op: 'state', ...child, afterContext: null, wakeToken: null, waitMs: 0 }); }
         catch (error) {
           if (!(error instanceof UiRefusal && error.code === 'capacity')) throw error;
           admitted = false;
@@ -511,7 +511,7 @@ export class UiStore {
           this.expire(live); this.present(request);
           for (const [id, child] of children) this.touch(id, child);
         });
-        if (request.after === this.change && request.waitMs) await new Promise<void>(resolve => {
+        if (request.wakeToken?.counter === this.change && request.waitMs) await new Promise<void>(resolve => {
           const finish = () => { clearTimeout(timer); this.listeners.delete(finish); resolve(); };
           const timer = setTimeout(finish, request.waitMs); this.listeners.add(finish);
         });

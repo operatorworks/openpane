@@ -215,7 +215,7 @@ export class UiConnection {
         const subscription = this.displayClient.subscription();
         const state = parseShellUiClientSnapshot(await this.post({ op: 'state', authority: this.context.context, context: this.window, presenceSequence: await this.nextPresenceSequence(),
           ...(this.nativePlacement && this.relay.liveChildren ? { liveChildren: await this.relay.liveChildren(this.window) } : {}),
-          visible: document.visibilityState === 'visible', nativePlacement: this.nativePlacement, display: subscription, after: this.snapshot.state?.change ?? null, waitMs: this.displayClient.needsPaging() || this.relayPaging ? 50 : 2000 }), await this.verification());
+          visible: document.visibilityState === 'visible', nativePlacement: this.nativePlacement, display: subscription, afterContext: this.snapshot.state?.context ?? null, wakeToken: this.snapshot.state?.wakeToken ?? null, waitMs: this.displayClient.needsPaging() || this.relayPaging ? 50 : 2000 }), await this.verification());
         const previousEpoch = this.context.context.revision.recoveryEpoch;
         if (state.context.revision.recoveryEpoch < previousEpoch) throw new UiServiceError('expired', 'Stale UI snapshot');
         if (state.context.revision.recoveryEpoch > previousEpoch) {

@@ -1,4 +1,4 @@
-import { parseShellContext } from '@openpane/shell';
+import { parseShellContext, parseUiWakeToken } from '@openpane/shell';
 import type { ShellContext } from '@openpane/shell';
 import { parseExperienceBundle } from '@openpane/shell/experience';
 import type { DeliveryEnvelope, ExperienceBundle, WindowContext, NativePlacementTarget, DisplaySubscription } from '@openpane/core';
@@ -42,7 +42,7 @@ export type UiRequest = DisplayRequest
   | { readonly op: 'placement-reserve'; readonly session: string; readonly envelope: DeliveryEnvelope; readonly transitionId: string; readonly target: NativePlacementTarget }
   | { readonly op: 'placement-idle'; readonly session: string; readonly envelope: DeliveryEnvelope; readonly transitionId: string }
   | { readonly op: 'placement-failed'; readonly session: string; readonly envelope: DeliveryEnvelope; readonly transitionId: string; readonly reason: string }
-  | { readonly op: 'state'; readonly after: number | null; readonly waitMs: number; readonly context: WindowContext; readonly visible: boolean; readonly presenceSequence: number; readonly nativePlacement?: boolean; readonly display?: DisplaySubscription | null; readonly liveChildren?: readonly string[] }
+  | { readonly op: 'state'; readonly afterContext: ShellContext | null; readonly wakeToken: import('@openpane/shell').UiWakeToken | null; readonly waitMs: number; readonly context: WindowContext; readonly visible: boolean; readonly presenceSequence: number; readonly nativePlacement?: boolean; readonly display?: DisplaySubscription | null; readonly liveChildren?: readonly string[] }
   | { readonly op: 'ack'; readonly session: string; readonly envelope: DeliveryEnvelope; readonly result: { readonly kind: 'rendered' } | { readonly kind: 'failed'; readonly reason: string } };
 export type UiAuthorizedRequest = UiRequest & { readonly authority?: ShellContext };
 export function parseUiRequest(value: unknown): UiAuthorizedRequest {
@@ -96,7 +96,7 @@ function parseUiBody(value: unknown): UiRequest {
       return { op: input.op, main, children, departed: input.departed.map(value => identifier(value, 200)) };
     }
     case 'state': {
-      const keys = ['op', 'after', 'waitMs', 'context', 'visible', 'presenceSequence'];
+      const keys = ['op', 'afterContext', 'wakeToken', 'waitMs', 'context', 'visible', 'presenceSequence'];
       if (Object.hasOwn(input, 'nativePlacement')) keys.push('nativePlacement'); if (Object.hasOwn(input, 'display')) keys.push('display'); if (Object.hasOwn(input, 'liveChildren')) keys.push('liveChildren'); record(input, keys);
       if (input.nativePlacement !== undefined && typeof input.nativePlacement !== 'boolean') throw new Error('Invalid native placement capability');
       const waitMs = count(input.waitMs);
@@ -109,7 +109,7 @@ function parseUiBody(value: unknown): UiRequest {
         if (new Set(liveChildren).size !== liveChildren.length) throw new Error('Duplicate native child inventory');
       }
       if (display && context.role === 'chat' && !sameScope(display.scope, context.scope)) throw new Error('Foreign chat display subscription');
-      return { op: input.op, after: input.after === null ? null : count(input.after), waitMs, context, visible: input.visible, presenceSequence: count(input.presenceSequence), nativePlacement: input.nativePlacement === true, display, liveChildren };
+      return { op: input.op, afterContext: input.afterContext === null ? null : parseShellContext(input.afterContext), wakeToken: input.wakeToken === null ? null : parseUiWakeToken(input.wakeToken), waitMs, context, visible: input.visible, presenceSequence: count(input.presenceSequence), nativePlacement: input.nativePlacement === true, display, liveChildren };
     }
     case 'placement-reserve': case 'placement-idle': case 'placement-failed': {
       const keys = ['op', 'session', 'envelope', 'transitionId'];

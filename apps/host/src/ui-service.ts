@@ -83,7 +83,7 @@ export class UiService {
     const bundle = state.context.revision.experienceHash === null ? null : await this.bundle(state.context.revision.experienceHash);
     const pending = state.deliveries.find(receipt => receipt.participants.some(participant => participant.visual.kind === 'pending' &&
       (participant.slot.kind === 'document' ? participant.slot.context.documentIncarnation === session : participant.slot.resolved?.documentIncarnation === session)));
-    return { version: 1, requestEpoch: state.requestEpoch, recoveryGeneration: state.builtinRecoveryGeneration, context: state.context, change: this.counter, selection: this.selection(state), fault: state.fault,
+    return { version: 1, requestEpoch: state.requestEpoch, recoveryGeneration: state.builtinRecoveryGeneration, context: state.context, wakeToken: this.wakeToken(), selection: this.selection(state), fault: state.fault,
       bundle: bundle === null ? null : { manifest: bundle.manifest, digest: bundle.digest }, envelope: pending ? envelope(pending) : null,
       transitions: state.deliveries.flatMap(receipt => receipt.participants.flatMap(participant => participant.slot.kind === 'transition' &&
         participant.slot.source.documentIncarnation === session && participant.placement.kind === 'pending' ? [{ envelope: envelope(receipt), slot: participant.slot }] : [])), display: null };
@@ -142,11 +142,7 @@ export class UiService {
       }
       case 'state': {
         await this.present(authority, request.context, request.visible, request.presenceSequence, request.nativePlacement === true, request.display ?? null);
-        if (request.after !== null && request.waitMs) await new Promise<void>(resolve => {
-          const finish = () => { clearTimeout(timer); this.listeners.delete(finish); resolve(); };
-          const timer = setTimeout(finish, request.waitMs); this.listeners.add(finish);
-          if (this.closed || request.after !== this.counter) finish();
-        });
+        await this.wait(request.afterContext, request.wakeToken, request.waitMs);
         const snapshot = await this.snapshot(request.context.documentIncarnation);
         return { ...snapshot, display: request.display && request.visible ? { kind: 'page', page: await this.readDisplay(snapshot.context, request.display) } : null };
       }

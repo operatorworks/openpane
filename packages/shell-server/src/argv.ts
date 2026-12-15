@@ -41,7 +41,6 @@ export function decodeUiArgv(args: readonly string[]): ShellArgvIntent {
   if (command === 'maintenance compact') return { kind: 'compact', context, expectedRequestEpoch: integer('expected-epoch'), abandonWaits: values['abandon-waits'] === true };
   if (command === 'display publish' || command === 'display remove' || command === 'display status' || command === 'display list') {
     const scope = parseScope(JSON.parse(required('scope-json')));
-    if (scope.hostId !== revision.installationId) throw new TypeError('Display scope/profile mismatch');
     if (values.after !== undefined && values['cursor-json'] !== undefined) throw new TypeError('Use either after or cursor-json');
     return { kind: 'display', command, context, scope, values };
   }

@@ -51,3 +51,21 @@ test('facade display hint wakes a waiting poll without changing signed selection
   assert.deepEqual((await f.facade.context()).context, context.context);
   assert.equal((await f.facade.readDisplay(context.context, { scope, subscriptionId: 'subscriber', cursor: null })).publications.length, 1);
 });
+test('state polls use signed afterContext and per-process wake tokens', async t => {
+  const f = await fixture(t), context = await f.facade.context();
+  const { parseUiRequest } = await import('../../apps/host/build/tsc/ui-protocol.js');
+  const window = { hostId: 'fixture', profileId: context.profileId, role: 'main', brokerInstance: 'browser', label: 'main', documentIncarnation: 'main', viewId: 'main' };
+  const request = { op: 'state', authority: context.context, context: window, visible: true, presenceSequence: 1, afterContext: null, wakeToken: null, waitMs: 0 };
+  const first = await f.facade.execute(parseUiRequest(request));
+  assert.deepEqual(first.wakeToken, f.facade.wakeToken());
+  assert.throws(() => parseUiRequest({ ...request, after: 0 }), /Unexpected/);
+  let completed = false;
+  const waiting = f.facade.execute(parseUiRequest({ ...request, presenceSequence: 2, afterContext: first.context, wakeToken: first.wakeToken, waitMs: 2000 })).then(value => { completed = true; return value; });
+  await new Promise(resolve => setTimeout(resolve, 15)); assert.equal(completed, false);
+  await f.facade.publishDisplay(context.context, { scope: { ...fixtureScope, hostId: 'fixture' }, publicationId: f.id(), expectedRevision: 0, operations: [create()] });
+  const second = await waiting;
+  assert.deepEqual(second.context, first.context); assert.notDeepEqual(second.wakeToken, first.wakeToken);
+  const start = Date.now();
+  await f.facade.execute(parseUiRequest({ ...request, presenceSequence: 3, afterContext: second.context, wakeToken: { ...second.wakeToken, instance: 'retired' }, waitMs: 2000 }));
+  assert(Date.now() - start < 1000);
+});
