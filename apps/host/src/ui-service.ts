@@ -4,7 +4,7 @@ import type { ConversationScope, DisplayDelivery, DeliveryEnvelope, DisplaySubsc
 import { deliveryIdentity } from '@openpane/shell';
 import type { ShellContext, ShellUiClientSnapshot, ShellUiContext } from '@openpane/shell';
 import type { ShellOperationResult, ShellUiState } from '@openpane/shell-server';
-import { receiptStatus } from '@openpane/shell-server';
+import { ShellRefusal, ShellUnavailable, receiptStatus } from '@openpane/shell-server';
 import { A2UI_CATALOG_ID, a2uiLimits, a2uiDocuments } from '@openpane/core/a2ui';
 import type { UiAuthorizedRequest } from './ui-protocol.js';
 import { UiRefusal } from './ui-protocol.js';
@@ -80,9 +80,17 @@ export class UiService {
     const verified = this.shell.loader.context(context);
     return this.shell.service.readDisplay(this.shell.profile, verified.revision.recoveryEpoch, subscription, limits);
   }
-  private async displayDelivery(context: ShellContext, subscription: DisplaySubscription, limits?: { readonly items: number; readonly bytes: number }): Promise<DisplayDelivery> {
+  private async displayDelivery(context: ShellContext, subscription: DisplaySubscription, limits?: { readonly items: number; readonly bytes: number }, defer = false): Promise<DisplayDelivery | null> {
     try { return { kind: 'page', page: await this.readDisplay(context, subscription, limits) }; }
-    catch { return { identity: subscription.identity, kind: 'unavailable', scope: subscription.scope, subscriptionId: subscription.subscriptionId, from: subscription.cursor, reason: 'Conversation display is unavailable; retry this subscription.' }; }
+    catch (error) {
+      if (error instanceof ShellRefusal) {
+        if (error.reason !== 'limit') throw error;
+        if (defer) return null;
+      }
+      // Corrupt publications stay unavailable within their own conversation.
+      // Infrastructure and admission failures must reach the caller.
+      if (error instanceof ShellUnavailable && !/Stored (publication|surface|receipt|display head)/.test(error.message)) throw error;
+      return { identity: subscription.identity, kind: 'unavailable', scope: subscription.scope, subscriptionId: subscription.subscriptionId, from: subscription.cursor, reason: 'Conversation display is unavailable; retry this subscription.' }; }
   }
   async snapshot(session: string): Promise<ShellUiClientSnapshot> {
     const state = await this.shell.service.readUiState(this.shell.profile);
@@ -158,16 +166,21 @@ export class UiService {
         return { ...snapshot, display: request.display && request.visible ? await this.displayDelivery(snapshot.context, request.display) : null };
       }
       case 'relay': {
+        const childrenRequest = request.children.map(child => {
+          const display = child.display, prior = display?.identity;
+          return prior && prior.installationId === authority.revision.installationId && prior.profileId === authority.revision.profileId && prior.recoveryEpoch < authority.revision.recoveryEpoch
+            ? { ...child, display: null } : child;
+        });
         const relayed = await this.mutation(() => this.shell.service.relay({ main: { profile: this.shell.profile, recoveryEpoch: authority.revision.recoveryEpoch, documentId: request.main.documentIncarnation, incarnation: request.main.documentIncarnation, context: request.main },
-          children: request.children.map(child => ({ profile: this.shell.profile, recoveryEpoch: authority.revision.recoveryEpoch, documentId: child.context.documentIncarnation, incarnation: child.context.documentIncarnation,
+          children: childrenRequest.map(child => ({ profile: this.shell.profile, recoveryEpoch: authority.revision.recoveryEpoch, documentId: child.context.documentIncarnation, incarnation: child.context.documentIncarnation,
             context: child.context, visible: child.visible, presenceSequence: child.presenceSequence, nativePlacement: false, placement: child.placement ?? null, display: child.display ?? null })), departed: request.departed }));
         const children: { incarnation: string; envelope: DeliveryEnvelope | null; display: DisplayDelivery | null }[] = [];
         let remainingBytes: number = DISPLAY_PAGE_LIMITS.bytes, remainingItems: number = DISPLAY_PAGE_LIMITS.items;
-        const count = request.children.length, offset = count ? this.relayOffset++ % count : 0;
+        const count = childrenRequest.length, offset = count ? this.relayOffset++ % count : 0;
         for (let index = 0; index < count; index++) {
-          const childIndex = (index + offset) % count, child = request.children[childIndex]!;
+          const childIndex = (index + offset) % count, child = childrenRequest[childIndex]!;
           const snapshot = await this.snapshot(child.context.documentIncarnation);
-          const display = child.display && child.visible ? await this.displayDelivery(relayed.context, child.display, { items: remainingItems, bytes: remainingBytes }) : null;
+          const display = child.display && child.visible ? await this.displayDelivery(relayed.context, child.display, { items: remainingItems, bytes: remainingBytes }, index > 0) : null;
           if (display?.kind === 'page') {
             remainingBytes = Math.max(0, remainingBytes - Buffer.byteLength(JSON.stringify(display)));
             const page = display.page;

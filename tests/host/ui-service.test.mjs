@@ -84,3 +84,25 @@ test('FIX1 display failure remains scoped and relay budget is shared',async t=>{
  const next=await f.facade.execute({op:'relay',authority:ctx.context,main:window,children:children.map(child=>({...child,presenceSequence:2})),departed:[]});
  assert.deepEqual(next.children.map(child=>child.incarnation),children.map(child=>child.context.documentIncarnation));
 });
+
+for (const scenario of ['retired', 'budget', 'refusal']) test(`FIX2 relay ${scenario}`, async t => {
+ const f=await fixture(t), ctx=await f.facade.context();
+ const { ShellRefusal } = await import('@openpane/shell-server');
+ const main={hostId:'fixture',profileId:ctx.profileId,role:'main',brokerInstance:'browser',label:'main',documentIncarnation:'main',viewId:'main'};
+ await f.facade.present(ctx.context,main,true,1,false,null);
+ const subscription={identity:{...f.shell.profile,recoveryEpoch:scenario==='retired'?0:1},scope:{...fixtureScope,hostId:'fixture'},subscriptionId:'sub',cursor:null};
+ const children=Array.from({length:2},(_,i)=>({context:{...main,role:'chat',scope:subscription.scope,label:'child'+i,documentIncarnation:'child'+i},visible:true,presenceSequence:1,display:{...subscription,subscriptionId:'sub'+i}}));
+ const request={op:'relay',authority:ctx.context,main,children,departed:[]};
+ if(scenario==='retired'){
+  const reply=await f.facade.execute(request);assert.equal(reply.context.revision.recoveryEpoch,1);assert.equal(reply.children[0].display,null);
+ }else if(scenario==='budget'){
+  const reads=[];f.facade.readDisplay=async(_c,s,limits)=>{reads.push(s.subscriptionId);if(limits.bytes<512*1024)throw new ShellRefusal('limit','Display page budget exhausted');return {kind:'snapshot',publications:[],padding:'x'.repeat(470000)};};
+  const reply=await f.facade.execute(request);assert.equal(reply.children[0].display.kind,'page');assert.equal(reply.children[1].display,null);
+  const next=await f.facade.execute({...request,children:children.map(c=>({...c,presenceSequence:2}))});assert.equal(next.children[1].display.kind,'page');assert.equal(next.children[0].display,null);assert.deepEqual(reads,['sub0','sub1','sub1','sub0']);
+ }else{
+  for(const reason of ['stale','denied']){
+   f.facade.readDisplay=async()=>{throw new ShellRefusal(reason,'injected refusal');};
+   await assert.rejects(f.facade.execute({...request,children:children.map(c=>({...c,presenceSequence:reason==='stale'?1:2}))}),e=>e.reason===reason);
+  }
+ }
+});
