@@ -197,7 +197,7 @@ pub enum Command {
     ConfirmRecovery {
         incarnation: String,
         sequence: u64,
-        delivery_generation: u64,
+        authority: Value,
         expected_context: UiRecoveryContext,
     },
     #[serde(rename_all = "camelCase")]

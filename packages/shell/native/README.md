@@ -27,3 +27,12 @@ Linux machine stops at missing glib-2.0 development metadata; the complete
 Tauri dependency closure and Mac runtime are not qualified by that result.
 See docs/review/o3a-known-issues.md in the source repository for the remaining
 Mac and loader gates. Publication remains blocked pending that qualification.
+
+UI delivery ordering lives in portable `ui_delivery`: strict signed-context
+syntax and matching snapshot projections, ordered by recovery epoch before
+independent delivery generation. The trusted TypeScript loader verifies
+signatures before dispatch. Native broker snapshots and restore confirmations
+carry that context; no unsigned epoch can override it. Higher epochs retire old
+floors, pending recovery, cached display pages and child reports. Default Cargo
+tests qualify the portable parser/order only. Desktop-feature broker/runtime
+qualification still requires the platform dependencies and real Mac procedure.

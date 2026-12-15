@@ -2,7 +2,7 @@ import { parseShellUiClientSnapshot } from '@openpane/shell';
 import type { ShellContext, ShellContextVerifier } from '@openpane/shell';
 import type { ShellUiClientSnapshot as UiClientSnapshot } from '@openpane/shell';
 import { validatedDelivery, matchesValidatedDelivery, sameDelivery, sameFailureDelivery } from './ui-connection.js';
-import { parseDelivery, parseUiSelection, parseWindowContext, parseDisplaySubscription, parseDisplayReply, sameScope } from '@openpane/core';
+import { canonicalJson, parseDelivery, parseUiSelection, parseWindowContext, parseDisplaySubscription, parseDisplayReply, sameScope } from '@openpane/core';
 import type { ConversationScope, DisplaySubscription, DeliveryEnvelope, WindowContext } from '@openpane/core';
 import { count, hex, identifier, record } from '@openpane/core/decode';
 import type { NativeUiRelayPort, UiConnectionSnapshot, UiTransport } from './ui-connection.js';
@@ -50,7 +50,9 @@ export class NativeMainUiRelay implements NativeUiRelayPort {
     const live = new Set(children.map(child => child.context.documentIncarnation));
     const departed = [...this.previousChildren].filter(id => !live.has(id));
     const reply = record(await post({ op: 'relay', authority: snapshot.context, main, children, departed }), ['context', 'selection', 'children']);
+    const authority = (await this.verification())(reply.context);
     const selection = parseUiSelection(reply.selection);
+    if (canonicalJson(authority) !== canonicalJson(snapshot.context)) return true;
     if (!Array.isArray(reply.children) || reply.children.length !== children.length) throw new Error('Invalid scoped UI relay state');
     const scoped = reply.children.map(value => {
       const child = record(value, ['incarnation', 'envelope', 'display']), incarnation = identifier(child.incarnation, 200);
@@ -111,7 +113,7 @@ export class ChildUiConnection implements UiTransport {
   private presencePending = false;
   private presenceTask: Promise<void> | null = null;
   private painted: { readonly state: UiClientSnapshot; readonly context: string | null; readonly localBuiltin: boolean } | null = null;
-  private restoring: { readonly status: 'pending' | 'failed'; readonly context: string | null; readonly baselineGeneration: number | null } | null = null;
+  private restoring: { readonly status: 'pending' | 'failed'; readonly context: string | null; readonly baseline: ShellContext | null } | null = null;
   private failure: { readonly state: UiClientSnapshot; readonly context: string | null; readonly reason: string } | null = null;
   constructor(private readonly port: DesktopWindowPort, private readonly verification: () => Promise<ShellContextVerifier> = async () => { throw new Error('Trusted UI verifier is unavailable'); }) {
     if (port.context.role !== 'chat') throw new Error('A chat UI cache requires a registered child context');
@@ -155,7 +157,8 @@ export class ChildUiConnection implements UiTransport {
           const value = record(await this.port.request({ kind: 'read-ui' }), ['state', 'localBuiltin', 'recoveryFloor', 'context']);
           if (attempt !== this.restoring) { this.requested = true; continue; }
           if (typeof value.localBuiltin !== 'boolean') throw new Error('Invalid native recovery state');
-          const recoveryFloor = value.recoveryFloor === null ? 0 : count(value.recoveryFloor);
+          const recoveryFloor = value.recoveryFloor === null ? null : record(value.recoveryFloor, ['recoveryEpoch', 'deliveryGeneration']);
+          if (recoveryFloor) { count(recoveryFloor.recoveryEpoch); count(recoveryFloor.deliveryGeneration); }
           let deliveryContext = this.snapshot.deliveryContext, profileChanged = false;
           if (value.context !== null) {
             const context = parseWindowContext(value.context);
@@ -164,6 +167,10 @@ export class ChildUiConnection implements UiTransport {
             profileChanged = this.displayClient.profile(context.profileId, context.hostId);
           }
           const state = value.state === null ? null : parseShellUiClientSnapshot(value.state, await this.verification());
+          const priorEpoch = this.snapshot.state?.context.revision.recoveryEpoch;
+          if (state && priorEpoch !== undefined && state.context.revision.recoveryEpoch < priorEpoch) throw new Error('Stale native UI authority');
+          if (state && priorEpoch !== undefined && state.context.revision.recoveryEpoch > priorEpoch) { this.confirmed = null; this.painted = null; this.failure = null; this.restoring = null; }
+          if (state && recoveryFloor && (state.context.revision.recoveryEpoch < count(recoveryFloor.recoveryEpoch) || state.context.revision.recoveryEpoch === recoveryFloor.recoveryEpoch && state.selection.deliveryGeneration < count(recoveryFloor.deliveryGeneration))) throw new Error('Stale native UI recovery floor');
           const advanced = this.displayClient.accept(state?.display ?? null);
           const matches = (saved: { readonly state: UiClientSnapshot; readonly context: string | null }) => this.current(saved.state, saved.context, { state, deliveryContext });
           if (this.failure && (this.failure.context !== deliveryContext || !state || !sameFailureDelivery(this.failure.state, state))) this.failure = null;
@@ -172,7 +179,7 @@ export class ChildUiConnection implements UiTransport {
             this.painted = null; this.confirmed = null;
             validation = { validatedVisual: this.snapshot.validatedVisual.kind === 'local-builtin' ? this.snapshot.validatedVisual : { kind: 'none' } as const, confirmedGeneration: null };
           }
-          if (this.restoring?.status === 'failed' && this.restoring.baselineGeneration !== null && !value.localBuiltin && state?.selection.selected.kind === 'builtin' && state.selection.deliveryGeneration > Math.max(this.restoring.baselineGeneration, recoveryFloor)) this.restoring = null;
+          if (this.restoring?.status === 'failed' && this.restoring.baseline !== null && !value.localBuiltin && state?.selection.selected.kind === 'builtin' && (state.context.revision.recoveryEpoch > this.restoring.baseline.revision.recoveryEpoch || state.context.revision.recoveryEpoch === this.restoring.baseline.revision.recoveryEpoch && state.selection.deliveryGeneration > Math.max(this.restoring.baseline.cursor.deliveryGeneration, recoveryFloor && recoveryFloor.recoveryEpoch === state.context.revision.recoveryEpoch ? count(recoveryFloor.deliveryGeneration) : 0))) this.restoring = null;
           this.update({ state, deliveryContext, displayView: this.displayClient.getSnapshot(), localBuiltin: value.localBuiltin || this.restoring !== null,
             diagnostic: this.restoreDiagnostic() ?? state?.fault ?? null, ...validation });
           if (profileChanged || advanced || this.presencePending) await this.presence();
@@ -204,7 +211,7 @@ export class ChildUiConnection implements UiTransport {
     if (!state || this.snapshot.localBuiltin && state.selection.selected.kind !== 'builtin' || !localBuiltin && this.snapshot.localBuiltin) return;
     const painted = { state, context, localBuiltin }; this.painted = painted;
     if (!localBuiltin) this.update({ validatedVisual: validatedDelivery(state, context) });
-    const key = JSON.stringify([context, state.selection.deliveryGeneration, state.selection.revision, state.bundle?.digest, state.envelope?.requestId, localBuiltin]);
+    const key = JSON.stringify([context, state.context.revision.recoveryEpoch, state.selection.deliveryGeneration, state.selection.revision, state.bundle?.digest, state.envelope?.requestId, localBuiltin]);
     if (this.confirmed === key) return;
     await this.report(state, null);
     if (this.painted !== painted || !this.current(state, context)
@@ -233,13 +240,13 @@ export class ChildUiConnection implements UiTransport {
     const host = expectedHost === undefined || this.snapshot.deliveryContext === null ? null : parseWindowContext(JSON.parse(this.snapshot.deliveryContext));
     if (expectedHost && (host?.hostId !== expectedHost.hostId || host.profileId !== expectedHost.profileId)) throw new Error('Appearance recovery belongs to a different host profile');
     this.painted = null; this.failure = null; this.confirmed = null;
-    const attempt = { status: 'pending' as const, context: this.snapshot.deliveryContext, baselineGeneration: this.snapshot.state?.selection.deliveryGeneration ?? null }; this.restoring = attempt;
+    const attempt = { status: 'pending' as const, context: this.snapshot.deliveryContext, baseline: this.snapshot.state?.context ?? null }; this.restoring = attempt;
     this.update({ localBuiltin: true, validatedVisual: this.snapshot.validatedVisual.kind === 'local-builtin' ? this.snapshot.validatedVisual : { kind: 'none' }, confirmedGeneration: null, diagnostic: this.restoreDiagnostic() });
     try {
       await this.port.request({ kind: 'restore-builtin', ...(host ? { expectedContext: { hostId: host.hostId, profileId: host.profileId } } : {}) });
       if (this.restoring === attempt && (attempt.context === null || attempt.context === this.snapshot.deliveryContext)) { this.restoring = null; this.refresh(); }
     } catch {
-      if (this.restoring === attempt && (attempt.context === null || attempt.context === this.snapshot.deliveryContext)) { this.restoring = { ...attempt, status: 'failed', baselineGeneration: attempt.baselineGeneration ?? this.snapshot.state?.selection.deliveryGeneration ?? null }; this.update({ diagnostic: this.restoreDiagnostic() }); }
+      if (this.restoring === attempt && (attempt.context === null || attempt.context === this.snapshot.deliveryContext)) { this.restoring = { ...attempt, status: 'failed', baseline: attempt.baseline ?? this.snapshot.state?.context ?? null }; this.update({ diagnostic: this.restoreDiagnostic() }); }
     }
   }
   close(): void {

@@ -11,7 +11,7 @@ import type { DisplayView } from './display-client.js';
 
 const recoveryStorageKey = (host: UiRecoveryHost): string => `${UI_RECOVERY_KEY}:${JSON.stringify([host.hostId, host.profileId])}`;
 
-export const sameDelivery = (a: UiClientSnapshot, b: UiClientSnapshot): boolean => a.context.revision.recoveryEpoch === b.context.revision.recoveryEpoch && a.selection.deliveryGeneration === b.selection.deliveryGeneration && a.selection.revision === b.selection.revision && a.bundle?.digest === b.bundle?.digest;
+export const sameDelivery = (a: UiClientSnapshot, b: UiClientSnapshot): boolean => a.context.revision.installationId === b.context.revision.installationId && a.context.revision.profileId === b.context.revision.profileId && a.context.revision.shellArtifactHash === b.context.revision.shellArtifactHash && a.context.revision.recoveryEpoch === b.context.revision.recoveryEpoch && a.selection.deliveryGeneration === b.selection.deliveryGeneration && a.selection.revision === b.selection.revision && a.bundle?.digest === b.bundle?.digest;
 export const sameFailureDelivery = (failed: UiClientSnapshot, current: UiClientSnapshot): boolean =>
   sameDelivery(failed, current) && (!failed.envelope || !current.envelope || failed.envelope.requestId === current.envelope.requestId);
 
@@ -152,7 +152,7 @@ export class UiConnection {
   private cacheRecoveryContext(context: UiContextV1): UiContextV1 {
     const saved = this.lastContext;
     const retained = saved && saved.hostId === context.hostId && saved.profileId === context.profileId && this.recoveryContextIsCurrent(saved)
-      && saved.context.revision.recoveryEpoch >= context.context.revision.recoveryEpoch && saved.revision >= context.revision && saved.selection.deliveryGeneration >= context.selection.deliveryGeneration && saved.recoveryGeneration >= context.recoveryGeneration ? saved : context;
+      && (saved.context.revision.recoveryEpoch > context.context.revision.recoveryEpoch || saved.context.revision.recoveryEpoch === context.context.revision.recoveryEpoch && saved.revision >= context.revision && saved.selection.deliveryGeneration >= context.selection.deliveryGeneration && saved.recoveryGeneration >= context.recoveryGeneration) ? saved : context;
     this.lastContext = retained; return retained;
   }
   private recoveryContextIsCurrent(context: UiContextV1): boolean {
@@ -353,7 +353,7 @@ export class UiConnection {
     if (selected && (selected.kind === 'needs-context' || selected.hostId !== host.hostId || selected.profileId !== host.profileId)) selected = null;
     const completed = (value: UiRecovery) => value.kind !== 'needs-context' && this.recoveryFloor !== null
       && value.hostId === this.recoveryFloor.hostId && value.profileId === this.recoveryFloor.profileId
-      && value.request.expectedRecoveryGeneration < this.recoveryFloor.recoveryGeneration;
+      && (value.request.authority.revision.recoveryEpoch < this.recoveryFloor.recoveryEpoch || value.request.authority.revision.recoveryEpoch === this.recoveryFloor.recoveryEpoch && value.request.expectedRecoveryGeneration < this.recoveryFloor.recoveryGeneration);
     if (selected && completed(selected)) {
       try { this.retireRecovery(selected, raw); } catch { /* A validated receipt remains completed even when cleanup is unavailable. */ }
       selected = null;
@@ -538,7 +538,7 @@ export class UiConnection {
     }
   }
   protected async recovering(_originator: RecoveryOriginator, _host: UiRecoveryHost, _submitted: boolean): Promise<'accepted' | 'superseded' | 'cancelled'> { return 'accepted'; }
-  protected async recovered(_originator: RecoveryOriginator, _deliveryGeneration: number, _host: UiRecoveryHost): Promise<void> {}
+  protected async recovered(_originator: RecoveryOriginator, _authority: ShellContext, _host: UiRecoveryHost): Promise<void> {}
   private recoveryConflicted(requestId: string): boolean {
     return this.recovery?.kind === 'conflicted' && this.recovery.request.requestId === requestId;
   }
@@ -613,7 +613,7 @@ export class UiConnection {
         committed = admitted;
       }
       const { receipt } = committed;
-      await this.recovered(recovery.originator, receipt.deliveryGeneration, { hostId: recovery.hostId, profileId: recovery.profileId });
+      await this.recovered(recovery.originator, committed.context, { hostId: recovery.hostId, profileId: recovery.profileId });
       const checked = this.selectRecovery(recovery), ownsRecovery = checked && this.recovery === recovery;
       const advance = (context: UiContextV1 | null): UiContextV1 | null => context && context.hostId === recovery.hostId && context.profileId === recovery.profileId && context.context.revision.recoveryEpoch === committed!.context.revision.recoveryEpoch
         ? this.rememberRecoveryContext({ ...context, context: committed!.context, recoveryGeneration: Math.max(context.recoveryGeneration, recovery.request.expectedRecoveryGeneration + 1),
@@ -623,7 +623,7 @@ export class UiConnection {
         this.context = advance(this.context); this.lastContext = advance(this.lastContext);
       } else this.invalidateRecoveryContext(recovery);
       if (this.boundTo(recovery)) {
-        const previous = this.recoveryFloor?.hostId === recovery.hostId && this.recoveryFloor.profileId === recovery.profileId ? this.recoveryFloor : null;
+        const previous = this.recoveryFloor?.hostId === recovery.hostId && this.recoveryFloor.profileId === recovery.profileId && this.recoveryFloor.recoveryEpoch === committed.context.revision.recoveryEpoch ? this.recoveryFloor : null;
         this.recoveryFloor = { hostId: recovery.hostId, profileId: recovery.profileId, recoveryEpoch: committed.context.revision.recoveryEpoch, generation: Math.max(previous?.generation ?? 0, receipt.deliveryGeneration),
           recoveryGeneration: Math.max(previous?.recoveryGeneration ?? 0, recovery.request.expectedRecoveryGeneration + 1) };
       }

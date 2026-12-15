@@ -1,4 +1,4 @@
-import type { ShellContextVerifier } from '@openpane/shell';
+import type { ShellContext, ShellContextVerifier } from '@openpane/shell';
 import type { AgentPresentationPort } from './agent-presentation.js';
 import { matchesValidatedDelivery } from './ui-connection.js';
 import { carriedDraftText, carryRequestEpoch } from './draft-carry-records.js';
@@ -162,10 +162,10 @@ export class MainUiConnection extends UiConnection {
     if (result.admission !== 'accepted' && result.admission !== 'superseded' && result.admission !== 'cancelled') throw new Error('Invalid native recovery scope reply');
     return result.admission;
   }
-  protected override async recovered(originator: RecoveryOriginator, deliveryGeneration: number, host: UiRecoveryHost): Promise<void> {
+  protected override async recovered(originator: RecoveryOriginator, authority: ShellContext, host: UiRecoveryHost): Promise<void> {
     if (this.ownsNative(originator)) {
       this.rememberAttempt(originator.sequence, { recorded: true, host, basis: 'receipt' });
-      await this.port.request({ kind: 'confirm-recovery', sequence: originator.sequence, deliveryGeneration, expectedContext: host });
+      await this.port.request({ kind: 'confirm-recovery', sequence: originator.sequence, authority, expectedContext: host });
     }
   }
 }

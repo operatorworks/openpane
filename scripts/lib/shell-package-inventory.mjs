@@ -22,6 +22,7 @@ export const shellNativeFiles = Object.freeze([
   'native/LICENSE',
   'native/README.md',
   'native/src/lib.rs',
+  'native/src/ui_delivery.rs',
   'native/src/chat_window_records.rs',
   'native/src/chat_window_storage.rs',
   'native/src/chat_windows.rs',
