@@ -1,7 +1,7 @@
 import { parseScope, sameScope } from './durable.js';
 import type { ConversationScope, SubmitResult, UiActionIdentity } from './index.js';
 import { count, identifier, record, utf8Bytes } from './decode.js';
-import { A2UI_IDENTIFIER_PATTERN, a2uiLimits } from './a2ui.js';
+import { A2UI_IDENTIFIER_PATTERN, a2uiLimits } from './a2ui-limits.js';
 
 export interface A2uiActionRequest {
   readonly identity: UiActionIdentity;
