@@ -454,7 +454,6 @@ export function openLocalHost<E, P>(options: LocalHostOptions<E, P>): LocalHost<
           const image = command.version === 1 && command.body.kind === 'send' && command.body.imageId !== undefined;
           const inputCapability = imageInput(target);
           const admit = () => {
-            assertSubmitter();
             return store.admit(command, image && inputCapability.kind === 'unsupported'
               ? inputCapability : provider ? command.body.kind === 'send' && closure(store.creation(scope))
               ? { kind: 'unsupported', reason: 'conversation-closed' } : { kind: 'supported' } : command.version === 2
