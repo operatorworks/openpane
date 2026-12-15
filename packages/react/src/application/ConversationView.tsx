@@ -147,7 +147,10 @@ function ConversationViewContent({ composerId: suppliedComposerId, contentPalett
               operationId: `${display.authority!.requestEpoch}:${action.requestId}`, scope: active.scope, surfaceId: action.surfaceId, surfaceRevision: action.revision, actionId: action.requestId };
             actionIdentities.current.set(key, identity);
           }
-          return actions.a2uiAction({ ...action, identity, windowId: displayWindowId, subscriptionId: displaySubscription });
+          return actions.a2uiAction({ ...action, identity, windowId: displayWindowId, subscriptionId: displaySubscription }).then(result => {
+            if (result.kind === 'not-admitted') actionIdentities.current.set(key, result.retryIdentity);
+            return result;
+          });
         } : undefined
     : undefined;
   const live = presentation.live;

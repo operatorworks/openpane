@@ -107,7 +107,7 @@ export async function action(options: ShellServerOptions, request: ShellActionRe
       const action = reserved.action!;
       const retained = await options.actionJournal.action(options.profile, action.actionId);
       const checked = receipt ? { ...receipt, state: 'reason' in receipt.state ? { ...receipt.state, reason: receipt.state.reason.slice(0, 256) } : receipt.state } : null;
-      const result: ShellOperationResult = { ...reserved.result, receipt: { ...reserved.result.receipt, outcome: { kind: !checked || ['pending', 'uncertain'].includes(checked.state.kind) ? 'pending' : 'committed' } }, action: checked ? action.actionId === identity.actionId ? { kind: 'receipt', receipt: checked } : { kind: 'prior', requestId: action.actionId, result: { kind: 'receipt', receipt: checked } } : { kind: retained?.admission === 'not-admitted' ? 'not-admitted' : 'in-flight', requestId: action.actionId } };
+      const result: ShellOperationResult = { ...reserved.result, receipt: { ...reserved.result.receipt, outcome: { kind: !checked || ['pending', 'uncertain'].includes(checked.state.kind) ? 'pending' : 'committed' } }, action: checked ? action.actionId === identity.actionId ? { kind: 'receipt', receipt: checked } : { kind: 'prior', requestId: action.actionId, result: { kind: 'receipt', receipt: checked } } : retained?.admission === 'not-admitted' ? { kind: 'not-admitted', requestId: action.actionId, retryIdentity: parseUiActionIdentity(action.operationIdentity) } : { kind: 'in-flight', requestId: action.actionId } };
       if (checked && action.recoveryEpoch === row.context.revision.recoveryEpoch && await tx.display.action(scope, action.actionId)) {
         await tx.display.bindAction(scope, action.actionId, checked);
         const operation = await tx.operations.get(action.recoveryEpoch, action.operationIdentity.operationId);
@@ -138,7 +138,7 @@ export async function action(options: ShellServerOptions, request: ShellActionRe
   const reject = () => write(async (tx) => {
     await options.actionJournal.notAdmitted(options.profile, identity.actionId);
     const operation = await tx.operations.get(identity.recoveryEpoch, identity.operationId);
-    if (operation) await tx.operations.updateDelivery(identity.recoveryEpoch, identity.operationId, { ...operation.result, action: { kind: 'not-admitted', requestId: identity.actionId } });
+    if (operation) await tx.operations.updateDelivery(identity.recoveryEpoch, identity.operationId, { ...operation.result, action: { kind: 'not-admitted', requestId: identity.actionId, retryIdentity: identity } });
   });
   const result = await conversation.submit(reserved.action.command, { withAdmission: async admit => {
     try { return await read(async (tx, row) => {
@@ -162,5 +162,5 @@ export async function action(options: ShellServerOptions, request: ShellActionRe
   } });
   if (result.kind === 'receipt') return bind(result.receipt);
   await reject();
-  return { ...reserved.result, action: { kind: 'not-admitted', requestId: identity.actionId } };
+  return { ...reserved.result, action: { kind: 'not-admitted', requestId: identity.actionId, retryIdentity: identity } };
 }

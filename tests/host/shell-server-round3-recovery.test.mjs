@@ -1,17 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { createSqliteShellStore } from '@openpane/shell-server/sqlite';
 import { serviceFixture } from '../support/shell-server.mjs';
-async function fixture(t) {
- const dir=await mkdtemp(join(tmpdir(),'round3-storage-')), path=join(dir,'ui.sqlite');
- const f=await serviceFixture({}, {storeFactory:a=>createSqliteShellStore(path,a)});
- t.after(async()=>{await f.close();await rm(dir,{recursive:true,force:true});});
- return {f,path};
-}
 test('reserved builtin generations do not accumulate superseded pins',async t=>{
  const f=await serviceFixture();t.after(()=>f.close());Object.assign(f.options.limits,{pins:2,cohort:64});
  for(let generation=1;generation<=2;generation++){

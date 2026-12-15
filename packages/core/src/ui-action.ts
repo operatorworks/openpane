@@ -15,7 +15,8 @@ export interface A2uiActionRequest {
   readonly value?: string;
 }
 export type A2uiActionResult = SubmitResult
-  | { readonly kind: 'not-admitted' | 'in-flight'; readonly requestId: string }
+  | { readonly kind: 'in-flight'; readonly requestId: string }
+  | { readonly kind: 'not-admitted'; readonly requestId: string; readonly retryIdentity: UiActionIdentity }
   | { readonly kind: 'prior'; readonly requestId: string; readonly result: SubmitResult };
 export function parseUiActionIdentity(value: unknown): UiActionIdentity {
   const input = record(value, ['installationId', 'profileId', 'recoveryEpoch', 'operationId', 'scope', 'surfaceId', 'surfaceRevision', 'actionId']);

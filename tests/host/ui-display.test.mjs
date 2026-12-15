@@ -205,7 +205,7 @@ test('definite provider rejection permits the original action to retry', async t
     async receipt() { return null; },
     async submit() { return { kind: 'rejected', reason: 'send-awaiting-confirmation' }; },
   }));
-  assert.deepEqual(outcome, { kind: 'not-admitted', requestId: request.requestId });
+  assert.deepEqual(outcome, { kind: 'not-admitted', requestId: request.requestId, retryIdentity: request.identity });
   assert.equal((await f.act(request, fake.port())).kind, 'receipt');
   assert.equal(fake.dispatches, 1);
 });
@@ -214,7 +214,7 @@ test('the display budget preserves space for a tombstone at the live payload lim
   const f = await fixture(t);
   await f.publish([create()]);
   const db = new DatabaseSync(f.database);
-  try { db.prepare("UPDATE shell_display_publications SET value=json_set(value,'$.bytes',?) WHERE id='1'").run(DISPLAY_HISTORY_BYTES - displayTombstoneReserve(scope)); } finally { db.close(); }
+  try { db.prepare("UPDATE shell_display_publications SET value=json_set(value,'$.bytes',?),bytes=? WHERE id='1'").run(DISPLAY_HISTORY_BYTES - displayTombstoneReserve(scope), DISPLAY_HISTORY_BYTES - displayTombstoneReserve(scope)); } finally { db.close(); }
   await assert.rejects(f.publish([update()], 1), { code: 'capacity' });
   assert.equal((await f.execute({ op: 'display-remove', authority: f.authority, scope, surfaceId: 'survey', publicationId: f.id(), expectedRevision: 1 })).revision, 2);
 });

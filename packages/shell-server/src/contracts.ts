@@ -11,7 +11,8 @@ export interface ShellOperationResult {
   readonly removed: readonly string[];
 }
 export type ShellActionResult = SubmitResult
-  | { readonly kind: 'not-admitted' | 'in-flight'; readonly requestId: string }
+  | { readonly kind: 'in-flight'; readonly requestId: string }
+  | { readonly kind: 'not-admitted'; readonly requestId: string; readonly retryIdentity: UiActionIdentity }
   | { readonly kind: 'prior'; readonly requestId: string; readonly result: SubmitResult };
 export type ShellSelectionRequest = { readonly identity: UiOperationIdentity; readonly expectedSequence: number } & ({ readonly candidate: ShellVerifiedCandidate } | { readonly sourceReference: string } | { readonly shellArtifactHash: string; readonly experienceHash: string | null });
 export interface ShellRefreshRequest { readonly identity: UiOperationIdentity; readonly expectedSequence: number }

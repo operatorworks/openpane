@@ -3,7 +3,7 @@ import { parseOutputList, parseOutputRead } from './output-service.js';
 import { parseOutputId } from '@openpane/core/output';
 import type { OutputId, OutputListing, OutputRead } from '@openpane/core/output';
 import type { OutputListValue, OutputReadValue } from './output-service.js';
-import { parseFrontendBinding, parseConversationPermissions, parseContinuationCarried, parseContinuationRefusal, parseConversationClosure, parseProviderObservationStatus, canonicalJson, copyJson, DEFAULT_MAX_COMMAND_BYTES, JSON_MAX_DEPTH, JSON_MAX_NODES, JsonLimitError, parseCommand, parseReceipt, parseScope, sameScope, CORE_CATALOG_PAGE, HOST_DEFAULT_PAGE_EVENTS, HOST_DEFAULT_PAGE_BYTES, HOST_DEFAULT_SNAPSHOT_BYTES, SERVICE_FAILURE_KINDS } from '@openpane/core';
+import { parseUiActionIdentity, parseFrontendBinding, parseConversationPermissions, parseContinuationCarried, parseContinuationRefusal, parseConversationClosure, parseProviderObservationStatus, canonicalJson, copyJson, DEFAULT_MAX_COMMAND_BYTES, JSON_MAX_DEPTH, JSON_MAX_NODES, JsonLimitError, parseCommand, parseReceipt, parseScope, sameScope, CORE_CATALOG_PAGE, HOST_DEFAULT_PAGE_EVENTS, HOST_DEFAULT_PAGE_BYTES, HOST_DEFAULT_SNAPSHOT_BYTES, SERVICE_FAILURE_KINDS } from '@openpane/core';
 import type { FrontendBinding, FrontendBindingRequest, FrontendEligibility, ConversationPermissions, ContinuationCarried, ContinuationRefusal, ConversationClosure, ProviderObservationStatus, ConversationScope, HostCompatibility, NativeRuntimeIdentity, ClientCommand, ConversationPort, FeedEnd, Json, Receipt, SubmitResult, ServiceFailureKind } from '@openpane/core';
 import { IMAGE_FAILURE_KINDS, parseImageInputCapability, parseImageAttachment, parseImageBase64, parseImageId, parseImageName, parseUploadId } from '@openpane/core/image';
 import type { ImageAttachment, ImageId, ImageInputCapability, UploadId } from '@openpane/core/image';
@@ -526,8 +526,12 @@ const valueParsers: { readonly [K in keyof ServiceValueMap]: (value: unknown, re
   'a2ui-action'(value, request) {
     const input = record(value);
     if (input.kind === 'not-admitted' || input.kind === 'in-flight') {
-      exact(input, ['kind', 'requestId']);
-      return { kind: input.kind, requestId: actionRequestId(input.requestId) };
+      if (input.kind === 'in-flight') { exact(input, ['kind', 'requestId']); return { kind: input.kind, requestId: actionRequestId(input.requestId) }; }
+      exact(input, ['kind', 'requestId', 'retryIdentity']);
+      const retryIdentity = parseUiActionIdentity(input.retryIdentity), requestId = actionRequestId(input.requestId);
+      if (retryIdentity.actionId !== requestId || !sameScope(retryIdentity.scope, request.scope) || retryIdentity.surfaceId !== request.surfaceId || retryIdentity.surfaceRevision !== request.revision ||
+        retryIdentity.installationId !== request.identity.installationId || retryIdentity.profileId !== request.identity.profileId || retryIdentity.recoveryEpoch !== request.identity.recoveryEpoch) throw new Error('Foreign display retry identity');
+      return { kind: input.kind, requestId, retryIdentity };
     }
     const prior = input.kind === 'prior';
     if (prior) exact(input, ['kind', 'requestId', 'result']);

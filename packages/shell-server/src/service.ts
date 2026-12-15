@@ -1,4 +1,4 @@
-import { canonicalJson } from '@openpane/core';
+import { canonicalJson, parseUiActionIdentity } from '@openpane/core';
 import type { ExperienceBundle, UiProfileIdentity } from '@openpane/core';
 import { count, hex } from '@openpane/core/decode';
 import { parseAcknowledgement, verifyUiRevision } from '@openpane/shell';
@@ -180,7 +180,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
           const stored = await tx.display.action(action.scope, action.actionId);
           const receipt = stored?.result ?? null;
           return { receipt: { identity: operation, sequence: row.context.revision.sequence, outcome: { kind: receipt && !['pending', 'uncertain'].includes(receipt.state.kind) ? 'committed' as const : 'pending' as const } }, requestDigest: action.digest, context: row.context,
-            delivery: null, action: receipt ? { kind: 'receipt' as const, receipt } : { kind: retained.admission === 'not-admitted' ? 'not-admitted' as const : 'in-flight' as const, requestId: action.actionId }, removed: [] };
+            delivery: null, action: receipt ? { kind: 'receipt' as const, receipt } : retained.admission === 'not-admitted' ? { kind: 'not-admitted' as const, requestId: action.actionId, retryIdentity: parseUiActionIdentity(action.operationIdentity) } : { kind: 'in-flight' as const, requestId: action.actionId }, removed: [] };
         }
         const result = await replay(options, tx, row, operation);
         if (!result) throw new ShellRefusal('not_found', 'Operation not found; reconcile the original identity');
