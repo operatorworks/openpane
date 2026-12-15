@@ -27,7 +27,7 @@ export function requestFence(row: ShellProfileRow, id: UiOperationIdentity, rese
   const match = grammar.exec(id.operationId);
   if (!match) throw new TypeError('Invalid shell operation identity');
   // Reserved exact replay precedes its generation fence; ordinary IDs never do.
-  if (!reserved && match[1] !== String(row.requestEpoch)) throw new ShellRefusal('stale', 'Request epoch changed');
+  if (!reserved && match[1] !== String(row.requestEpoch)) throw new ShellRefusal('stale', 'Request epoch expired; inspect ui context');
 }
 /** Never trust the candidate's claim of verification. Recompute every identity
  * from snapshotted release, resource and canonical experience bytes. */

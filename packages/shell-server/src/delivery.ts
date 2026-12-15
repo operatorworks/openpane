@@ -42,10 +42,13 @@ export async function acknowledge(tx: ShellTransaction, profile: ShellProfileRow
     ack.shellArtifactHash !== rev.shellArtifactHash || ack.experienceHash !== rev.experienceHash) throw new ShellRefusal('stale', 'Acknowledgement delivery changed');
   const presence = await tx.presence.get(ack.documentId);
   if (!livePresence(presence, now) || presence.incarnation !== ack.incarnation) throw new ShellRefusal('conflict', 'Document incarnation changed');
-  if (ack.visual === 'painted' && (!presence.visible || !presence.painted || !matchingContext(presence.painted, context))) throw new ShellRefusal('conflict', 'Matching visible paint required');
   const rows = await tx.deliveries.list(rev.recoveryEpoch, context.cursor.deliveryGeneration);
+  if (!rows.some(row => participantDocument(row.participant) === ack.incarnation || ack.visual === 'failed' && row.participant.slot.kind === 'transition' && row.participant.slot.source.documentIncarnation === ack.incarnation && !row.participant.slot.target)) throw new ShellRefusal('conflict', 'Window is not a visible participant in the frozen cohort');
+  if (!presence.visible && ack.visual === 'failed') throw new ShellRefusal('conflict', 'Window is not a visible participant in the frozen cohort');
+  if (ack.visual === 'painted' && (!presence.visible || !presence.painted || !matchingContext(presence.painted, context))) throw new ShellRefusal('conflict', 'Matching visible paint required');
   let found = false;
   const updated = rows.map(row => {
+    if (ack.visual === 'failed' && row.participant.slot.kind === 'transition' && row.participant.slot.source.documentIncarnation === ack.incarnation && !row.participant.slot.target && !row.participant.slot.resolved && row.participant.placement.kind === 'pending') { found = true; return { ...row, participant: { ...row.participant, visual: { kind: 'failed' as const, reason: 'Rendering failed' }, placement: { kind: 'failed' as const, transitionId: row.participant.slot.transitionId, reason: 'Rendering failed' } } }; }
     if (participantDocument(row.participant) !== ack.incarnation) return row;
     const slot = row.participant.slot, context = slot.kind === 'document' ? slot.context : slot.resolved;
     if (canonicalJson(context) !== canonicalJson(presence.context)) throw new ShellRefusal('conflict', 'Frozen window context changed');
@@ -63,9 +66,16 @@ export async function acknowledge(tx: ShellTransaction, profile: ShellProfileRow
 }
 export async function placement(tx: ShellTransaction, profile: ShellProfileRow, request: ShellPlacementRequest, now: number,
   change: { readonly kind: 'reserve'; readonly target: NativePlacementTarget } | { readonly kind: 'idle' } | { readonly kind: 'failed'; readonly reason: string }): Promise<ShellOperationResult> {
-  if (!matchingContext(request.context, profile.context)) throw new ShellRefusal('stale', 'Placement delivery changed');
+  if (!matchingContext(request.context, profile.context)) {
+    if (change.kind === 'reserve' && request.context.revision.recoveryEpoch === profile.context.revision.recoveryEpoch) {
+      const prior = await tx.operations.get(request.context.revision.recoveryEpoch, request.operationId);
+      const source = await tx.presence.get(request.documentId);
+      if (prior?.result.delivery && matchingContext(prior.result.context, request.context) && receiptStatus(prior.result.delivery) === 'superseded' && livePresence(source, now) && source.incarnation === request.incarnation && source.nativePlacement && prior.result.delivery.participants.some(item => item.slot.kind === 'transition' && item.slot.transitionId === request.transitionId && canonicalJson(item.slot.source) === canonicalJson(source.context))) return prior.result;
+    }
+    throw new ShellRefusal('stale', 'Placement delivery changed');
+  }
   const presence = await tx.presence.get(request.documentId);
-  if (!livePresence(presence, now) || presence.incarnation !== request.incarnation || presence.context.role !== 'main' || !presence.nativePlacement) throw new ShellRefusal('conflict', 'Native main unavailable');
+  if (!livePresence(presence, now) || presence.incarnation !== request.incarnation || presence.context.role !== 'main' || !presence.nativePlacement) throw new ShellRefusal('conflict', 'Native placement source unavailable');
   const rows = await tx.deliveries.list(profile.context.revision.recoveryEpoch, profile.context.cursor.deliveryGeneration);
   let found = false;
   const updated = rows.map(row => {
@@ -74,17 +84,17 @@ export async function placement(tx: ShellTransaction, profile: ShellProfileRow, 
     found = true;
     if (canonicalJson(slot.source) !== canonicalJson(presence.context)) throw new ShellRefusal('conflict', 'Foreign placement source');
     if (change.kind === 'reserve') {
-      if (!presence.visible || !presence.painted || !matchingContext(presence.painted, profile.context)) throw new ShellRefusal('conflict', 'Placement requires source paint');
+      if (!presence.painted || !matchingContext(presence.painted, profile.context)) throw new ShellRefusal('conflict', 'Placement requires source paint');
       if (change.target.scope.hostId !== profile.profile.installationId) throw new ShellRefusal('denied', 'Foreign placement scope');
       if (slot.target) {
-        if (canonicalJson(slot.target) !== canonicalJson(change.target)) throw new ShellRefusal('conflict', 'Placement target fixed');
+        if (canonicalJson(slot.target) !== canonicalJson(change.target)) throw new ShellRefusal('conflict', 'Placement target is already fixed');
         return row;
       }
       if (row.participant.placement.kind !== 'pending') throw new ShellRefusal('conflict', 'Placement already terminal');
       return { ...row, participant: { ...row.participant, slot: { ...slot, target: change.target } } };
     }
     if (change.kind === 'idle') {
-      if (slot.target || slot.resolved || !presence.visible || !presence.painted || !matchingContext(presence.painted, profile.context)) throw new ShellRefusal('conflict', 'Idle placement requires painted unreserved source');
+      if (slot.target || slot.resolved || !presence.visible || !presence.painted || !matchingContext(presence.painted, profile.context)) throw new ShellRefusal('conflict', 'Idle placement requires the source to paint this unreserved delivery');
       return { ...row, participant: { ...row.participant, visual: { kind: 'rendered' as const }, placement: { kind: 'unchanged' as const } } };
     }
     if (row.participant.placement.kind !== 'pending' && !(row.participant.placement.kind === 'failed' && row.participant.placement.reason === change.reason)) throw new ShellRefusal('conflict', 'Placement already terminal');

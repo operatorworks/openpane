@@ -50,12 +50,12 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
     chmodSync(path, 0o600);
     const existing = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all();
     const version = db.prepare('PRAGMA user_version').get()?.user_version;
-    if (existing.length && (version !== 4 || tables.some(table => !existing.some(row => row.name === table)) || existing.some(row => !tables.includes(row.name as keyof Rows) && (String(row.name).startsWith('shell_') || row.name === 'ui_state')))) throw new ShellUnavailable('Unsupported UI schema; retain the old file and use offline authority-fenced reset');
+    if (existing.length && (version !== 5 || tables.some(table => !existing.some(row => row.name === table)) || existing.some(row => !tables.includes(row.name as keyof Rows) && (String(row.name).startsWith('shell_') || row.name === 'ui_state')))) throw new ShellUnavailable('Unsupported UI schema; retain the old file and use offline authority-fenced reset');
     if (db.prepare('PRAGMA integrity_check').get()?.integrity_check !== 'ok') throw new ShellUnavailable('UI database integrity failed');
     db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=DELETE; PRAGMA busy_timeout=0; BEGIN IMMEDIATE');
     try {
       for (const table of tables) db.exec(`CREATE TABLE IF NOT EXISTS ${table} (profile TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, bytes INTEGER NOT NULL CHECK(bytes>=0), PRIMARY KEY(profile,id))`);
-      db.exec('PRAGMA user_version=4; COMMIT');
+      db.exec('PRAGMA user_version=5; COMMIT');
     } catch (error) { if (db.isTransaction) db.exec('ROLLBACK'); throw error; }
   } catch (error) { db.close(); throw error; }
   return createTransactionStore({
@@ -78,7 +78,8 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
       });
       const put = async <K extends keyof Rows>(table: K, id: string, row: Rows[K], insert = false): Promise<void> => {
         const value = encode(row), sql = insert ? `INSERT INTO ${table} VALUES (?,?,?,?)` : `INSERT INTO ${table} VALUES (?,?,?,?) ON CONFLICT(profile,id) DO UPDATE SET value=excluded.value,bytes=excluded.bytes`;
-        db.prepare(sql).run(key, id, value, Buffer.byteLength(value));
+        const accounting = table === 'shell_operations' ? ['reset', 'restoreBuiltin'].includes((row as ShellOperationRow).kind) ? 0 : (row as ShellOperationRow).reservedBytes : Buffer.byteLength(value);
+        db.prepare(sql).run(key, id, value, accounting);
       };
       const remove = async (table: keyof Rows, id: string): Promise<void> => { db.prepare(`DELETE FROM ${table} WHERE profile=? AND id=?`).run(key, id); };
       const receipt = async (scope: ConversationScope, id: string) => {
@@ -136,7 +137,7 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
         } },
         content: { get: hash => get('shell_content', hash), async usage() {
           const rows = db.prepare('SELECT value,bytes FROM shell_content WHERE profile=?').all(key);
-          return { entries: rows.length, bytes: rows.reduce((sum, row) => {
+          return { entries: rows.length, experiences: rows.filter(row => { try { return decode('shell_content', String(row.value)).kind === 'experience'; } catch { return true; } }).length, bytes: rows.reduce((sum, row) => {
             try { return sum + decode('shell_content', String(row.value)).bytes.byteLength; }
             catch (error) {
               if (!(error instanceof SyntaxError || error instanceof ShellUnavailable && /Stored content bytes/.test(error.message))) throw error;
@@ -148,22 +149,29 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
           putVerified: row => put('shell_content', row.hash, row), remove: hash => remove('shell_content', hash) },
         operations: { get: (epoch, id) => get('shell_operations', canonicalJson([epoch, id])),
           async list(epoch, limit) { return (await list('shell_operations')).filter(row => row.identity.recoveryEpoch === epoch).slice(0, limit); },
-          async usage() { const rows = (await list('shell_operations')).filter(row => !['reset', 'restoreBuiltin'].includes(row.kind)); return { entries: rows.length, bytes: rows.reduce((sum, row) => sum + row.reservedBytes, 0) }; },
+          async usage() {
+            const row = db.prepare('SELECT count(*) AS entries,coalesce(sum(bytes),0) AS bytes FROM shell_operations WHERE profile=? AND bytes>0').get(key)!;
+            return { entries: Number(row.entries), bytes: Number(row.bytes) };
+          },
           insert: row => put('shell_operations', canonicalJson([row.identity.recoveryEpoch, row.identity.operationId]), row, true),
           async updateDelivery(epoch, id, result) { const key = canonicalJson([epoch, id]), row = await get('shell_operations', key); if (!row) throw new ShellUnavailable('Delivery operation missing'); if (Buffer.byteLength(encode(result)) > row.reservedBytes) throw new ShellRefusal('limit', 'Delivery exceeded its reserved capacity'); await put('shell_operations', key, { ...row, result }); },
+          remove: (epoch, id) => remove('shell_operations', canonicalJson([epoch, id])),
           async retireOrdinary(requestEpoch) { for (const row of await list('shell_operations')) if (row.requestEpoch <= requestEpoch && !['restoreBuiltin', 'reset'].includes(row.kind)) await remove('shell_operations', canonicalJson([row.identity.recoveryEpoch, row.identity.operationId])); } },
-        deliveries: { async list(epoch, generation) { return (await list('shell_deliveries')).filter(row => row.recoveryEpoch === epoch && row.generation === generation).sort((a, b) => Number(a.slotId) - Number(b.slotId)); },
+        deliveries: { remove: (epoch, generation, slotId) => remove('shell_deliveries', canonicalJson([epoch, generation, slotId])), async list(epoch, generation) { return (await list('shell_deliveries')).filter(row => row.recoveryEpoch === epoch && row.generation === generation).sort((a, b) => Number(a.slotId) - Number(b.slotId)); },
           put: row => put('shell_deliveries', canonicalJson([row.recoveryEpoch, row.generation, row.slotId]), row),
           async supersede(epoch, generation) { for (const row of await tx.deliveries.list(epoch, generation)) await tx.deliveries.put({ ...row, participant: { ...row.participant,
             visual: row.participant.visual.kind === 'pending' ? { kind: 'superseded' } : row.participant.visual,
             placement: row.participant.placement.kind === 'pending' ? { kind: 'failed', transitionId: row.participant.placement.transitionId, reason: 'Superseded' } : row.participant.placement } }); },
           async retire(epoch) { for (const row of await list('shell_deliveries')) if (row.recoveryEpoch === epoch) await remove('shell_deliveries', canonicalJson([row.recoveryEpoch, row.generation, row.slotId])); } },
-        presence: { get: id => get('shell_presence', id), async list(limit) { return (await list('shell_presence')).slice(0, limit); },
+        presence: { get: id => get('shell_presence', id), async list(limit) {
+          // Frozen receipt order follows document admission, as in the source owner.
+          return db.prepare('SELECT value FROM shell_presence WHERE profile=? ORDER BY rowid LIMIT ?').all(key, limit).map(row => decode('shell_presence', String(row.value)));
+        },
           highest: (broker, label) => get('shell_presence_highest', canonicalJson([broker, label])), recordHighest: (broker, label, sequence) => put('shell_presence_highest', canonicalJson([broker, label]), sequence),
           put: row => put('shell_presence', row.documentId, row), async depart(id, incarnation) { if ((await get('shell_presence', id))?.incarnation === incarnation) await remove('shell_presence', id); } },
         pins: { async list(limit) { return (await list('shell_pins')).slice(0, limit); }, put: row => put('shell_pins', canonicalJson([row.owner, row.hash]), row), release: (owner, hash) => remove('shell_pins', canonicalJson([owner, hash])) },
         outbox: { async readAfter(epoch, position, limit) { return (await list('shell_outbox')).filter(row => row.recoveryEpoch === epoch && row.position > position).sort((a, b) => a.position - b.position).slice(0, limit); }, append: row => put('shell_outbox', order(row.recoveryEpoch, row.position), row, true),
-          async compact(epoch, floor) { for (const row of await list('shell_outbox')) if (row.recoveryEpoch === epoch && row.position <= floor) await remove('shell_outbox', order(epoch, row.position)); } },
+          async compact(epoch, floor) { db.prepare("DELETE FROM shell_outbox WHERE profile=? AND json_extract(id,'$[0]')=? AND json_extract(id,'$[1]')<=?").run(key, epoch, floor); } },
         display: {
           head,
           async usage(scope) { const rows = await surfaces(scope); return { total: rows.length, live: rows.filter(row => row.live).length }; },

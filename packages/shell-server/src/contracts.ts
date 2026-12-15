@@ -17,7 +17,7 @@ export type ShellSelectionRequest = { readonly identity: UiOperationIdentity; re
 export interface ShellRefreshRequest { readonly identity: UiOperationIdentity; readonly expectedSequence: number }
 export interface ShellRestoreRequest extends ShellRefreshRequest { readonly expectedBuiltinRecoveryGeneration: number }
 export interface ShellPruneRequest { readonly identity: UiOperationIdentity; readonly keep: number }
-export interface ShellPresenceRequest { readonly profile: UiProfileIdentity; readonly recoveryEpoch: number; readonly documentId: string; readonly incarnation: string; readonly presenceSequence: number; readonly context: WindowContext; readonly visible: boolean; readonly nativePlacement: boolean; readonly placement: Pick<NativePlacementTarget, 'nativeTransitionId' | 'bindingRevision'> | null; readonly display: DisplaySubscription | null }
+export interface ShellPresenceRequest { readonly profile: UiProfileIdentity; readonly recoveryEpoch: number; readonly documentId: string; readonly incarnation: string; readonly presenceSequence: number; readonly context: WindowContext; readonly visible: boolean; readonly nativePlacement: boolean; readonly placement: Pick<NativePlacementTarget, 'nativeTransitionId' | 'bindingRevision'> | null; readonly display: DisplaySubscription | null; readonly liveChildren?: readonly string[] }
 export interface ShellPaintRequest { readonly context: ShellContext; readonly documentId: string; readonly incarnation: string }
 export interface ShellPlacementRequest { readonly context: ShellContext; readonly documentId: string; readonly incarnation: string; readonly operationId: string; readonly transitionId: string }
 export interface ShellDisplayRequest { readonly identity: UiOperationIdentity; readonly scope: ConversationScope; readonly expectedRevision: number; readonly operations: readonly import('@openpane/core/a2ui').A2uiMessage[] }
@@ -73,7 +73,7 @@ export interface ShellService {
   reservePlacement(request: ShellPlacementRequest & { readonly target: NativePlacementTarget }): Promise<ShellOperationResult>;
   idlePlacement(request: ShellPlacementRequest): Promise<ShellOperationResult>;
   failPlacement(request: ShellPlacementRequest & { readonly reason: string }): Promise<ShellOperationResult>;
-  relay(request: { readonly main: Pick<ShellPresenceRequest, 'profile' | 'documentId' | 'incarnation'>; readonly children: readonly ShellPresenceRequest[]; readonly departed: readonly string[] }): Promise<{ readonly context: ShellContext; readonly deliveries: readonly ApplyReceipt[] }>;
+  relay(request: { readonly main: Pick<ShellPresenceRequest, 'profile' | 'documentId' | 'incarnation' | 'context'>; readonly children: readonly ShellPresenceRequest[]; readonly departed: readonly string[] }): Promise<{ readonly context: ShellContext; readonly deliveries: readonly ApplyReceipt[] }>;
   publishDisplay(request: ShellDisplayRequest): Promise<DisplayReceipt>;
   displayStatus(identity: UiOperationIdentity, scope: ConversationScope): Promise<DisplayReceipt>;
   readDisplay(profile: UiProfileIdentity, recoveryEpoch: number, subscription: DisplaySubscription, limits?: { readonly items?: number; readonly bytes?: number }): Promise<DisplayPage>;

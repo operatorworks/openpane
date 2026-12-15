@@ -54,8 +54,8 @@ export async function validateStartupContent(tx: ShellTransaction, row: ShellPro
   const context = selectedValid ? row.context : signedContext(options, row.context.revision.recoveryEpoch, next(row.context.revision.sequence),
     next(row.context.cursor.deliveryGeneration), next(row.context.cursor.position), builtin.shellArtifactHash, null);
   const updated = { ...row, context, healthy: healthyValid ? row.healthy : reference, previousHealthy: previousValid ? row.previousHealthy : reference,
-    fault: selectedValid ? 'An unavailable fallback appearance reference was reset to builtin. Saved conversations and surfaces are unchanged.'
-      : 'A missing, invalid or unsupported experience reference was restored to builtin. Reapply verified content to repair; saved conversations and surfaces are unchanged.' };
+    fault: selectedValid ? 'An unsupported or unavailable fallback appearance reference was reset to builtin; the selected appearance is unchanged. Saved conversations and surfaces are unchanged.'
+      : 'A missing or invalid experience reference (including unsupported versions) was restored to builtin. Reapply verified content to repair; saved conversations and surfaces are unchanged.' };
   if (!await tx.profile.compareAndSet(fence(row), updated)) throw new ShellRefusal('conflict', 'Startup content recovery selection changed');
   if (!selectedValid) {
     await tx.deliveries.supersede(row.context.revision.recoveryEpoch, row.context.cursor.deliveryGeneration);

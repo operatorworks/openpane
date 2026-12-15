@@ -36,6 +36,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
   }
   async function depart(tx: ShellTransaction, row: ShellProfileRow, documentId: string, incarnation: string): Promise<void> {
     await tx.presence.depart(documentId, incarnation);
+    for (const pin of await tx.pins.list(options.limits.pins + 65)) if (pin.owner.startsWith(digest([documentId]) + ':')) await tx.pins.release(pin.owner, pin.hash);
     const deliveries = await tx.deliveries.list(row.context.revision.recoveryEpoch, row.context.cursor.deliveryGeneration);
     let changed = false;
     const updated = deliveries.map(item => {
@@ -92,6 +93,9 @@ export async function createShellService(options: ShellServerOptions): Promise<S
       visual: item.participant.visual.kind === 'pending' ? { kind: 'departed' as const } : item.participant.visual,
       placement: item.participant.placement.kind === 'pending' ? { kind: 'failed' as const, transitionId: item.participant.placement.transitionId, reason: 'Placement process departed before confirmation' } : item.participant.placement } })));
   });
+  async function expire(tx: ShellTransaction, row: ShellProfileRow, retained = new Set<string>()): Promise<void> {
+    for (const session of await tx.presence.list(options.limits.presence + 1)) if (!retained.has(session.documentId) && options.clock.now() - session.seenAt > presenceLifetime) await depart(tx, row, session.documentId, session.incarnation);
+  }
   async function present(tx: ShellTransaction, row: ShellProfileRow, request: ShellPresenceRequest): Promise<void> {
     if (request.recoveryEpoch !== row.context.revision.recoveryEpoch || request.context.hostId !== row.profile.installationId || request.context.profileId !== row.profile.profileId || request.context.documentIncarnation !== request.incarnation) throw new ShellRefusal('stale', 'Presence identity changed');
     const previous = await tx.presence.get(request.documentId), highest = await tx.presence.highest(request.context.brokerInstance, request.context.label);
@@ -144,18 +148,29 @@ export async function createShellService(options: ShellServerOptions): Promise<S
     prune(request) {
       identity(request.identity, options.profile); count(request.keep);
       if (request.keep > options.limits.contents) throw new TypeError('Prune keep exceeds limit');
-      return write(request.identity, 'prune', (tx, row) => prune(tx, row, options, request));
+      return write(request.identity, 'prune', async (tx, row) => { await expire(tx, row); return prune(tx, row, options, request); });
     },
     readExperienceBundle(profile, hash) {
       return read(profile, 'content', async (tx): Promise<ExperienceBundle> => {
         const content = await tx.content.get(hash);
         if (!content || content.kind !== 'experience') throw new ShellRefusal('not_found', 'Experience content missing');
-        const bundle = parseExperienceBundle(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(content.bytes)));
+        let bundle: ExperienceBundle;
+        try { bundle = parseExperienceBundle(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(content.bytes))); }
+        catch { throw new ShellUnavailable('Stored experience is unsupported or unavailable'); }
         if (bundle.digest !== hash) throw new ShellUnavailable('Stored content identity changed');
         return bundle;
       });
     },
-    present: request => write(request.profile, 'present', (tx, row) => present(tx, row, request)),
+    present: request => write(request.profile, 'present', async (tx, row) => {
+      await expire(tx, row, new Set([request.documentId, ...(request.context.role === 'main' && request.nativePlacement ? request.liveChildren ?? [] : [])]));
+      await present(tx, row, request);
+      if (request.context.role === 'main' && request.nativePlacement) {
+        const children = new Set(request.liveChildren ?? []);
+        if (children.size > 32) throw new ShellRefusal('limit', 'Native child inventory capacity reached');
+        for (const child of await tx.presence.list(options.limits.presence + 1)) if (children.has(child.documentId) && child.context.role === 'chat' && child.context.brokerInstance === request.context.brokerInstance) await tx.presence.put({ ...child, seenAt: options.clock.now() });
+      }
+      await expire(tx, row);
+    }),
     recordPaint(request) {
       const context = options.verifyContext(request.context);
       return write(context.revision, 'paint', async (tx, row) => {
@@ -174,7 +189,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
     failPlacement: request => write(request.context.revision, 'placement', (tx, row) => placement(tx, row, request, options.clock.now(), { kind: 'failed', reason: request.reason })),
     relay: request => write(request.main.profile, 'relay', async (tx, row) => {
       const main = await tx.presence.get(request.main.documentId);
-      if (!livePresence(main, options.clock.now()) || main.context.role !== 'main' || !main.nativePlacement || main.incarnation !== request.main.incarnation) throw new ShellRefusal('denied', 'Unregistered native main');
+      if (!main || main.recoveryEpoch !== row.context.revision.recoveryEpoch || main.context.role !== 'main' || main.incarnation !== request.main.incarnation || canonicalJson(main.context) !== canonicalJson(request.main.context)) throw new ShellRefusal('denied', 'Unregistered native main');
       await tx.presence.put({ ...main, seenAt: options.clock.now() });
       for (const id of request.departed) {
         const child = await tx.presence.get(id);
@@ -183,7 +198,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
       }
       for (const child of request.children) {
         if (child.context.role !== 'chat' || child.context.brokerInstance !== main.context.brokerInstance || !sameProfile(child.profile, row.profile)) throw new ShellRefusal('denied', 'Foreign relay child');
-        await present(tx, row, child);
+        try { await present(tx, row, child); } catch (error) { if (error instanceof ShellRefusal && error.reason === 'limit') continue; throw error; }
         if (child.placement) {
           const presence = (await tx.presence.get(child.documentId))!;
           const rows = await tx.deliveries.list(row.context.revision.recoveryEpoch, row.context.cursor.deliveryGeneration);
@@ -202,6 +217,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
           if (updated.length) await updateDelivery(tx, row, updated);
         }
       }
+      await expire(tx, row);
       const operations = await tx.operations.list(row.context.revision.recoveryEpoch, options.limits.operations + 2);
       return { context: row.context, deliveries: operations.flatMap(operation => operation.result.delivery ? [operation.result.delivery] : []) };
     }),
@@ -234,16 +250,21 @@ export async function createShellService(options: ShellServerOptions): Promise<S
     compact: request => write(request.profile, 'compact', async (tx, row) => {
       const prior = row.compaction;
       if (prior?.fromEpoch === request.expectedRequestEpoch) {
-        if (prior.abandonWaits !== request.abandonWaits) throw new ShellRefusal('conflict', 'Compaction input changed');
+        if (prior.abandonWaits !== request.abandonWaits) throw new ShellRefusal('conflict', 'Compaction replay changed abandon-waits');
         return { requestEpoch: prior.toEpoch };
       }
-      if (request.expectedRequestEpoch !== row.requestEpoch) throw new ShellRefusal('stale', 'Request epoch changed');
+      if (request.expectedRequestEpoch !== row.requestEpoch) throw new ShellRefusal('stale', 'Request epoch already advanced');
       const deliveries = await tx.deliveries.list(row.context.revision.recoveryEpoch, row.context.cursor.deliveryGeneration);
-      if (!request.abandonWaits && deliveries.some(item => item.participant.visual.kind === 'pending' || item.participant.placement.kind === 'pending')) throw new ShellRefusal('conflict', 'Visual deliveries pending');
+      const activeOperation = deliveries[0] ? await tx.operations.get(deliveries[0].recoveryEpoch, deliveries[0].operationId) : null;
+      if (!request.abandonWaits && activeOperation?.kind !== 'restoreBuiltin' && deliveries.some(item => item.participant.visual.kind === 'pending' || item.participant.placement.kind === 'pending')) throw new ShellRefusal('conflict', 'Visual deliveries are pending. Wait for confirmation or explicitly use --abandon-waits.');
       if (request.abandonWaits && deliveries.length) await updateDelivery(tx, row, deliveries.map(item => ({ ...item, participant: { ...item.participant,
         visual: item.participant.visual.kind === 'pending' ? { kind: 'departed' as const } : item.participant.visual,
         placement: item.participant.placement.kind === 'pending' ? { kind: 'failed' as const, transitionId: item.participant.placement.transitionId, reason: 'Compaction abandoned placement' } : item.participant.placement } })));
       const requestEpoch = next(row.requestEpoch);
+      for (const operation of await tx.operations.list(row.context.revision.recoveryEpoch, options.limits.operations + 2)) {
+        if (operation.kind === 'restoreBuiltin' || operation.kind === 'reset' || !operation.result.delivery) continue;
+        for (const delivery of await tx.deliveries.list(operation.identity.recoveryEpoch, operation.result.context.cursor.deliveryGeneration)) if (delivery.operationId === operation.identity.operationId) await tx.deliveries.remove(delivery.recoveryEpoch, delivery.generation, delivery.slotId);
+      }
       await tx.operations.retireOrdinary(row.requestEpoch);
       await tx.display.compact(); await tx.display.retireLeases();
       await tx.outbox.compact(row.context.revision.recoveryEpoch, row.context.cursor.position);

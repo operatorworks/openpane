@@ -64,7 +64,7 @@ action replay, authority race or false hidden-window health is claimed here.
 
 ## Maintainer decision and resolution
 
-Preserve the original DisplayDatabase contract. Schema 4 now stores independent
+Preserve the original DisplayDatabase contract. Schema 5 now stores independent
 receipt/input-digest, surface-pointer and global-head rows alongside history.
 The four writes share the caller's admitted transaction. Earlier schemas refuse
 without mutation; there is no compatibility migration, corruption repair,

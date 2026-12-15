@@ -20,6 +20,7 @@ const envelope = (result: NonNullable<ShellOperationResult['delivery']>): Delive
 export class UiService {
   private readonly instance = randomUUID();
   private counter = 0;
+  private cachedBundle: ExperienceBundle | null = null;
   private closed = false;
   private readonly listeners = new Set<() => void>();
   constructor(readonly shell: LocalUiShell, private readonly targets: (after: string | null) => unknown) {}
@@ -48,7 +49,7 @@ export class UiService {
   bundle(digest: string) { return this.shell.service.readExperienceBundle(this.shell.profile, digest); }
   async apply(context: ShellContext, requestId: string, expectedRevision: number, bundle: ExperienceBundle) {
     return this.mutation(() => this.shell.service.select({ identity: this.identity(context, requestId), expectedSequence: expectedRevision,
-      candidate: { ...this.shell.fixed.candidate, experience: bundle, experienceHash: bundle.digest, contents: [] } }));
+      candidate: { ...this.shell.fixed.candidate, experience: bundle, experienceHash: bundle.digest, contents: [] } })).then(result => { this.cachedBundle = bundle; return result; });
   }
   refresh(context: ShellContext, requestId: string, expectedRevision: number) {
     return this.mutation(() => this.shell.service.refresh({ identity: this.identity(context, requestId), expectedSequence: expectedRevision }));
@@ -58,11 +59,11 @@ export class UiService {
   }
   status(context: ShellContext, requestId: string) { return this.shell.service.status(this.identity(context, requestId)); }
   prune(context: ShellContext, requestId: string, keep: number) { return this.mutation(() => this.shell.service.prune({ identity: this.identity(context, requestId), keep })); }
-  compact(expectedEpoch: number, abandonWaits: boolean) { return this.mutation(() => this.shell.service.compact({ profile: this.shell.profile, expectedRequestEpoch: expectedEpoch, abandonWaits })); }
-  async present(authority: ShellContext, context: WindowContext, visible: boolean, presenceSequence: number, nativePlacement: boolean, display: DisplaySubscription | null) {
+  compact(expectedEpoch: number, abandonWaits: boolean) { return this.mutation(() => this.shell.service.compact({ profile: this.shell.profile, expectedRequestEpoch: expectedEpoch, abandonWaits })).then(result => ({ previousEpoch: expectedEpoch, epoch: result.requestEpoch, abandonedWaits: abandonWaits, retained: 'Drafts, current surfaces and tombstones, action reservations, native intents and the reserved recovery replay are retained' })); }
+  async present(authority: ShellContext, context: WindowContext, visible: boolean, presenceSequence: number, nativePlacement: boolean, display: DisplaySubscription | null, liveChildren: readonly string[] = []) {
     const verified = this.shell.loader.context(authority);
     await this.shell.service.present({ profile: this.shell.profile, recoveryEpoch: verified.revision.recoveryEpoch, documentId: context.documentIncarnation,
-      incarnation: context.documentIncarnation, context, visible, presenceSequence, nativePlacement, display, placement: null });
+      incarnation: context.documentIncarnation, context, visible, presenceSequence, nativePlacement, display, liveChildren, placement: null });
   }
   recordPaint(context: ShellContext, session: string) {
     return this.mutation(() => this.shell.service.recordPaint({ context: this.shell.loader.context(context), documentId: session, incarnation: session }));
@@ -80,7 +81,9 @@ export class UiService {
   }
   async snapshot(session: string): Promise<ShellUiClientSnapshot> {
     const state = await this.shell.service.readUiState(this.shell.profile);
-    const bundle = state.context.revision.experienceHash === null ? null : await this.bundle(state.context.revision.experienceHash);
+    const hash = state.context.revision.experienceHash;
+    const bundle = hash === null ? null : this.cachedBundle?.digest === hash ? this.cachedBundle : await this.bundle(hash);
+    this.cachedBundle = bundle;
     const pending = state.deliveries.find(receipt => receipt.participants.some(participant => participant.visual.kind === 'pending' &&
       (participant.slot.kind === 'document' ? participant.slot.context.documentIncarnation === session : participant.slot.resolved?.documentIncarnation === session)));
     return { version: 1, requestEpoch: state.requestEpoch, recoveryGeneration: state.builtinRecoveryGeneration, context: state.context, wakeToken: this.wakeToken(), selection: this.selection(state), fault: state.fault,
@@ -116,7 +119,9 @@ export class UiService {
     switch (request.op) {
       case 'apply': return result(await this.apply(authority, request.requestId, request.expectedRevision, request.bundle));
       case 'refresh': return result(await this.refresh(authority, request.requestId, request.expectedRevision));
-      case 'restore': return result(await this.restore(authority, request.requestId, request.expectedRevision, request.expectedRecoveryGeneration));
+      case 'restore':
+        if (request.expectedContext && (request.expectedContext.hostId !== authority.revision.installationId || request.expectedContext.profileId !== authority.revision.profileId)) throw new UiRefusal('wrong-host', 'Appearance recovery belongs to a different host profile');
+        return result(await this.restore(authority, request.requestId, request.expectedRevision, request.expectedRecoveryGeneration));
       case 'status': return result(await this.status(authority, request.requestId));
       case 'prune': return { removed: (await this.prune(authority, request.requestId, request.keep)).removed };
       case 'compact': return this.compact(request.expectedEpoch, request.abandonWaits === true);
@@ -131,9 +136,9 @@ export class UiService {
       case 'ack': {
         if (request.envelope.deliveryGeneration !== authority.cursor.deliveryGeneration || request.envelope.selectionRevision !== authority.revision.sequence || request.envelope.digest !== authority.revision.experienceHash) throw new UiRefusal('conflict', 'Acknowledgement projection differs from signed context');
         const state = await this.shell.service.readUiState(this.shell.profile);
-        if (!state.deliveries.some(delivery => delivery.requestId === request.envelope.requestId)) throw new UiRefusal('conflict', 'Acknowledgement operation differs');
+        if (!state.deliveries.some(delivery => delivery.requestId === request.envelope.requestId)) throw new UiRefusal('conflict', 'Unknown or superseded acknowledgement operation');
         const admitted = await this.acknowledge(authority, request.session, request.result.kind === 'rendered' ? 'painted' : 'failed');
-        if (admitted.receipt.identity.operationId !== request.envelope.requestId) throw new UiRefusal('conflict', 'Acknowledgement operation differs');
+        if (admitted.receipt.identity.operationId !== request.envelope.requestId) throw new UiRefusal('conflict', 'Unknown or superseded acknowledgement operation');
         return result(admitted);
       }
       case 'placement-reserve': case 'placement-idle': case 'placement-failed': {
@@ -141,13 +146,13 @@ export class UiService {
         return result(await this.mutation(() => request.op === 'placement-reserve' ? this.shell.service.reservePlacement({ ...placement, target: request.target }) : request.op === 'placement-idle' ? this.shell.service.idlePlacement(placement) : this.shell.service.failPlacement({ ...placement, reason: request.reason })));
       }
       case 'state': {
-        await this.present(authority, request.context, request.visible, request.presenceSequence, request.nativePlacement === true, request.display ?? null);
+        await this.present(authority, request.context, request.visible, request.presenceSequence, request.nativePlacement === true, request.display ?? null, request.liveChildren ?? []);
         await this.wait(request.afterContext, request.wakeToken, request.waitMs);
         const snapshot = await this.snapshot(request.context.documentIncarnation);
         return { ...snapshot, display: request.display && request.visible ? { kind: 'page', page: await this.readDisplay(snapshot.context, request.display) } : null };
       }
       case 'relay': {
-        const relayed = await this.mutation(() => this.shell.service.relay({ main: { profile: this.shell.profile, documentId: request.main.documentIncarnation, incarnation: request.main.documentIncarnation },
+        const relayed = await this.mutation(() => this.shell.service.relay({ main: { profile: this.shell.profile, documentId: request.main.documentIncarnation, incarnation: request.main.documentIncarnation, context: request.main },
           children: request.children.map(child => ({ profile: this.shell.profile, recoveryEpoch: authority.revision.recoveryEpoch, documentId: child.context.documentIncarnation, incarnation: child.context.documentIncarnation,
             context: child.context, visible: child.visible, presenceSequence: child.presenceSequence, nativePlacement: false, placement: child.placement ?? null, display: child.display ?? null })), departed: request.departed }));
         const children = await Promise.all(request.children.map(async child => {

@@ -27,7 +27,7 @@ capacity that refuses new admissions. Missing retained state fails closed.
 owner/reopen harness and a valid service-produced admission row, without a test
 runner dependency.
 
-Display storage schema 4 retains publication receipts independently of history.
+Display storage schema 5 retains publication receipts independently of history.
 `insertPublication` writes history, the original receipt/input digest, the surface
 pointer and the global sequence in one transaction. Publication, latest,
 snapshot and delta reads check scope, sequence, surface pointer, event digest and

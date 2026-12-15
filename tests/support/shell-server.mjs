@@ -70,15 +70,16 @@ export function memoryConnection(state, { fault = () => {}, dropOutbox = false }
           if (expected === null ? previous !== null : previous === null || expected.recoveryEpoch !== previous.context.revision.recoveryEpoch || expected.sequence !== previous.context.revision.sequence || expected.deliveryGeneration !== previous.context.cursor.deliveryGeneration) return false;
           current.profile = structuredClone(row); return true;
         }) },
-        content: { get: hash => clone(current.content.get(hash) ?? null), usage: () => clone({ entries: current.content.size, bytes: [...current.content.values()].reduce((sum, row) => sum + row.bytes.length, 0) }),
+        content: { get: hash => clone(current.content.get(hash) ?? null), usage: () => clone({ entries: current.content.size, experiences: [...current.content.values()].filter(row => row.kind === 'experience').length, bytes: [...current.content.values()].reduce((sum, row) => sum + row.bytes.length, 0) }),
           listUnreferenced: (protectedHashes, limit) => clone([...current.content.values()].filter(row => !protectedHashes.includes(row.hash)).sort((a, b) => b.createdAt - a.createdAt || a.hash.localeCompare(b.hash)).slice(0, limit)),
           putVerified: row => write('content', () => current.content.set(row.hash, structuredClone(row))), remove: hash => write('remove', () => current.content.delete(hash)) },
         operations: { get: (epoch, id) => clone(current.operations.get(`${epoch}:${id}`) ?? null), list: (epoch, limit) => clone([...current.operations.values()].filter(row => row.identity.recoveryEpoch === epoch).slice(0, limit)),
           usage: () => clone({ entries: [...current.operations.values()].filter(row => !['reset', 'restoreBuiltin'].includes(row.kind)).length, bytes: [...current.operations.values()].reduce((sum, row) => sum + row.reservedBytes, 0) }),
           insert: row => write('operation', () => { const id = `${row.identity.recoveryEpoch}:${row.identity.operationId}`; if (current.operations.has(id)) throw new Error('Duplicate operation'); current.operations.set(id, structuredClone(row)); }),
           updateDelivery: (epoch, id, result) => write('result', () => { const row = current.operations.get(`${epoch}:${id}`); if (!row) throw new Error('Operation missing'); current.operations.set(`${epoch}:${id}`, { ...row, result: structuredClone(result) }); }),
+          remove: (epoch, id) => write('removeOperation', () => current.operations.delete(`${epoch}:${id}`)),
           retireOrdinary: epoch => write('retire', () => { for (const [id, row] of current.operations) if (row.requestEpoch <= epoch && !['restoreBuiltin', 'reset'].includes(row.kind)) current.operations.delete(id); }) },
-        deliveries: { list: (epoch, generation) => clone([...current.deliveries.values()].filter(row => row.recoveryEpoch === epoch && row.generation === generation).sort((a, b) => Number(a.slotId) - Number(b.slotId))),
+        deliveries: { remove: (epoch, generation, slotId) => write('removeDelivery', () => current.deliveries.delete(`${epoch}:${generation}:${slotId}`)), list: (epoch, generation) => clone([...current.deliveries.values()].filter(row => row.recoveryEpoch === epoch && row.generation === generation).sort((a, b) => Number(a.slotId) - Number(b.slotId))),
           put: row => write('delivery', () => current.deliveries.set(`${row.recoveryEpoch}:${row.generation}:${row.slotId}`, structuredClone(row))),
           supersede: (epoch, generation) => write('supersede', () => {
             for (const [id, row] of current.deliveries) if (row.recoveryEpoch === epoch && row.generation === generation) {
