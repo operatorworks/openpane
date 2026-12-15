@@ -21,6 +21,15 @@ const profileKey = (profile: UiProfileIdentity) => canonicalJson([profile.instal
 const scopedKey = (scope: ConversationScope, ...parts: readonly unknown[]) => canonicalJson([scope, ...parts]);
 const order = (epoch: number, position: number) => canonicalJson([epoch, position]);
 const encode = (value: unknown) => JSON.stringify(value, (_key, child) => child instanceof Uint8Array ? { shellBytes: Buffer.from(child).toString('base64') } : child);
+function validBase64(value: string): boolean {
+  if (value.length % 4 !== 0) return false;
+  const end = value.endsWith('==') ? value.length - 2 : value.endsWith('=') ? value.length - 1 : value.length;
+  for (let index = 0; index < end; index++) {
+    const code = value.charCodeAt(index);
+    if (!(code >= 65 && code <= 90 || code >= 97 && code <= 122 || code >= 48 && code <= 57 || code === 43 || code === 47)) return false;
+  }
+  return true;
+}
 function decode<K extends keyof Rows>(table: K, value: string): Rows[K] {
   const row = JSON.parse(value);
   // Only content's top-level byte column is binary. User-authored display JSON
@@ -29,7 +38,7 @@ function decode<K extends keyof Rows>(table: K, value: string): Rows[K] {
     if (!row || typeof row !== 'object' || Array.isArray(row) || typeof row.hash !== 'string' || !/^[a-f0-9]{64}$/.test(row.hash)
       || !['executable', 'experience'].includes(row.kind) || !Array.isArray(row.dependencies) || !row.dependencies.every((hash: unknown) => typeof hash === 'string' && /^[a-f0-9]{64}$/.test(hash))
       || !Number.isSafeInteger(row.createdAt) || row.createdAt < 0 || !row.bytes || typeof row.bytes.shellBytes !== 'string' || Object.keys(row.bytes).length !== 1
-      || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(row.bytes.shellBytes)) throw new ShellUnavailable('Stored content bytes are invalid');
+      || !validBase64(row.bytes.shellBytes)) throw new ShellUnavailable('Stored content bytes are invalid');
     row.bytes = new Uint8Array(Buffer.from(row.bytes.shellBytes, 'base64'));
   }
   return row as Rows[K];
@@ -74,7 +83,9 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
         const row = db.prepare(`SELECT value FROM ${table} WHERE profile=? AND id=?`).get(key, id);
         if (!row) return null;
         if (typeof row.value !== 'string') throw new ShellUnavailable('Stored shell record is invalid');
-        return decode(table, row.value);
+        const decoded = decode(table, row.value);
+        if (table === 'shell_content' && (decoded as ShellContentRow).hash !== id) throw new ShellUnavailable('Stored content bytes identity changed');
+        return decoded;
       };
       const list = async <K extends keyof Rows>(table: K): Promise<Rows[K][]> => db.prepare(`SELECT value FROM ${table} WHERE profile=? ORDER BY id`).all(key).map(row => {
         if (typeof row.value !== 'string') throw new ShellUnavailable('Stored shell record is invalid');
@@ -155,7 +166,11 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
           }, 0) };
         },
           async listUnreferenced(protectedHashes, limit) { return db.prepare('SELECT id,value FROM shell_content WHERE profile=?').all(key).map(raw => {
-            try { return decode('shell_content', String(raw.value)); }
+            try {
+              const row = decode('shell_content', String(raw.value));
+              if (row.hash !== raw.id) throw new ShellUnavailable('Stored content bytes identity changed');
+              return row;
+            }
             catch (error) {
               if (!(error instanceof SyntaxError || error instanceof ShellUnavailable && /Stored content bytes/.test(error.message))) throw error;
               // The independent primary key is sufficient to remove damaged,
