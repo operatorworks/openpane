@@ -15,3 +15,14 @@ Request compaction epoch, recovery epoch, builtin recovery generation, selection
 sequence, delivery generation, display sequence and feed position are independent.
 Core owns neutral identities; shell owns signed contexts. A selection does not
 prove paint. Provider credentials belong to host adapters, never these records.
+
+Retained action admission is supplied through `ShellActionJournalPort` under the
+same active-owner exclusion as authority observation and SQL commits. Its
+immutable control/action/command binding lives outside restorable UI state;
+reserve must be durable before returning. Never evict bindings on restore or
+compaction. Unresolved retries query the original command receipt and never
+submit again. The host reference retains rows indefinitely with a 64 MiB file
+capacity that refuses new admissions. Missing retained state fails closed.
+`runActionJournalConformance` from `/conformance` accepts a disposable journal
+owner/reopen harness and a valid service-produced admission row, without a test
+runner dependency.

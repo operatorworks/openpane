@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+import { restoreUiOffline } from './ui-maintenance.js';
 import { parseArgs } from 'node:util';
 import { join, resolve } from 'node:path';
 import { count, record } from '@openpane/core/decode';
@@ -25,7 +27,7 @@ async function stdin(maxBytes = UI_FRAME_BYTES): Promise<unknown> {
 }
 export async function runUiCli(args: readonly string[]): Promise<void> {
   const { values, positionals } = uiInput(() => parseArgs({ args: [...args], allowPositionals: true, options: {
-    'data-dir': { type: 'string' }, 'request-id': { type: 'string' }, 'expected-revision': { type: 'string' },
+    'data-dir': { type: 'string' }, snapshot: { type: 'string' }, 'restore-id': { type: 'string' }, 'request-id': { type: 'string' }, 'expected-revision': { type: 'string' },
     'expected-recovery-generation': { type: 'string' }, 'expected-epoch': { type: 'string' }, directory: { type: 'string' }, stdin: { type: 'boolean' },
     builtin: { type: 'boolean' }, 'abandon-waits': { type: 'boolean' }, after: { type: 'string' }, keep: { type: 'string' }, 'wait-ms': { type: 'string' },
     'scope-json': { type: 'string' }, 'publication-id': { type: 'string' }, 'surface-id': { type: 'string' },
@@ -42,7 +44,7 @@ export async function runUiCli(args: readonly string[]): Promise<void> {
   const commandFlags: Readonly<Record<string, readonly string[]>> = {
     context: [], targets: ['after'], 'experience schema': [], 'experience apply': ['request-id', 'expected-revision', 'directory', 'stdin'],
     'experience refresh': ['request-id', 'expected-revision'], 'experience restore': ['request-id', 'expected-revision', 'expected-recovery-generation', 'builtin'],
-    'experience prune': ['request-id', 'keep'], 'maintenance compact': ['expected-epoch', 'abandon-waits'], status: ['request-id'], wait: ['request-id', 'wait-ms'],
+    'experience prune': ['request-id', 'keep'], 'maintenance restore': ['snapshot', 'restore-id', 'builtin'], 'maintenance compact': ['expected-epoch', 'abandon-waits'], status: ['request-id'], wait: ['request-id', 'wait-ms'],
     'display schema': [], 'display publish': ['scope-json', 'publication-id', 'expected-revision', 'stdin'], 'display status': ['scope-json', 'publication-id'],
     'display remove': ['scope-json', 'publication-id', 'surface-id', 'expected-revision'],
     'display list': ['scope-json', 'after', 'cursor-json', 'subscription-id'],
@@ -50,6 +52,12 @@ export async function runUiCli(args: readonly string[]): Promise<void> {
   const commandName = `${category ?? ''} ${action ?? ''}`.trim();
   const allowed = Object.hasOwn(commandFlags, commandName) ? commandFlags[commandName] : undefined;
   if (!allowed || Object.keys(values).some(key => key !== 'data-dir' && !allowed.includes(key))) throw new UiRefusal('invalid-input', 'Unsupported UI command or flag');
+  if (commandName === 'maintenance restore') {
+    if (!!values.snapshot === !!values.builtin || !values['restore-id']) throw new UiRefusal('invalid-input', 'Provide --restore-id and exactly one of --snapshot or --builtin');
+    const result = await restoreUiOffline({ directory: resolve(values['data-dir']), assetsDirectory: fileURLToPath(new URL('../../desktop/web-dist-browser/', import.meta.url)),
+      snapshot: values.snapshot ? resolve(values.snapshot) : null, restoreId: values['restore-id'] });
+    process.stdout.write(JSON.stringify(result) + '\n'); return;
+  }
   if (category === 'display') { process.stdout.write(JSON.stringify(await runDisplayCli(action, socket, values, () => stdin(a2uiLimits.bytes))) + '\n'); return; }
   const expectedRevision = () => integer(values['expected-revision']);
   const requestId = () => { if (!values['request-id']) throw new UiRefusal('invalid-input', 'Provide --request-id from ui context'); return values['request-id']; };

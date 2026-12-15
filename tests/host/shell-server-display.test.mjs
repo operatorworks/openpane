@@ -57,3 +57,16 @@ test('publication changed during async action recheck cannot cross synchronous c
   await assert.rejects(f.service.action(request, conversation), /revision changed/);
   assert.equal(admitted, false);
 });
+test('journal survives SQL rollback before dispatch and unresolved retries never submit', async t => {
+  const f = await fixture(t), published = await f.service.publishDisplay(f.publication());
+  await f.service.present({ ...f.presence(), display: { scope, subscriptionId: 'sub', cursor: null } });
+  const request = { identity: { ...f.identity(), scope, surfaceId: published.surfaceId, surfaceRevision: 1, actionId: randomUUID() }, componentId: 'submit', value: 'Edited', documentId: 'main', incarnation: 'main', subscriptionId: 'sub' };
+  let sends = 0;
+  const conversation = { async receipt() { return null; }, async submit() { sends++; throw new Error('Must not submit'); } };
+  f.fail('operation'); await assert.rejects(f.service.action(request, conversation), /Injected operation/); f.fail(null);
+  for (const retry of [request, { ...request, identity: { ...f.identity(), ...request.identity, operationId: f.identity().operationId, actionId: randomUUID() } }]) {
+    const result = await f.service.action(retry, conversation);
+    assert.equal(result.action.kind, 'in-flight'); assert.equal(result.action.requestId, request.identity.actionId);
+  }
+  assert.equal(sends, 0);
+});

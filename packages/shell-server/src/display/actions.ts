@@ -24,10 +24,19 @@ export async function action(options: ShellServerOptions, request: ShellActionRe
   const { identity } = request, scope = identity.scope;
   await options.authorization.authorize(identity, 'action', scope);
   const requestDigest = digest({ kind: 'action', identity, componentId: request.componentId, value: request.value ?? null, actor });
+  const semanticDigest = digest({ scope, surfaceId: identity.surfaceId, surfaceRevision: identity.surfaceRevision, componentId: request.componentId, value: request.value ?? null, actor });
   const reserved = await write(async (tx, row) => {
+    requestFence(row, identity, false);
+    const retainedIdentity = await options.actionJournal.action(options.profile, identity.actionId);
+    if (retainedIdentity && (retainedIdentity.action.digest !== requestDigest || retainedIdentity.action.actor !== actor)) throw new ShellRefusal('conflict', 'Action identity has different input');
     const prior = await replay(tx, row, identity, requestDigest);
     if (prior) return { result: prior, action: await tx.display.action(scope, identity.actionId), replay: true };
     const publication = await check(tx, row, request, options.clock.now());
+    const retainedControl = await options.actionJournal.control(options.profile, { scope, surfaceId: identity.surfaceId, publicationId: publication.publicationId, componentId: request.componentId, surfaceRevision: identity.surfaceRevision });
+    if (retainedControl) {
+      if (retainedControl.semanticDigest !== semanticDigest || retainedControl.action.actor !== actor) throw new ShellRefusal('conflict', 'Published control has different admitted input');
+      return { result: { receipt: { identity, sequence: row.context.revision.sequence, outcome: { kind: 'pending' as const } }, requestDigest, context: row.context, delivery: null, action: { kind: 'in-flight' as const, requestId: retainedControl.action.actionId }, removed: [] }, action: retainedControl.action, replay: true };
+    }
     const existing = await tx.display.action(scope, identity.actionId) ?? await tx.display.controlAction(scope, identity.surfaceId, request.componentId, identity.surfaceRevision);
     if (existing) {
       if (existing.recoveryEpoch !== identity.recoveryEpoch) throw new ShellRefusal('stale', 'Action belongs to retired authority');
@@ -45,21 +54,35 @@ export async function action(options: ShellServerOptions, request: ShellActionRe
     const result: ShellOperationResult = { receipt: { identity, sequence: row.context.revision.sequence, outcome: { kind: 'pending' } }, requestDigest, context: row.context,
       delivery: null, action: { kind: 'in-flight', requestId: identity.actionId }, removed: [] };
     await capacity(tx, options, action.bytes + bytes(result));
+    const retained = await options.actionJournal.reserve(options.profile, {
+      control: { scope, surfaceId: identity.surfaceId, publicationId: publication.publicationId, componentId: request.componentId, surfaceRevision: identity.surfaceRevision },
+      action, semanticDigest,
+    });
+    if (!retained.inserted) {
+      if (retained.row.semanticDigest !== semanticDigest || retained.row.action.actor !== actor || retained.row.action.actionId === identity.actionId && retained.row.action.digest !== requestDigest) throw new ShellRefusal('conflict', 'Published control has different admitted input');
+      return { result, action: retained.row.action, replay: true };
+    }
     await tx.display.insertAction(action);
     await tx.operations.insert({ identity, kind: 'action', requestEpoch: row.requestEpoch, requestDigest, result, reservedBytes: bytes(result) + 4096 });
     return { result, action, replay: false };
   });
   if (!reserved.action) return reserved.result;
-  if (reserved.action.actionId !== identity.actionId) {
-    const receipt = await conversation.receipt(reserved.action.command.clientCommandId);
-    if (!receipt) return { ...reserved.result, action: { kind: 'not-admitted', requestId: reserved.action.actionId } };
-    const checked = parseReceipt(receipt);
-    if (!sameScope(checked.scope, scope) || checked.clientCommandId !== reserved.action.command.clientCommandId) throw new TypeError('Action receipt identity changed');
+  if (reserved.replay) {
+    const observed = await conversation.receipt(reserved.action.command.clientCommandId);
+    const receipt = observed ? parseReceipt(observed) : null;
+    if (receipt && (!sameScope(receipt.scope, scope) || receipt.clientCommandId !== reserved.action.command.clientCommandId)) throw new TypeError('Action receipt identity changed');
     return write(async (tx, row) => {
       requestFence(row, identity, false);
-      if (reserved.action!.recoveryEpoch !== row.context.revision.recoveryEpoch) throw new ShellRefusal('stale', 'Action authority changed');
-      await tx.display.bindAction(scope, reserved.action!.actionId, checked);
-      return { ...reserved.result, action: { kind: 'prior' as const, requestId: reserved.action!.actionId, result: { kind: 'receipt' as const, receipt: checked } } };
+      const action = reserved.action!;
+      const checked = receipt ? { ...receipt, state: 'reason' in receipt.state ? { ...receipt.state, reason: receipt.state.reason.slice(0, 256) } : receipt.state } : null;
+      const result: ShellOperationResult = { ...reserved.result, action: checked ? action.actionId === identity.actionId ? { kind: 'receipt', receipt: checked } : { kind: 'prior', requestId: action.actionId, result: { kind: 'receipt', receipt: checked } } : { kind: 'in-flight', requestId: action.actionId } };
+      if (checked && action.recoveryEpoch === row.context.revision.recoveryEpoch && await tx.display.action(scope, action.actionId)) {
+        await tx.display.bindAction(scope, action.actionId, checked);
+        const operation = await tx.operations.get(action.recoveryEpoch, action.operationIdentity.operationId);
+        if (operation) await tx.operations.updateDelivery(action.recoveryEpoch, action.operationIdentity.operationId, { ...operation.result,
+          action: { kind: 'receipt', receipt: checked }, receipt: { ...operation.result.receipt, outcome: { kind: ['pending', 'uncertain'].includes(checked.state.kind) ? 'pending' : 'committed' } } });
+      }
+      return result;
     });
   }
   if (reserved.action.result && !['pending', 'uncertain'].includes(reserved.action.result.state.kind)) return reserved.result;

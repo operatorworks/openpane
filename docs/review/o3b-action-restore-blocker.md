@@ -1,6 +1,6 @@
 # O3b stop: action admission can be rolled back independently of its effect
 
-Status: stopped during S3 qualification, before local caller migration.
+Status: ownership decision implemented; original reproduction and retained-journal variants pass. Local caller migration remains a separate gate.
 Owner: OpenPane maintainer.
 
 This is the execution plan's **uncertain action replay** stop condition.
@@ -60,29 +60,50 @@ establish preservation of admissions newer than that snapshot. This fixture
 exposes that additional case; those earlier results must not be promoted to
 complete H5 action acceptance.
 
-## Exact unblock action
+## Maintainer decision and resolution
 
-Correct the retention/ownership contract for the published-control-to-original-
-command binding across UI rollback. Specify which retained authority owns the
-binding when UI SQL is older, missing, or reset, and how the service queries it
-before admitting a fresh-ID action for an already admitted publication/control.
-Possible designs include an independently retained admission index, or a stable
-publication/control command identity with authoritative receipt reconciliation.
-Any identity change must also specify actor/body conflicts and update the
-neutral core and service-wire result correlation together.
+The maintainer classifies the control-to-original-action/command binding as
+retained effect-admission state. The host owns `ui-action-admissions.json`
+alongside external authority, outside UI snapshots. Core command derivation and
+wire action identity remain unchanged. The journal keys controls by exact scope,
+surface, publication, component and surface revision, and independently indexes
+original action IDs across the profile.
 
-The fix must retain scope, terminal/run/visibility and epoch fences; it cannot
-silently re-stamp old requests or use a fresh command ID to resolve uncertainty.
-Do not solve it by deleting a restored surface, clearing retained conversation
-state, weakening the test, adding a feature flag, or importing Crew/Postgres.
+`ShellActionJournalPort` exposes asynchronous action/control lookup and atomic,
+durable reserve. All calls require live owner admission; expired asynchronous
+callbacks refuse. The host uses the same owner lock and admission exclusion as
+authority transitions. Files are owner-only independent regular files, with
+ownership, link and mode checks identical to authority. Replace uses a new
+exclusive private file, file fsync, rename and parent-directory fsync. Missing,
+unsafe or invalid journals fail closed, including during maintenance.
 
-Close this fixture and add variants for a lost action reply, restart, compaction,
-changed body/actor, and unavailable/missing UI state. A receipt lookup must
-recover the original command or return an explicit safe refusal/uncertainty,
-with no second admission. Update public storage/conversation ports and their
-shared conformance before resuming S4. Keep the original signed publication
-and stale-epoch action/ACK rejection proofs.
+Before dispatch the service durably reserves the original control/action/command
+binding. SQL failure after that point intentionally leaves a retained uncertain
+admission. Retrying never dispatches another command, including with the original
+ID: it queries the authoritative receipt by the retained original command ID.
+A missing receipt returns `in-flight` naming the original action ID. A receipt
+returns the original result (`prior` for a fresh action ID). The retained row
+itself is immutable; receipts remain authoritative in the conversation store.
+Same action ID with changed identity/body/actor conflicts. Changed input or actor
+for a previously admitted control conflicts. Current visibility/scope/publication
+and recovery/request epoch checks remain in force; stale requests are not
+re-stamped. The conversation adapter still owns terminal/run admission fences.
 
-S4–S6 have not been implemented. The local host still uses its existing sole
-UiStore coordinator. The new service/SQLite authority fixtures are isolated;
-no second coordinator has been installed in the running host composition.
+Rows have no expiry and are never removed by UI reset, restore, receipt or
+selection compaction. The reference journal has a 64 MiB file capacity; new
+admissions refuse at capacity rather than evict old bindings. This is a safety
+bound, not a retention deadline. A future adapter must preserve both uniqueness
+indexes and durability under its authority exclusion. The public runner-neutral
+`/conformance` entry qualifies original replay, both collision indexes and
+restart retention.
+
+The enabled original reproduction now passes, with variants for lost action
+reply, owner restart, compaction, changed body/actor and missing UI SQL followed
+by explicit restore. A separate fault fixture rolls SQL back after the retained
+write and proves unresolved same/fresh-ID retries never call submit. Missing or
+unsafe journal startup refuses. These are public-service/SQLite/retained-file
+fixtures with independent conversation receipts; no provider effect is claimed.
+
+The local host still uses the old UiStore until S4 caller migration. Passing
+these isolated fixtures does not claim integrated H5 client draft/attachment,
+transport, actual paint or native acceptance.

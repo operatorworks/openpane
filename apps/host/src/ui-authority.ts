@@ -2,12 +2,13 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { generateKeyPairSync, createPrivateKey, createPublicKey, randomUUID, sign } from 'node:crypto';
 import { closeSync, constants, copyFileSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { canonicalJson } from '@openpane/core';
+import { canonicalJson, parseCommand } from '@openpane/core';
+import { a2uiCommandId } from '@openpane/core/a2ui';
 import type { UiProfileIdentity } from '@openpane/core';
 import { count, hex, identifier, record } from '@openpane/core/decode';
 import { sha256, verifyUiRevision } from '@openpane/shell';
 import type { AuthorityEpochPort } from '@openpane/shell';
-import type { SelectionSigningPort, ShellAdmissionPort, ShellRecoveryAdmissionPort, ShellRecoveryMarker, ShellStore } from '@openpane/shell-server';
+import type { SelectionSigningPort, ShellAdmissionPort, ShellRecoveryAdmissionPort, ShellRecoveryMarker, ShellStore, ShellActionJournalPort, ShellActionAdmission } from '@openpane/shell-server';
 import { createSqliteShellStore } from '@openpane/shell-server/sqlite';
 
 interface AuthorityRecord {
@@ -45,9 +46,10 @@ export function openUiAuthority(directory: string, installationId: string, purpo
   owned(directory, true);
   identifier(installationId, 200);
   const authorityPath = join(directory, 'ui-authority.json'), keyPath = join(directory, 'ui-selection-key.pem'), databasePath = join(directory, 'ui.sqlite'), stageDirectory = join(directory, 'ui-restore-staging');
+  const journalPath = join(directory, 'ui-action-admissions.json');
   const instanceId = randomUUID();
   let store: ShellStore | undefined, closed = false, tail: Promise<unknown> = Promise.resolve();
-  const admissionScope = new AsyncLocalStorage<'active' | 'recovery'>();
+  const admissionScope = new AsyncLocalStorage<{ mode: 'active' | 'recovery'; active: boolean }>();
   const persist = (value: AuthorityRecord) => {
     const temporary = join(directory, 'ui-authority-' + randomUUID() + '.tmp');
     try { writeFileSync(temporary, canonicalJson(value), { mode: 0o600, flag: 'wx' }); durableFile(temporary); renameSync(temporary, authorityPath); durableDirectory(directory); }
@@ -62,6 +64,9 @@ export function openUiAuthority(directory: string, installationId: string, purpo
     owned(keyPath);
     const privateKey = createPrivateKey(readFileSync(keyPath)), publicKey = createPublicKey(privateKey).export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex');
     const profile = { installationId, profileId: randomUUID() };
+    if (existsSync(journalPath)) throw new Error('Retained action admissions exist without authority');
+    writeFileSync(journalPath, canonicalJson({ version: 1, profile, rows: [] }), { mode: 0o600, flag: 'wx' });
+    durableFile(journalPath); durableDirectory(directory);
     persist({ version: 1, profile, recoveryEpoch: 1, selectionPublicKey: publicKey, instanceId, phase: 'initializing', completed: null,
       marker: { profile, targetRecoveryEpoch: 1, restoreId: randomUUID(), targetSnapshotDigest: sha256('OpenPane empty UI schema 3'), stagedTargetReference: 'initial', phase: 'initializing' } });
   }
@@ -76,18 +81,19 @@ export function openUiAuthority(directory: string, installationId: string, purpo
   initial = { ...initial, instanceId }; persist(initial);
   const profile = initial.profile;
   function assertAdmission(input: UiProfileIdentity): void {
-    if (!admissionScope.getStore() || closed || input.installationId !== profile.installationId || input.profileId !== profile.profileId) throw new Error('UI admission is required');
+    if (!admissionScope.getStore()?.active || closed || input.installationId !== profile.installationId || input.profileId !== profile.profileId) throw new Error('UI admission is required');
   }
   async function exclusive<T>(mode: 'active' | 'recovery', callback: () => Promise<T>): Promise<T> {
     if (admissionScope.getStore()) throw new Error('Nested UI admission');
     if (closed) throw new Error('UI authority is closed');
     const previous = tail; let release!: () => void;
     tail = new Promise<void>(resolve => { release = resolve; }); await previous;
-    try { return await admissionScope.run(mode, callback); } finally { release(); }
+    const scope = { mode, active: true };
+    try { return await admissionScope.run(scope, callback); } finally { scope.active = false; release(); }
   }
   const authority: AuthorityEpochPort = { async observeOwnership(input) {
     assertAdmission(input); const current = read();
-    if (admissionScope.getStore() !== 'active' || current.phase !== 'active' || current.instanceId !== instanceId || current.selectionPublicKey !== publicKey || canonicalJson(current.profile) !== canonicalJson(profile)) throw new Error('UI authority is unavailable');
+    if (admissionScope.getStore()?.mode !== 'active' || current.phase !== 'active' || current.instanceId !== instanceId || current.selectionPublicKey !== publicKey || canonicalJson(current.profile) !== canonicalJson(profile)) throw new Error('UI authority is unavailable');
     return { recoveryEpoch: current.recoveryEpoch };
   } };
   const admission: ShellAdmissionPort = { run: (input, callback) => exclusive('active', async () => { await authority.observeOwnership(input); return callback(); }) };
@@ -109,6 +115,47 @@ export function openUiAuthority(directory: string, installationId: string, purpo
     }),
   };
   const signer: SelectionSigningPort = { publicKey, sign(bytes) { assertAdmission(profile); return sign(null, bytes, privateKey).toString('hex'); } };
+  // Immutable reservations are never pruned with UI receipts. The bounded file
+  // refuses new admissions at capacity; it never forgets old effects.
+  const journalLimit = 64 * 1024 * 1024;
+  function readJournal(): ShellActionAdmission[] {
+    owned(journalPath);
+    if (lstatSync(journalPath).size > journalLimit) throw new Error('Retained action journal capacity exceeded');
+    const value = record(JSON.parse(readFileSync(journalPath, 'utf8')), ['version', 'profile', 'rows']);
+    if (value.version !== 1 || canonicalJson(value.profile) !== canonicalJson(profile) || !Array.isArray(value.rows)) throw new Error('Invalid retained action journal');
+    const rows = value.rows as ShellActionAdmission[];
+    const actions = new Set<string>(), controls = new Set<string>();
+    for (const row of rows) {
+      record(row, ['control', 'action', 'semanticDigest']);
+      record(row.control, ['scope', 'surfaceId', 'publicationId', 'componentId', 'surfaceRevision']);
+      identifier(row.control.publicationId, 200); identifier(row.control.surfaceId, 200); identifier(row.control.componentId, 200); count(row.control.surfaceRevision);
+      identifier(row.action.actionId, 200); identifier(row.action.actor, 200); hex(row.semanticDigest, 64); hex(row.action.digest, 64);
+      const command = parseCommand(row.action.command);
+      if (command.clientCommandId !== a2uiCommandId(row.action.actionId) || canonicalJson(command.scope) !== canonicalJson(row.control.scope) || row.action.surfaceId !== row.control.surfaceId || row.action.componentId !== row.control.componentId || row.action.revision !== row.control.surfaceRevision || canonicalJson(row.action.scope) !== canonicalJson(row.control.scope) || row.action.operationIdentity.installationId !== profile.installationId || row.action.operationIdentity.profileId !== profile.profileId) throw new Error('Invalid retained action binding');
+      const control = canonicalJson(row.control);
+      if (actions.has(row.action.actionId) || controls.has(control)) throw new Error('Duplicate retained action binding');
+      actions.add(row.action.actionId); controls.add(control);
+    }
+    return rows;
+  }
+  readJournal(); // Missing or unsafe retained state always fails closed.
+  const actionJournal: ShellActionJournalPort = {
+    async action(input, actionId) { assertAdmission(input); return readJournal().find(row => row.action.actionId === actionId) ?? null; },
+    async control(input, control) { assertAdmission(input); return readJournal().find(row => canonicalJson(row.control) === canonicalJson(control)) ?? null; },
+    async reserve(input, row) {
+      assertAdmission(input); await authority.observeOwnership(input);
+      const rows = readJournal(), prior = rows.find(item => item.action.actionId === row.action.actionId || canonicalJson(item.control) === canonicalJson(row.control));
+      if (prior) return { row: prior, inserted: false };
+      const encoded = canonicalJson({ version: 1, profile, rows: [...rows, row] });
+      if (Buffer.byteLength(encoded) > journalLimit) throw new Error('Retained action journal full; admission refused');
+      const temporary = join(directory, 'ui-admissions-' + randomUUID() + '.tmp');
+      try {
+        writeFileSync(temporary, encoded, { mode: 0o600, flag: 'wx' }); durableFile(temporary);
+        owned(journalPath); renameSync(temporary, journalPath); durableDirectory(directory);
+      } finally { if (existsSync(temporary)) unlinkSync(temporary); }
+      return { row: structuredClone(row), inserted: true };
+    },
+  };
   async function prepareDatabase(): Promise<void> {
     if (store) throw new Error('Database is already attached');
     await exclusive('recovery', async () => {
@@ -164,7 +211,7 @@ export function openUiAuthority(directory: string, installationId: string, purpo
       checkpoint('authority-advanced');
     });
   }
-  return { profile, authority, admission, recoveryAdmission, signer, assertAdmission, prepareDatabase, beginRestore,
+  return { profile, authority, admission, recoveryAdmission, actionJournal, signer, assertAdmission, prepareDatabase, beginRestore,
     attachStore(value: ShellStore) { if (store) throw new Error('UI database already attached'); store = value; },
     async close() { await tail; closed = true; } };
 }

@@ -22,6 +22,29 @@ export interface ShellPaintRequest { readonly context: ShellContext; readonly do
 export interface ShellPlacementRequest { readonly context: ShellContext; readonly documentId: string; readonly incarnation: string; readonly operationId: string; readonly transitionId: string }
 export interface ShellDisplayRequest { readonly identity: UiOperationIdentity; readonly scope: ConversationScope; readonly expectedRevision: number; readonly operations: readonly import('@openpane/core/a2ui').A2uiMessage[] }
 export interface ShellActionRequest { readonly identity: UiActionIdentity; readonly componentId: string; readonly value: string | undefined; readonly documentId: string; readonly incarnation: string; readonly subscriptionId: string }
+/** Retained effect admission, outside restorable UI state. Calls require the
+ * same active-owner admission as SQL. reserve is atomic across both indexes,
+ * durable before returning, and never overwrites or evicts an existing row.
+ * A duplicate action ID is returned even if its control/body differs, so the
+ * service can report a conflict. Capacity exhaustion must refuse, never evict.
+ */
+export interface ShellControlIdentity {
+  readonly scope: ConversationScope;
+  readonly surfaceId: string;
+  readonly publicationId: string;
+  readonly componentId: string;
+  readonly surfaceRevision: number;
+}
+export interface ShellActionAdmission {
+  readonly control: ShellControlIdentity;
+  readonly action: import('./display/storage.js').DisplayActionRow;
+  readonly semanticDigest: string;
+}
+export interface ShellActionJournalPort {
+  control(profile: UiProfileIdentity, control: ShellControlIdentity): Promise<ShellActionAdmission | null>;
+  action(profile: UiProfileIdentity, actionId: string): Promise<ShellActionAdmission | null>;
+  reserve(profile: UiProfileIdentity, row: ShellActionAdmission): Promise<{ readonly row: ShellActionAdmission; readonly inserted: boolean }>;
+}
 export interface ShellConversationPort {
   receipt(commandId: string): Promise<Receipt | null>;
   submit(command: ClientCommand, admission: { readonly withAdmission: <T>(admit: () => T) => Promise<T> }): Promise<SubmitResult>;
@@ -77,6 +100,7 @@ export interface ShellServerOptions {
   readonly authority: AuthorityEpochPort;
   readonly admission: ShellAdmissionPort;
   readonly recoveryAdmission: ShellRecoveryAdmissionPort;
+  readonly actionJournal: ShellActionJournalPort;
   readonly signer: SelectionSigningPort;
   readonly releasePublicKey: string;
   readonly build: ShellBuildPort;

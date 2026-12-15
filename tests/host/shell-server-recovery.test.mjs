@@ -17,7 +17,7 @@ import { create, scope as inputScope, update } from '../a2ui/transport-fixture.m
 const scope = { ...inputScope, hostId: 'fixture' };
 function key() { const keys = generateKeyPairSync('ed25519'); return { publicKey: keys.publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex'), sign: bytes => sign(null, bytes, keys.privateKey).toString('hex') }; }
 async function fixture(t) {
-  const directory = await mkdtemp(join(tmpdir(), 'o3b-')), releaseKey = key(); let server, authority, owner, store, checkpoint = () => {};
+  const directory = await mkdtemp(join(tmpdir(), 'o3b-')), releaseKey = key(); let server, authority, owner, store, actor = 'fixture-actor', checkpoint = () => {};
   const path = join(directory, 'ui.sqlite');
   const close = async () => { if (server) { await server.close(); server = undefined; store = undefined; } else if (store) { await store.close(); store = undefined; } if (authority) { await authority.close(); authority = undefined; } owner?.close(); owner = undefined; };
   async function open(purpose = 'startup') {
@@ -26,15 +26,17 @@ async function fixture(t) {
       authority = openUiAuthority(directory, 'fixture', purpose, phase => checkpoint(phase)); await authority.prepareDatabase();
       store = createSqliteShellStore(path, authority.assertAdmission); authority.attachStore(store);
       const profile = authority.profile, loader = createTrustedLoader({ ...profile, releasePublicKey: releaseKey.publicKey, selectionPublicKey: authority.signer.publicKey, parseExperienceBundle });
-      server = await createShellService({ profile, store, authority: authority.authority, admission: authority.admission, recoveryAdmission: authority.recoveryAdmission, signer: authority.signer,
-        releasePublicKey: releaseKey.publicKey, builtin: candidate(releaseKey), build: { async build() { return candidate(releaseKey); } }, source: { async read() { throw new Error('No source'); } }, authorization: { async authorize() {}, async actionActor() { return 'fixture-actor'; } }, clock: { now: () => 1000 }, verifyContext: input => loader.context(input),
+      server = await createShellService({ profile, store, authority: authority.authority, admission: authority.admission, recoveryAdmission: authority.recoveryAdmission, actionJournal: authority.actionJournal, signer: authority.signer,
+        releasePublicKey: releaseKey.publicKey, builtin: candidate(releaseKey), build: { async build() { return candidate(releaseKey); } }, source: { async read() { throw new Error('No source'); } }, authorization: { async authorize() {}, async actionActor() { return actor; } }, clock: { now: () => 1000 }, verifyContext: input => loader.context(input),
         limits: { operations: 4096, metadataBytes: 32 * 1024 * 1024, historyBytes: 32 * 1024 * 1024, contentBytes: 32 * 1024 * 1024, contents: 256, cohort: 32, outbox: 64, presence: 64, pins: 1024 } });
       return { profile, service: server.service, loader };
     } catch (error) { await close(); throw error; }
   }
   t.after(async () => { await close(); await rm(directory, { recursive: true, force: true }); });
   const initial = await open();
-  return { directory, path, ...initial, close, open, candidate: () => candidate(releaseKey), failAt(phase) { checkpoint = point => { if (point === phase) throw new Error('Injected crash ' + point); }; },
+  return { directory, path, ...initial, close, open, setActor(value) { actor = value; },
+    retained: actionId => authority.admission.run(authority.profile, () => authority.actionJournal.action(authority.profile, actionId)),
+    candidate: () => candidate(releaseKey), failAt(phase) { checkpoint = point => { if (point === phase) throw new Error('Injected crash ' + point); }; },
     identity: context => ({ installationId: initial.profile.installationId, profileId: initial.profile.profileId, recoveryEpoch: context.revision.recoveryEpoch, operationId: `1:${randomUUID()}` }),
     async restore(reference, restoreId = randomUUID()) {
       await close(); owner = ownDirectory(directory); authority = openUiAuthority(directory, 'fixture', 'maintenance', phase => checkpoint(phase));
@@ -139,7 +141,7 @@ test('SQLite preserves ordinary display JSON whose fields resemble the binary co
   const publication = await f.service.latestDisplay(f.profile, scope, receipt.surfaceId);
   assert.deepEqual(publication.event.content.a2ui_operations[0].createSurface.dataModel.binaryLike, { shellBytes: 'ordinary text' });
 });
-test('restoring a snapshot from before action admission cannot dispatch the same published control twice', async t => {
+for (const variant of ['restore', 'lost reply', 'restart', 'compaction', 'changed body and actor', 'missing UI']) test(`restoring a snapshot from before action admission cannot dispatch the same published control twice: ${variant}`, async t => {
   const f = await fixture(t), before = await f.service.context(f.profile);
   const publication = await f.service.publishDisplay({ identity: f.identity(before), scope, expectedRevision: 0, operations: [create()] });
   const snapshot = join(f.directory, 'before-action.sqlite');
@@ -155,6 +157,7 @@ test('restoring a snapshot from before action admission cannot dispatch the same
         if (existing) return { kind: 'receipt', receipt: JSON.parse(existing.value) };
         const receipt = { scope, clientCommandId: command.clientCommandId, hostOperationId: randomUUID(), sequence: 1, state: { kind: 'pending' } };
         retained.prepare('INSERT INTO receipts VALUES (?,?)').run(command.clientCommandId, JSON.stringify(receipt));
+        if (variant === 'lost reply') throw new Error('Lost action reply');
         return { kind: 'receipt', receipt };
       });
     },
@@ -168,14 +171,85 @@ test('restoring a snapshot from before action admission cannot dispatch the same
   const live = await f.open();
   await live.service.present(presence(before, 'original'));
   const original = request(before, 1, 'original');
-  await live.service.action(original, conversation);
+  if (variant === 'lost reply') await assert.rejects(live.service.action(original, conversation), /Lost action reply/);
+  else await live.service.action(original, conversation);
+  if (variant === 'restart') { await f.close(); await f.open(); }
+  if (variant === 'compaction') await live.service.compact({ profile: f.profile, expectedRequestEpoch: 1, abandonWaits: true });
+  if (variant === 'missing UI') {
+    await f.close(); await unlink(f.path); await assert.rejects(f.open(), /no database/);
+  }
   assert.equal(retained.prepare('SELECT count(*) AS count FROM receipts').get().count, 1);
   const restored = await f.restore(snapshot), current = await restored.service.context(f.profile);
   assert.equal(current.revision.recoveryEpoch, before.revision.recoveryEpoch + 1);
   assert.equal((await restored.service.latestDisplay(f.profile, scope, publication.surfaceId)).publicationId, publication.publicationId);
   await assert.rejects(restored.service.action(original, conversation), error => error.reason === 'stale');
   await restored.service.present(presence(current, 'restored'));
-  await restored.service.action(request(current, 2, 'restored'), conversation);
+  const retry = request(current, 2, 'restored');
+  if (variant === 'changed body and actor') {
+    await assert.rejects(restored.service.action({ ...retry, value: 'Changed' }, conversation), error => error.reason === 'conflict');
+    f.setActor('different-actor');
+    await assert.rejects(restored.service.action(retry, conversation), error => error.reason === 'conflict');
+    f.setActor('fixture-actor');
+    await assert.rejects(restored.service.action({ ...retry, identity: { ...retry.identity, actionId: original.identity.actionId } }, conversation), error => error.reason === 'conflict');
+  }
+  const reconciled = await restored.service.action(retry, conversation);
+  assert.equal(reconciled.action.kind, 'prior');
+  assert.equal(reconciled.action.requestId, original.identity.actionId);
+  assert.equal(reconciled.action.result.receipt.clientCommandId, (await f.retained(original.identity.actionId)).action.command.clientCommandId);
   assert.equal(retained.prepare('SELECT count(*) AS count FROM receipts').get().count, 1,
     'The original published control already admitted a command; restoring UI SQL must not permit a second command identity');
+});
+test('retained journal public conformance survives owner restart independently of SQL', async t => {
+  const { runActionJournalConformance } = await import('@openpane/shell-server/conformance');
+  const directory = await mkdtemp(join(tmpdir(), 'o3b-journal-'));
+  let owner = ownDirectory(directory), authority = openUiAuthority(directory, 'fixture');
+  // Initialize only the authority's SQL baseline through the public factory.
+  const releaseKey = key();
+  const open = async () => {
+    await authority.prepareDatabase();
+    const store = createSqliteShellStore(join(directory, 'ui.sqlite'), authority.assertAdmission); authority.attachStore(store);
+    const loader = createTrustedLoader({ ...authority.profile, releasePublicKey: releaseKey.publicKey, selectionPublicKey: authority.signer.publicKey, parseExperienceBundle });
+    return createShellService({ profile: authority.profile, store, authority: authority.authority, admission: authority.admission, recoveryAdmission: authority.recoveryAdmission, actionJournal: authority.actionJournal,
+      signer: authority.signer, releasePublicKey: releaseKey.publicKey, builtin: candidate(releaseKey), build: { async build() { return candidate(releaseKey); } }, source: { async read() { throw new Error('No source'); } },
+      authorization: { async authorize() {}, async actionActor() { return 'actor'; } }, clock: { now: () => 1000 }, verifyContext: value => loader.context(value),
+      limits: { operations: 4096, metadataBytes: 32 * 1024 * 1024, historyBytes: 32 * 1024 * 1024, contentBytes: 32 * 1024 * 1024, contents: 256, cohort: 32, outbox: 64, presence: 64, pins: 1024 } });
+  };
+  let server = await open();
+  t.after(async () => { await server.close(); await authority.close(); owner.close(); await rm(directory, { recursive: true, force: true }); });
+  const { a2uiCommandId } = await import('@openpane/core/a2ui');
+  const profile = authority.profile, actionId = randomUUID();
+  const row = { control: { scope, surfaceId: 'survey', publicationId: randomUUID(), componentId: 'submit', surfaceRevision: 1 }, semanticDigest: 'a'.repeat(64),
+    action: { operationIdentity: { ...profile, recoveryEpoch: 1, operationId: `1:${randomUUID()}` }, recoveryEpoch: 1, scope, actionId, surfaceId: 'survey', componentId: 'submit', revision: 1, actor: 'actor', digest: 'b'.repeat(64),
+      command: { version: 1, scope, clientCommandId: a2uiCommandId(actionId), body: { kind: 'send', text: 'fixture' } }, result: null, bytes: 4096, createdAt: 1000 } };
+  await runActionJournalConformance({ profile, admission: authority.admission, journal: authority.actionJournal, async reopen() {
+    await server.close(); await authority.close(); owner.close(); owner = ownDirectory(directory); authority = openUiAuthority(directory, 'fixture'); server = await open();
+    return { admission: authority.admission, journal: authority.actionJournal };
+  } }, row);
+  await assert.rejects(authority.actionJournal.action(profile, actionId), /admission/);
+  let escaped;
+  await authority.admission.run(profile, async () => { escaped = new Promise(resolve => setTimeout(() => resolve(authority.actionJournal.reserve(profile, row)), 10)); });
+  await assert.rejects(escaped, /admission/);
+});
+test('missing or unsafe retained journal refuses startup without replacement', async t => {
+  const f = await fixture(t); await f.close();
+  const path = join(f.directory, 'ui-action-admissions.json'), bytes = await readFile(path);
+  await unlink(path); await assert.rejects(f.open());
+  await writeFile(path, bytes, { mode: 0o644 }); await assert.rejects(f.open(), /private owned storage/);
+});
+test('offline CLI restore uses exclusive ownership and retains journal outside restored SQL', async t => {
+  const { restoreUiOffline } = await import('../../apps/host/build/tsc/ui-maintenance.js');
+  const f = await fixture(t), context = await f.service.context(f.profile);
+  await f.service.publishDisplay({ identity: f.identity(context), scope, expectedRevision: 0, operations: [create()] });
+  const snapshot = join(f.directory, 'offline-target.sqlite'); await f.close(); await copyFile(f.path, snapshot);
+  const db = new DatabaseSync(join(f.directory, 'host.sqlite'));
+  try { db.exec('CREATE TABLE service_identity(singleton INTEGER PRIMARY KEY, host TEXT NOT NULL)'); db.prepare('INSERT INTO service_identity VALUES(1,?)').run('fixture'); } finally { db.close(); }
+  const input = { directory: f.directory, assetsDirectory: new URL('../../apps/desktop/web-dist-browser/', import.meta.url).pathname, snapshot, restoreId: randomUUID() };
+  const owner = ownDirectory(f.directory);
+  try { await assert.rejects(restoreUiOffline(input), /Another host/); } finally { owner.close(); }
+  const journal = await readFile(join(f.directory, 'ui-action-admissions.json'));
+  const restored = await restoreUiOffline(input);
+  assert.equal(restored.context.revision.recoveryEpoch, 2);
+  assert.deepEqual(await readFile(join(f.directory, 'ui-action-admissions.json')), journal);
+  // A retry of the completed restore must not advance a second time.
+  assert.deepEqual(await restoreUiOffline(input), restored);
 });
