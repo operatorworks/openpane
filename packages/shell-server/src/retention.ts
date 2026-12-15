@@ -1,6 +1,6 @@
 import type { ShellPruneRequest, ShellServerOptions, ShellOperationResult } from './contracts.js';
 import type { ShellProfileRow, ShellTransaction } from './storage.js';
-import { ShellRefusal } from './errors.js';
+import { ShellRefusal, ShellUnavailable } from './errors.js';
 import { bytes, digest } from './requests.js';
 import { capacity, replay } from './selection.js';
 
@@ -22,14 +22,21 @@ export async function prune(tx: ShellTransaction, row: ShellProfileRow, options:
   }
   // Traverse all dependency roots before asking the adapter to enumerate candidates.
   const queue = [...protectedHashes];
+  let damagedProtectedRoot = false;
   for (let index = 0; index < queue.length; index++) {
     if (queue.length > options.limits.contents + options.limits.pins) throw new ShellRefusal('limit', 'Dependency graph exceeds limit');
-    const content = await tx.content.get(queue[index]!);
+    let content;
+    try { content = await tx.content.get(queue[index]!); }
+    catch (error) {
+      if (!(error instanceof SyntaxError || error instanceof ShellUnavailable && /Stored content bytes/.test(error.message))) throw error;
+      // Unknown dependencies of a still-pinned damaged root cannot be deleted.
+      damagedProtectedRoot = true; continue;
+    }
     for (const hash of content?.dependencies ?? []) if (!protectedHashes.has(hash)) { protectedHashes.add(hash); queue.push(hash); }
   }
   const candidates = await tx.content.listUnreferenced([], options.limits.contents + 1);
   if (candidates.length > options.limits.contents) throw new ShellRefusal('limit', 'Content enumeration exceeds limit');
-  const removed = candidates.filter(content => content.kind === 'experience').slice(request.keep).filter(content => !protectedHashes.has(content.hash)).map(content => content.hash);
+  const removed = damagedProtectedRoot ? [] : candidates.filter(content => content.kind === 'experience').slice(request.keep).filter(content => !protectedHashes.has(content.hash)).map(content => content.hash);
   const result: ShellOperationResult = { receipt: { identity: request.identity, sequence: row.context.revision.sequence, outcome: { kind: 'committed' } }, requestDigest, context: row.context, delivery: null, action: null, removed };
   const reservedBytes = bytes(result);
   await capacity(tx, options, reservedBytes);

@@ -108,3 +108,15 @@ for (const point of ['signer', 'profile', 'outbox', 'commit']) test(`startup fal
   await fixture.restart();
   assert.deepEqual(await fixture.service.readUiState(fixture.profile), recovered);
 });
+
+test('FIX1 startup fallback settles old operation and prune tolerates corrupt row',async t=>{
+ const keys=await serviceFixture();t.after(()=>keys.close());const directory=await mkdtemp(join(tmpdir(),'fix1-content-'));
+ const input={directory,installationId:'fixture',fixed:{candidate:keys.candidate(),releasePublicKey:keys.options.releasePublicKey},authorization:{async authorize(){},async actionActor(){return 'owner';}}};
+ let shell=await openUiShell(input);t.after(async()=>{await shell.close();await rm(directory,{recursive:true,force:true});});
+ const pres=keys.presence();pres.profile=shell.profile;pres.context.profileId=shell.profile.profileId;await shell.service.present(pres);
+ const bundle=experienceBundle({id:'fix1'}), identity={...shell.profile,recoveryEpoch:1,operationId:`1:${randomUUID()}`};
+ await shell.service.select({identity,expectedSequence:0,candidate:keys.candidate(bundle)});await shell.close();
+ const db=new DatabaseSync(join(directory,'ui.sqlite'));db.prepare('UPDATE shell_content SET value=? WHERE id=?').run('{invalid',bundle.digest);db.close();
+ shell=await openUiShell(input); const status=await shell.service.status(identity);assert.equal(status.receipt.outcome.kind,'committed');assert.equal(status.delivery.participants[0].visual.kind,'superseded');
+ await shell.service.prune({identity:{...identity,operationId:`1:${randomUUID()}`},keep:0});
+});

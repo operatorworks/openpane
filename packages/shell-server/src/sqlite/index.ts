@@ -145,7 +145,15 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
             }
           }, 0) };
         },
-          async listUnreferenced(protectedHashes, limit) { return (await list('shell_content')).filter(row => !protectedHashes.includes(row.hash)).sort((a, b) => b.createdAt - a.createdAt || a.hash.localeCompare(b.hash)).slice(0, limit); },
+          async listUnreferenced(protectedHashes, limit) { return db.prepare('SELECT id,value FROM shell_content WHERE profile=?').all(key).map(raw => {
+            try { return decode('shell_content', String(raw.value)); }
+            catch (error) {
+              if (!(error instanceof SyntaxError || error instanceof ShellUnavailable && /Stored content bytes/.test(error.message))) throw error;
+              // The independent primary key is sufficient to remove damaged,
+              // unreferenced content. Protected roots are filtered by the owner.
+              return { hash: String(raw.id), kind: 'experience' as const, bytes: new Uint8Array(), dependencies: [], createdAt: 0 };
+            }
+          }).filter(row => !protectedHashes.includes(row.hash)).sort((a, b) => b.createdAt - a.createdAt || a.hash.localeCompare(b.hash)).slice(0, limit); },
           putVerified: row => put('shell_content', row.hash, row), remove: hash => remove('shell_content', hash) },
         operations: { get: (epoch, id) => get('shell_operations', canonicalJson([epoch, id])),
           async list(epoch, limit) { return (await list('shell_operations')).filter(row => row.identity.recoveryEpoch === epoch).slice(0, limit); },

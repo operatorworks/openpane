@@ -6,7 +6,7 @@ import type { ShellProfileRow, ShellTransaction, ShellVerifiedCandidate } from '
 import { ShellRefusal, ShellUnavailable } from './errors.js';
 import { next } from './requests.js';
 import { saveContent, signedContext } from './selection.js';
-import { fence } from './delivery.js';
+import { fence, updateDelivery } from './delivery.js';
 
 /** Content damage is repairable; database/admission failures still abort startup.
  * Check every root and its bounded dependency closure before publishing state. */
@@ -58,7 +58,10 @@ export async function validateStartupContent(tx: ShellTransaction, row: ShellPro
       : 'A missing or invalid experience reference (including unsupported versions) was restored to builtin. Reapply verified content to repair; saved conversations and surfaces are unchanged.' };
   if (!await tx.profile.compareAndSet(fence(row), updated)) throw new ShellRefusal('conflict', 'Startup content recovery selection changed');
   if (!selectedValid) {
-    await tx.deliveries.supersede(row.context.revision.recoveryEpoch, row.context.cursor.deliveryGeneration);
+    const older = await tx.deliveries.list(row.context.revision.recoveryEpoch, row.context.cursor.deliveryGeneration);
+    if (older.length) await updateDelivery(tx, updated, older.map(item => ({ ...item, participant: { ...item.participant,
+      visual: item.participant.visual.kind === 'pending' ? { kind: 'superseded' as const } : item.participant.visual,
+      placement: item.participant.placement.kind === 'pending' ? { kind: 'failed' as const, transitionId: item.participant.placement.transitionId, reason: 'Startup fallback superseded placement' } : item.participant.placement } })));
     await tx.outbox.append({ recoveryEpoch: context.revision.recoveryEpoch, position: context.cursor.position, kind: 'change', context });
   }
   return updated;

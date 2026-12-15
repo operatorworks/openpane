@@ -1,6 +1,6 @@
 import { canonicalJson } from '@openpane/core';
 import type { ExperienceBundle, UiProfileIdentity } from '@openpane/core';
-import { count } from '@openpane/core/decode';
+import { count, hex } from '@openpane/core/decode';
 import { parseAcknowledgement, verifyUiRevision } from '@openpane/shell';
 import type { ShellContext } from '@openpane/shell';
 import { parseExperienceBundle } from '@openpane/shell/experience';
@@ -21,6 +21,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
   if (builtin.experienceHash !== null) throw new TypeError('Builtin must not select an experience');
   for (const limit of Object.values(options.limits)) if (!Number.isSafeInteger(limit) || limit < 1) throw new TypeError('Invalid shell limit');
   let closed = false, watchers = 0;
+  const orphanPins = new Map<string, number>();
   const wakeups = new Set<() => void>();
   const wake = () => { for (const listener of wakeups) listener(); };
   async function current(tx: ShellSnapshot, profile: UiProfileIdentity): Promise<ShellProfileRow> {
@@ -87,6 +88,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
     row = await validateStartupContent(tx, row, builtin, options);
     const presence = await tx.presence.list(options.limits.presence + 1);
     if (presence.length > options.limits.presence) throw new ShellRefusal('limit', 'Presence capacity exceeded');
+    for (const pin of await tx.pins.list(options.limits.pins + 1)) orphanPins.set(pin.owner, options.clock.now() + presenceLifetime);
     for (const item of presence) await tx.presence.depart(item.documentId, item.incarnation);
     const deliveries = await tx.deliveries.list(row.context.revision.recoveryEpoch, row.context.cursor.deliveryGeneration);
     if (deliveries.length) await updateDelivery(tx, row, deliveries.map(item => ({ ...item, paint: null, participant: { ...item.participant,
@@ -94,7 +96,13 @@ export async function createShellService(options: ShellServerOptions): Promise<S
       placement: item.participant.placement.kind === 'pending' ? { kind: 'failed' as const, transitionId: item.participant.placement.transitionId, reason: 'Placement process departed before confirmation' } : item.participant.placement } })));
   });
   async function expire(tx: ShellTransaction, row: ShellProfileRow, retained = new Set<string>()): Promise<void> {
-    for (const session of await tx.presence.list(options.limits.presence + 1)) if (!retained.has(session.documentId) && options.clock.now() - session.seenAt > presenceLifetime) await depart(tx, row, session.documentId, session.incarnation);
+    const sessions = await tx.presence.list(options.limits.presence + 1);
+    for (const pin of await tx.pins.list(options.limits.pins + 1)) {
+      const deadline = orphanPins.get(pin.owner);
+      const returned = sessions.some(session => pin.owner.startsWith(digest([session.documentId]) + ':'));
+      if (deadline !== undefined && !returned && options.clock.now() > deadline) await tx.pins.release(pin.owner, pin.hash);
+    }
+    for (const session of sessions) if (!retained.has(session.documentId) && options.clock.now() - session.seenAt > presenceLifetime) await depart(tx, row, session.documentId, session.incarnation);
   }
   async function present(tx: ShellTransaction, row: ShellProfileRow, request: ShellPresenceRequest): Promise<void> {
     if (request.recoveryEpoch !== row.context.revision.recoveryEpoch || request.context.hostId !== row.profile.installationId || request.context.profileId !== row.profile.profileId || request.context.documentIncarnation !== request.incarnation) throw new ShellRefusal('stale', 'Presence identity changed');

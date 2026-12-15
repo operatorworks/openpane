@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { serviceFixture } from '../support/shell-server.mjs';
@@ -140,4 +141,10 @@ test('exported service conformance passes the async adapter and rejects dropped 
     const run = () => runShellServiceConformance({ profile: f.profile, service: f.service, candidate: f.candidate(), identity: f.identity, async reopen() { await f.restart(); return f.service; } });
     if (broken) await assert.rejects(run(), /conformance failed/); else await run();
   }
+});
+
+test('FIX1 prior process pins expire after restart',async t=>{
+ const f=await serviceFixture();t.after(()=>f.close());await f.service.present(f.presence());await f.service.select({identity:f.identity(),expectedSequence:0,candidate:f.candidate()});
+ await f.restart();f.options.clock.now=()=>1000000;await f.service.prune({identity:f.identity(),keep:0});
+ assert.equal(f.state.values().next().value.pins.size,0);
 });
