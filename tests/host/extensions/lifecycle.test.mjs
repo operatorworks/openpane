@@ -251,24 +251,27 @@ test('artifact replacement without a packaged ABI retires the active generation 
 });
 
 test('failed provider shutdown still closes the independent UI store while retaining host ownership', async t => {
-  const { UiStore } = await import('../../../apps/host/build/tsc/ui-store.js');
-  const close = UiStore.prototype.close, closed = [];
-  t.mock.method(UiStore.prototype, 'close', function () { close.call(this); closed.push(this); });
+  const { UiService } = await import('../../../apps/host/build/tsc/ui-service.js');
+  const { DatabaseSync } = await import('node:sqlite');
+  const close = UiService.prototype.close, closed = [];
+  t.mock.method(UiService.prototype, 'close', async function () { await close.call(this); closed.push(this); });
   const configured = options(t), provider = entry(t, { dispose() { throw new Error(secret); } });
   const host = await startBrowserHost({ agentStartup: { kind:'recorded' }, ...configured, extensions: { kind:'transient',entries:[provider.value] } });
   await assert.rejects(host.close(), /Host shutdown failed/);
   assert.equal(closed.length, 1);
-  assert.throws(() => closed[0].db.prepare('SELECT 1'), /closed|not open/i);
+  const reopened = new DatabaseSync(join(configured.directory, 'ui.sqlite'));
+  try { reopened.exec('BEGIN EXCLUSIVE; ROLLBACK'); } finally { reopened.close(); }
   assert.throws(() => ownDirectory(configured.directory), /Another host owns/);
   await assert.rejects(host.close(), /Host shutdown failed/); assert.equal(closed.length, 1);
 });
 
 test('a drained UI socket cleanup error closes its store before releasing directory ownership', async t => {
-  const { UiStore } = await import('../../../apps/host/build/tsc/ui-store.js');
+  const { UiService } = await import('../../../apps/host/build/tsc/ui-service.js');
+  const { DatabaseSync } = await import('node:sqlite');
   const { requestUi } = await import('../../../apps/host/build/tsc/ui-control.js');
   const { mkdir, rename } = await import('node:fs/promises');
-  const close = UiStore.prototype.close, closed = [];
-  t.mock.method(UiStore.prototype, 'close', function () { close.call(this); closed.push(this); });
+  const close = UiService.prototype.close, closed = [];
+  t.mock.method(UiService.prototype, 'close', async function () { await close.call(this); closed.push(this); });
   const configured = options(t);
   const host = await startBrowserHost({ agentStartup: { kind: 'recorded' }, ...configured, extensions: { kind: 'transient', entries: [] } });
   const socket = join(configured.directory, 'ui.sock');
@@ -276,6 +279,7 @@ test('a drained UI socket cleanup error closes its store before releasing direct
   await rename(socket, join(configured.directory, 'drained.sock'));
   await mkdir(socket);
   await assert.rejects(host.close(), /Host shutdown failed/);
-  assert.equal(closed.length, 1); assert.throws(() => closed[0].db.prepare('SELECT 1'), /closed|not open/i);
+  assert.equal(closed.length, 1); const reopened = new DatabaseSync(join(configured.directory, 'ui.sqlite'));
+  try { reopened.exec('BEGIN EXCLUSIVE; ROLLBACK'); } finally { reopened.close(); }
   const released = ownDirectory(configured.directory); released.close();
 });
