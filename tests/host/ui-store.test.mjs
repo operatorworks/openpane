@@ -507,7 +507,7 @@ test('uppercase recovery receipts remain readable with the restore cohort limit'
   f.restart();
   assert.equal((await f.store.execute({ op: 'status', requestId })).receipt.participants.length, 33);
 });
-for (const failedFirst of [true, false]) test(`existing child failure settles regardless of relay order: failedFirst=${failedFirst}`, async t => {
+for (const variant of ['failure-first', 'relay-first', 'wrong-binding', 'wrong-context', 'hidden', 'unpainted']) test(`existing child failure settles with exact relay identity: ${variant}`, async t => {
   // Source-port probe: this regression now uses the extracted public owner
   // with real SQLite, not the test-only embedded coordinator.
   const keys = await serviceFixture(); t.after(() => keys.close());
@@ -520,9 +520,9 @@ for (const failedFirst of [true, false]) test(`existing child failure settles re
   const main = { hostId: 'host', profileId: initial.profileId, role: 'main', brokerInstance: 'browser', label: 'main', documentIncarnation: 'main', viewId: 'main' };
   const child = { ...main, role: 'chat', label: 'child', documentIncarnation: 'child', viewId: 'child', scope };
   await facade.present(initial.context, main, true, 1, true, null);
-  const relay = (sequence, placement = null) => shell.service.relay({ main: { profile: shell.profile, documentId: 'main', incarnation: 'main' },
+  const relay = (sequence, placement = null, overrides = {}) => shell.service.relay({ main: { profile: shell.profile, documentId: 'main', incarnation: 'main' },
     children: [{ profile: shell.profile, recoveryEpoch: initial.context.revision.recoveryEpoch, documentId: 'child', incarnation: 'child',
-      context: child, visible: true, presenceSequence: sequence, nativePlacement: false, display: null, placement }], departed: [] });
+      context: child, visible: true, presenceSequence: sequence, nativePlacement: false, display: null, placement, ...overrides }], departed: [] });
   await relay(1);
   const base = bundle('existing-child'), separate = createExperienceBundle({ ...base.manifest, presentation: { ...base.manifest.presentation, chats: 'separate' } }, null, []);
   const requestId = `1:${randomUUID()}`, selected = await facade.apply(initial.context, requestId, 0, separate), receipt = selected.delivery;
@@ -533,11 +533,22 @@ for (const failedFirst of [true, false]) test(`existing child failure settles re
   await shell.service.reservePlacement({ context: selected.context, documentId: 'main', incarnation: 'main', operationId: requestId, transitionId: transition.transitionId, target });
   const fail = () => facade.acknowledge(selected.context, 'child', 'failed');
   const ready = () => relay(2, { nativeTransitionId: 'native', bindingRevision: 2 });
-  if (failedFirst) { await fail(); await ready(); } else { await ready(); await fail(); }
+  if (variant === 'failure-first') { await fail(); await ready(); }
+  else if (variant === 'relay-first') { await ready(); await fail(); }
+  else if (variant === 'wrong-binding') { await fail(); await relay(2, { nativeTransitionId: 'other', bindingRevision: 2 }); }
+  else if (variant === 'wrong-context') {
+    await fail();
+    await assert.rejects(relay(2, { nativeTransitionId: 'native', bindingRevision: 2 }, { context: { ...child, viewId: 'other' } }), /conflicting presence/);
+  } else {
+    if (variant === 'hidden') await relay(2, null, { visible: false });
+    await assert.rejects(facade.acknowledge(selected.context, 'child', 'painted'), /Matching visible paint/);
+    await relay(3, { nativeTransitionId: 'native', bindingRevision: 2 }, { visible: variant !== 'hidden' });
+  }
   const status = await facade.status(selected.context, requestId);
-  assert.equal(status.delivery.participants.find(participant => participant.slot.kind === 'transition').visual.kind, 'failed');
+  const terminal = variant === 'failure-first' || variant === 'relay-first';
+  assert.equal(status.delivery.participants.find(participant => participant.slot.kind === 'transition').visual.kind, terminal ? 'failed' : 'pending');
   const { receiptStatus } = await import('@openpane/shell-server');
-  assert.equal(receiptStatus(status.delivery), 'partial');
+  assert.equal(receiptStatus(status.delivery), terminal ? 'partial' : 'pending');
 });
 
 test('display reads do not persist appearance state', async t => {

@@ -50,3 +50,20 @@ assertion, route this test back through UiStore or add a host coordinator.
 Resume the remaining direct caller/native fixture migration and delete the old
 embedded files only after the complete S4 gate passes. S5's complete shared
 conformance matrix and S6 integration/recovery proof remain outstanding.
+
+## Maintainer decision and resolution
+
+Preserve the original terminal result, rendered or failed, in either ordering.
+The public owner's relay now looks up the same operation's exact frozen document
+context before reconciling the reserved transition. Binding transition ID and
+revision, target scope/view/label, source broker/profile and document incarnation
+remain mandatory. A rendered result additionally requires current visible,
+matching paint; binding resolution alone cannot report rendering.
+
+The migrated regression runs both failure orderings and wrong-binding,
+wrong-context, hidden and unpainted controls against public service composition
+with disposable SQLite and retained authority. All six pass. Wrong context
+refuses the relay; wrong binding leaves placement unresolved; hidden/unpainted
+ACKs refuse and resolving their bindings leaves visual pending. No embedded
+owner, fabricated paint or host coordinator is involved. Remaining S4 migration
+and S5/S6 acceptance are separate gates.

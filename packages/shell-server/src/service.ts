@@ -187,9 +187,15 @@ export async function createShellService(options: ShellServerOptions): Promise<S
         if (child.placement) {
           const presence = (await tx.presence.get(child.documentId))!;
           const rows = await tx.deliveries.list(row.context.revision.recoveryEpoch, row.context.cursor.deliveryGeneration);
-          const acknowledged = rows.find(item => participantDocument(item.participant) === child.incarnation && item.participant.visual.kind === 'rendered')?.participant.visual;
           const updated = rows.map(item => {
             if (!resolvesPlacement(item, presence, child.placement!) || item.participant.slot.kind !== 'transition' || !item.participant.slot.target || presence.context.role !== 'chat') return item;
+            // Reconcile only this delivery's frozen document. A binding is not
+            // paint, and an incarnation alone is not a frozen window identity.
+            const acknowledged = rows.find(document => document.operationId === item.operationId &&
+              document.participant.slot.kind === 'document' &&
+              canonicalJson(document.participant.slot.context) === canonicalJson(presence.context) &&
+              (document.participant.visual.kind === 'failed' || document.participant.visual.kind === 'rendered' &&
+                presence.visible && presence.painted !== null && matchingContext(presence.painted, row.context)))?.participant.visual;
             return { ...item, participant: { ...item.participant, visual: acknowledged ?? item.participant.visual, slot: { ...item.participant.slot, resolved: presence.context },
               placement: { kind: 'ready' as const, transitionId: item.participant.slot.transitionId, bindingRevision: child.placement!.bindingRevision } } };
           });
