@@ -165,7 +165,7 @@ export class UiService {
         let remainingBytes: number = DISPLAY_PAGE_LIMITS.bytes, remainingItems: number = DISPLAY_PAGE_LIMITS.items;
         const count = request.children.length, offset = count ? this.relayOffset++ % count : 0;
         for (let index = 0; index < count; index++) {
-          const child = request.children[(index + offset) % count]!;
+          const childIndex = (index + offset) % count, child = request.children[childIndex]!;
           const snapshot = await this.snapshot(child.context.documentIncarnation);
           const display = child.display && child.visible ? await this.displayDelivery(relayed.context, child.display, { items: remainingItems, bytes: remainingBytes }) : null;
           if (display?.kind === 'page') {
@@ -173,7 +173,7 @@ export class UiService {
             const page = display.page;
             remainingItems -= page.kind === 'snapshot' ? page.publications.length : page.kind === 'changes' ? page.changes.length : 0;
           }
-          children.push({ incarnation: child.context.documentIncarnation, envelope: snapshot.envelope, display });
+          children[childIndex] = { incarnation: child.context.documentIncarnation, envelope: snapshot.envelope, display };
         }
         const latest = await this.shell.service.readUiState(this.shell.profile);
         return { context: latest.context, selection: this.selection(latest), children };

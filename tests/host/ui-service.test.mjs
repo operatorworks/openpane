@@ -79,4 +79,8 @@ test('FIX1 display failure remains scoped and relay budget is shared',async t=>{
  let total=0;f.facade.readDisplay=async(_c,s,limits)=>{assert.ok(limits.bytes<=512*1024-total);const text='x'.repeat(Math.max(0,limits.bytes-2000));total+=text.length;return {text,identity:s.identity};};
  const children=Array.from({length:4},(_,i)=>({context:{...window,role:'chat',scope:subscription.scope,label:'child'+i,documentIncarnation:'child'+i},visible:true,presenceSequence:1,display:{...subscription,subscriptionId:'sub'+i}}));
  const reply=await f.facade.execute({op:'relay',authority:ctx.context,main:window,children,departed:[]});assert.ok(Buffer.byteLength(JSON.stringify(reply))<1024*1024);
+ assert.deepEqual(reply.children.map(child=>child.incarnation),children.map(child=>child.context.documentIncarnation));
+ total=0;
+ const next=await f.facade.execute({op:'relay',authority:ctx.context,main:window,children:children.map(child=>({...child,presenceSequence:2})),departed:[]});
+ assert.deepEqual(next.children.map(child=>child.incarnation),children.map(child=>child.context.documentIncarnation));
 });
