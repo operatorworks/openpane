@@ -45,6 +45,11 @@ export function decodeUiArgv(args: readonly string[]): ShellArgvIntent {
     return { kind: 'display', command, context, scope, values };
   }
   const identity = { installationId: revision.installationId, profileId: revision.profileId, recoveryEpoch: revision.recoveryEpoch, operationId: required('request-id') };
+  if (command === 'experience apply' || command === 'experience refresh' || command === 'experience prune' || command === 'experience restore') {
+    const uuid = '[\\da-f]{8}-[\\da-f]{4}-[\\da-f]{4}-[\\da-f]{4}-[\\da-f]{12}';
+    const grammar = new RegExp(command === 'experience restore' ? `^recovery:\\d+:${uuid}$` : `^\\d+:${uuid}$`, 'i');
+    if (!grammar.test(identity.operationId)) throw new TypeError('Invalid UI request identity');
+  }
   let source: Extract<ShellArgvIntent, { kind: 'operation' }>['source'] = null;
   if (command === 'experience apply') {
     if (Boolean(values.stdin) === Boolean(values.directory)) throw new TypeError('Use exactly one of directory or stdin');

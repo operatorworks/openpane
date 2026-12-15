@@ -1,3 +1,4 @@
+import { signedUiFixture } from '../support/signed-ui.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawn } from 'node:child_process';
@@ -43,12 +44,12 @@ test('installed UI chunks include runtime CSS validation without importing host 
     stylesheet: 'style.css', assets: [{ name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(css), sha256: sha256(css) }] }));
   const { randomUUID } = await import('node:crypto');
   const requestId = `${context.requestEpoch}:${randomUUID()}`;
-  const args = ['ui', '--data-dir', host.directory, 'experience', 'apply', '--directory', source, '--request-id', requestId, '--expected-revision', String(context.revision)];
+  const args = ['ui', '--data-dir', host.directory, '--ui-context-json', JSON.stringify(context.context), 'experience', 'apply', '--directory', source, '--request-id', requestId, '--expected-revision', String(context.revision)];
   const applied = await command(installed, args);
   assert.equal(applied.code, 0, applied.stderr); assert.equal(JSON.parse(applied.stdout).outcome, 'selected-with-no-clients');
   assert.deepEqual(JSON.parse((await command(installed, args)).stdout), JSON.parse(applied.stdout));
   for (const op of ['status', 'wait']) {
-    const read = await command(installed, ['ui', '--data-dir', host.directory, op, '--request-id', requestId]);
+    const read = await command(installed, ['ui', '--data-dir', host.directory, op, '--ui-context-json', JSON.stringify(context.context), '--request-id', requestId]);
     assert.equal(read.code, 0, read.stderr); assert.equal(JSON.parse(read.stdout).receipt.requestId, requestId);
   }
   const asset = await fetch(`${host.origin}/ui-assets/${JSON.parse(applied.stdout).receipt.digest}/style.css`);
@@ -58,13 +59,14 @@ test('installed UI chunks include runtime CSS validation without importing host 
   assert.equal(head.status, 200); assert.equal(head.headers.get('content-length'), asset.headers.get('content-length')); assert.equal(await head.text(), '');
   const stale = await command(installed, [...args.slice(0, -3), `${context.requestEpoch}:${randomUUID()}`, '--expected-revision', '0']);
   assert.equal(stale.code, 1); assert.equal(JSON.parse(stale.stderr).code, 'stale-revision');
-  const conflict = await command(installed, ['ui', '--data-dir', host.directory, 'experience', 'refresh', '--request-id', requestId, '--expected-revision', '1']);
+  const selectedContext = JSON.parse((await command(installed, ['ui', '--data-dir', host.directory, 'context'])).stdout);
+  const conflict = await command(installed, ['ui', '--data-dir', host.directory, 'experience', 'refresh', '--ui-context-json', JSON.stringify(context.context), '--request-id', requestId, '--expected-revision', '0']);
   assert.equal(conflict.code, 1); assert.equal(JSON.parse(conflict.stderr).code, 'conflict');
-  const refresh = await command(installed, ['ui', '--data-dir', host.directory, 'experience', 'refresh', '--request-id', `${context.requestEpoch}:${randomUUID()}`, '--expected-revision', '1']);
+  const refresh = await command(installed, ['ui', '--data-dir', host.directory, 'experience', 'refresh', '--ui-context-json', JSON.stringify(selectedContext.context), '--request-id', `${context.requestEpoch}:${randomUUID()}`, '--expected-revision', '1']);
   assert.equal(refresh.code, 0, refresh.stderr); assert.equal(JSON.parse(refresh.stdout).receipt.selectionRevision, 1);
-  const restore = await command(installed, ['ui', '--data-dir', host.directory, 'experience', 'restore', '--builtin', '--request-id', `recovery:${context.recoveryGeneration}:${randomUUID()}`, '--expected-revision', '1', '--expected-recovery-generation', String(context.recoveryGeneration)]);
+  const restore = await command(installed, ['ui', '--data-dir', host.directory, 'experience', 'restore', '--ui-context-json', JSON.stringify(selectedContext.context), '--builtin', '--request-id', `recovery:${context.recoveryGeneration}:${randomUUID()}`, '--expected-revision', '1', '--expected-recovery-generation', String(context.recoveryGeneration)]);
   assert.equal(restore.code, 0, restore.stderr);
-  const prune = await command(installed, ['ui', '--data-dir', host.directory, 'experience', 'prune', '--request-id', `${context.requestEpoch}:${randomUUID()}`, '--keep', '0']);
+  const prune = await command(installed, ['ui', '--data-dir', host.directory, 'experience', 'prune', '--ui-context-json', JSON.stringify(JSON.parse((await command(installed, ['ui', '--data-dir', host.directory, 'context'])).stdout).context), '--request-id', `${context.requestEpoch}:${randomUUID()}`, '--keep', '0']);
   assert.equal(prune.code, 0, prune.stderr);
   const response = await fetch(`${host.origin}/api/ui/v1`, { method: 'POST', headers: { Origin: 'http://other', 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'context' }) });
   assert.equal(response.status, 400);
@@ -92,11 +94,12 @@ test('an unavailable UI socket leaves the conversation host and builtin recovery
 
 
 test('native relay rejects duplicate conversation or saved-view ownership',async()=>{
+  const authority = signedUiFixture().snapshot({ selection: { revision: 0, deliveryGeneration: 0, selected: { kind: 'builtin' } } }).context;
   const {parseUiRequest}=await import('../../apps/host/build/tsc/ui-protocol.js');
   const main={role:'main',hostId:'host',profileId:'profile',brokerInstance:'broker',label:'main',documentIncarnation:'main-doc',viewId:'catalog'};
   const children=['a','b'].map(id=>({context:{...main,role:'chat',label:id,documentIncarnation:`doc-${id}`,viewId:`view-${id}`,scope:{hostId:'host',conversationId:id}},visible:true,presenceSequence:1}));
-  assert.equal(parseUiRequest({op:'relay',main,children,departed:[]}).children.length,2);
-  for(const key of ['scope','viewId']){const duplicate=structuredClone(children);duplicate[1].context[key]=duplicate[0].context[key];assert.throws(()=>parseUiRequest({op:'relay',main,children:duplicate,departed:[]}),/Duplicate relay child/);}
+  assert.equal(parseUiRequest({op:'relay',authority,main,children,departed:[]}).children.length,2);
+  for(const key of ['scope','viewId']){const duplicate=structuredClone(children);duplicate[1].context[key]=duplicate[0].context[key];assert.throws(()=>parseUiRequest({op:'relay',authority,main,children:duplicate,departed:[]}),/Duplicate relay child/);}
 });
 
 
@@ -106,7 +109,8 @@ test('wait deadline bounds a final stalled status socket and returns its last pe
   const server = createServer(socket => { sockets.add(socket); socket.on('close', () => sockets.delete(socket)); socket.on('data', () => { if (++polls === 1) socket.end(JSON.stringify({ ok: true, value: { outcome: 'pending', receipt: { requestId: '1:wait-fixture' } } }) + '\n'); }); });
   await new Promise(resolve => server.listen(join(directory, 'ui.sock'), resolve)); await chmod(join(directory, 'ui.sock'), 0o600);
   t.after(async () => { for (const socket of sockets) socket.destroy(); await new Promise(resolve => server.close(resolve)); await rm(directory, { recursive: true, force: true }); });
-  const started = performance.now(), result = await command(cli, ['ui', '--data-dir', directory, 'wait', '--request-id', '1:wait-fixture', '--wait-ms', '1500']);
+  const authority = signedUiFixture().snapshot({ selection: { revision: 0, deliveryGeneration: 0, selected: { kind: 'builtin' } } }).context;
+  const started = performance.now(), result = await command(cli, ['ui', '--data-dir', directory, 'wait', '--ui-context-json', JSON.stringify(authority), '--request-id', '1:wait-fixture', '--wait-ms', '1500']);
   assert.equal(result.code, 0, result.stderr); assert.ok(performance.now() - started < 3000); assert.ok(polls >= 2);
   assert.deepEqual(JSON.parse(result.stdout), { outcome: 'pending', receipt: { requestId: '1:wait-fixture' }, waitEnded: true });
 });
@@ -130,7 +134,8 @@ test('zero-duration wait performs one ordinary status read before ending pending
     return { outcome: 'pending' };
   });
   t.after(async () => { await server.close(); await rm(directory, { recursive: true, force: true }); });
-  const result = await command(cli, ['ui', '--data-dir', directory, 'wait', '--request-id', '1:11111111-1111-4111-8111-111111111111', '--wait-ms', '0']);
+  const authority = signedUiFixture().snapshot({ selection: { revision: 0, deliveryGeneration: 0, selected: { kind: 'builtin' } } }).context;
+  const result = await command(cli, ['ui', '--data-dir', directory, 'wait', '--ui-context-json', JSON.stringify(authority), '--request-id', '1:11111111-1111-4111-8111-111111111111', '--wait-ms', '0']);
   assert.equal(result.code, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), { outcome: 'pending', waitEnded: true });
   assert.equal(requests.length, 1);
@@ -163,13 +168,13 @@ test('installed CLI reconciles a committed apply after the socket loses its resp
   t.after(async () => { for (const socket of sockets) socket.destroy(); await new Promise(resolve => proxy.close(resolve)); });
   const context = await requestUi(join(host.directory, 'ui.sock'), { op: 'context' });
   const requestId = `${context.requestEpoch}:${randomUUID()}`;
-  const args = ['ui', '--data-dir', directory, 'experience', 'apply', '--directory', join(root, 'examples/experiences/aim-classic'), '--expected-revision', String(context.revision), '--request-id', requestId];
+  const args = ['ui', '--data-dir', directory, '--ui-context-json', JSON.stringify(context.context), 'experience', 'apply', '--directory', join(root, 'examples/experiences/aim-classic'), '--expected-revision', String(context.revision), '--request-id', requestId];
   assert.equal((await command(cli, args)).code, 1, 'first reply was deliberately lost');
   assert.equal(dropped, true);
   assert.equal((await requestUi(join(host.directory, 'ui.sock'), { op: 'context' })).revision, 1);
   const retry = await command(cli, args);
   assert.equal(retry.code, 0, retry.stderr);
-  const status = await requestUi(join(host.directory, 'ui.sock'), { op: 'status', requestId });
+  const status = await requestUi(join(host.directory, 'ui.sock'), { op: 'status', authority: context.context, requestId });
   assert.deepEqual(JSON.parse(retry.stdout).receipt, status.receipt);
   assert.equal(JSON.parse(retry.stdout).outcome, status.outcome);
   assert.equal((await requestUi(join(host.directory, 'ui.sock'), { op: 'context' })).revision, 1);
@@ -177,8 +182,9 @@ test('installed CLI reconciles a committed apply after the socket loses its resp
 
 
 test('apply rejects invalid request identity or revision before reading an open stdin', { timeout: 10000 }, async () => {
+  const authority = signedUiFixture().snapshot({ selection: { revision: 0, deliveryGeneration: 0, selected: { kind: 'builtin' } } }).context;
   for (const args of [['--expected-revision', '0'], ['--request-id', 'malformed', '--expected-revision', '0'], ['--request-id', '1:11111111-1111-4111-8111-111111111111', '--expected-revision', 'bad']]) {
-    const result = await command(cli, ['ui', '--data-dir', '/unreachable-fixture', 'experience', 'apply', '--stdin', ...args]);
+    const result = await command(cli, ['ui', '--data-dir', '/unreachable-fixture', 'experience', 'apply', '--ui-context-json', JSON.stringify(authority), '--stdin', ...args]);
     assert.equal(result.code, 1); assert.equal(JSON.parse(result.stderr).code, 'invalid-input');
   }
 });
