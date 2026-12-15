@@ -59,3 +59,12 @@ The enabled public-service/SQLite reproduction and exact stop/unblock are in
 selection/state row in the table above must not be read as acceptance of that
 missing behavior. The real host now imports the public service, but old files
 and fixture migration/deletion remain incomplete at this stop.
+
+Startup content recovery now validates the selected/fallback closure atomically
+and projects a durable notice; its original reproductions and repair/fault
+variants pass. The signed external consumer and four-archive Node gate also
+pass. S4 source-port migration then exposed a distinct native terminal-visual
+reconciliation omission. See
+[o3b-child-failure-parity-blocker.md](o3b-child-failure-parity-blocker.md)
+for the enabled migrated regression and exact stop/unblock action. The broad
+native placement/relay mapping above does not establish this missing parity.

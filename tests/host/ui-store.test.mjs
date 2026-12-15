@@ -5,6 +5,9 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { openUiShell } from '../../apps/host/build/tsc/ui-shell.js';
+import { UiService } from '../../apps/host/build/tsc/ui-service.js';
+import { serviceFixture } from '../support/shell-server.mjs';
 import { UiStore } from '../../apps/host/build/tsc/ui-store.js';
 import { createExperienceBundle } from '@openpane/shell/experience';
 const bundle = id => createExperienceBundle({ schemaVersion: 2, id, label: id, theme: { density: 'comfortable', mode: 'system', light: {}, dark: {} },
@@ -505,23 +508,36 @@ test('uppercase recovery receipts remain readable with the restore cohort limit'
   assert.equal((await f.store.execute({ op: 'status', requestId })).receipt.participants.length, 33);
 });
 for (const failedFirst of [true, false]) test(`existing child failure settles regardless of relay order: failedFirst=${failedFirst}`, async t => {
-  const f = await fixture(t), main = f.window(), scope = { hostId: 'host', conversationId: 'existing' };
+  // Source-port probe: this regression now uses the extracted public owner
+  // with real SQLite, not the test-only embedded coordinator.
+  const keys = await serviceFixture(); t.after(() => keys.close());
+  const directory = await mkdtemp(join(tmpdir(), 'openpane-child-failure-'));
+  const shell = await openUiShell({ directory, installationId: 'host', fixed: { candidate: keys.candidate(), releasePublicKey: keys.options.releasePublicKey },
+    authorization: { async authorize() {}, async actionActor() { return 'owner'; } } });
+  const facade = new UiService(shell, () => ({ items: [], after: null }));
+  t.after(async () => { await facade.close(); await rm(directory, { recursive: true, force: true }); });
+  const initial = await facade.context(), scope = { hostId: 'host', conversationId: 'existing' };
+  const main = { hostId: 'host', profileId: initial.profileId, role: 'main', brokerInstance: 'browser', label: 'main', documentIncarnation: 'main', viewId: 'main' };
   const child = { ...main, role: 'chat', label: 'child', documentIncarnation: 'child', viewId: 'child', scope };
-  await f.store.execute({ op: 'state', context: main, visible: true, presenceSequence: 1, after: null, waitMs: 0, nativePlacement: true });
-  await f.store.execute({ op: 'relay', main, children: [{ context: child, visible: true, presenceSequence: 1 }], departed: [] });
+  await facade.present(initial.context, main, true, 1, true, null);
+  const relay = (sequence, placement = null) => shell.service.relay({ main: { profile: shell.profile, documentId: 'main', incarnation: 'main' },
+    children: [{ profile: shell.profile, recoveryEpoch: initial.context.revision.recoveryEpoch, documentId: 'child', incarnation: 'child',
+      context: child, visible: true, presenceSequence: sequence, nativePlacement: false, display: null, placement }], departed: [] });
+  await relay(1);
   const base = bundle('existing-child'), separate = createExperienceBundle({ ...base.manifest, presentation: { ...base.manifest.presentation, chats: 'separate' } }, null, []);
-  const receipt = (await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 0, bundle: separate })).receipt;
-  await paint(f.store, main, receipt);
-  await f.store.execute({ op: 'ack', session: main.documentIncarnation, envelope: envelope(receipt), result: { kind: 'rendered' } });
+  const requestId = `1:${randomUUID()}`, selected = await facade.apply(initial.context, requestId, 0, separate), receipt = selected.delivery;
+  await facade.recordPaint(selected.context, 'main');
+  await facade.acknowledge(selected.context, 'main', 'painted');
   const transition = receipt.participants.find(participant => participant.slot.kind === 'transition').slot;
   const target = { scope, viewId: 'child', label: 'child', nativeTransitionId: 'native', bindingRevision: 2 };
-  await f.store.execute({ op: 'placement-reserve', session: main.documentIncarnation, envelope: envelope(receipt), transitionId: transition.transitionId, target });
-  const fail = () => f.store.execute({ op: 'ack', session: child.documentIncarnation, envelope: envelope(receipt), result: { kind: 'failed', reason: 'fixture render failure' } });
-  const relay = () => f.store.execute({ op: 'relay', main, children: [{ context: child, visible: true, presenceSequence: 2, placement: { nativeTransitionId: 'native', bindingRevision: 2 } }], departed: [] });
-  if (failedFirst) { await fail(); await relay(); } else { await relay(); await fail(); }
-  const status = await f.store.execute({ op: 'status', requestId: receipt.requestId });
-  assert.equal(status.outcome, 'partial');
-  assert.equal(status.receipt.participants.find(participant => participant.slot.kind === 'transition').visual.kind, 'failed');
+  await shell.service.reservePlacement({ context: selected.context, documentId: 'main', incarnation: 'main', operationId: requestId, transitionId: transition.transitionId, target });
+  const fail = () => facade.acknowledge(selected.context, 'child', 'failed');
+  const ready = () => relay(2, { nativeTransitionId: 'native', bindingRevision: 2 });
+  if (failedFirst) { await fail(); await ready(); } else { await ready(); await fail(); }
+  const status = await facade.status(selected.context, requestId);
+  assert.equal(status.delivery.participants.find(participant => participant.slot.kind === 'transition').visual.kind, 'failed');
+  const { receiptStatus } = await import('@openpane/shell-server');
+  assert.equal(receiptStatus(status.delivery), 'partial');
 });
 
 test('display reads do not persist appearance state', async t => {
