@@ -28,6 +28,8 @@ export interface ShellOperationRow {
   readonly requestEpoch: number;
   readonly requestDigest: string;
   readonly result: ShellOperationResult;
+  /** Reserved before admission; subsequent delivery updates cannot consume new capacity. */
+  readonly reservedBytes: number;
 }
 export interface ShellDeliveryRow {
   readonly recoveryEpoch: number;
@@ -69,9 +71,9 @@ export type ShellProfileFence = { readonly recoveryEpoch: number; readonly seque
 export interface ShellSnapshot {
   readonly profile: { get(): Promise<ShellProfileRow | null> };
   readonly content: { usage(): Promise<{ readonly entries: number; readonly bytes: number }>; get(hash: string): Promise<ShellContentRow | null>; listUnreferenced(protectedHashes: readonly string[], limit: number): Promise<readonly ShellContentRow[]> };
-  readonly operations: { usage(): Promise<{ readonly entries: number; readonly bytes: number }>; get(recoveryEpoch: number, operationId: string): Promise<ShellOperationRow | null> };
+  readonly operations: { list(recoveryEpoch: number, limit: number): Promise<readonly ShellOperationRow[]>; usage(): Promise<{ readonly entries: number; readonly bytes: number }>; get(recoveryEpoch: number, operationId: string): Promise<ShellOperationRow | null> };
   readonly deliveries: { list(recoveryEpoch: number, generation: number): Promise<readonly ShellDeliveryRow[]> };
-  readonly presence: { get(documentId: string): Promise<ShellPresenceRow | null>; list(limit: number): Promise<readonly ShellPresenceRow[]> };
+  readonly presence: { highest(brokerInstance: string, label: string): Promise<number | null>; get(documentId: string): Promise<ShellPresenceRow | null>; list(limit: number): Promise<readonly ShellPresenceRow[]> };
   readonly pins: { list(limit: number): Promise<readonly ShellPinRow[]> };
   readonly outbox: { readAfter(recoveryEpoch: number, position: number, limit: number): Promise<readonly ShellOutboxRow[]> };
   readonly display: DisplayStorageSnapshot;
@@ -85,7 +87,7 @@ export interface ShellTransaction {
     retireOrdinary(requestEpoch: number): Promise<void>;
   };
   readonly deliveries: ShellSnapshot['deliveries'] & { put(row: ShellDeliveryRow): Promise<void>; supersede(recoveryEpoch: number, generation: number): Promise<void>; retire(recoveryEpoch: number): Promise<void> };
-  readonly presence: ShellSnapshot['presence'] & { put(row: ShellPresenceRow): Promise<void>; depart(documentId: string, incarnation: string): Promise<void> };
+  readonly presence: ShellSnapshot['presence'] & { recordHighest(brokerInstance: string, label: string, sequence: number): Promise<void>; put(row: ShellPresenceRow): Promise<void>; depart(documentId: string, incarnation: string): Promise<void> };
   readonly pins: ShellSnapshot['pins'] & { put(row: ShellPinRow): Promise<void>; release(owner: string, hash: string): Promise<void> };
   readonly outbox: ShellSnapshot['outbox'] & { append(row: ShellOutboxRow): Promise<void>; compact(recoveryEpoch: number, floor: number): Promise<void> };
   readonly display: DisplayStorageTransaction;

@@ -9,7 +9,7 @@ import type { ShellService, ShellStore, ShellTransaction, ShellSnapshot, ShellSe
 import type { UiProfileIdentity } from '@openpane/core';
 import type { ShellTransport } from '@openpane/shell';
 declare const store: ShellStore, profile: UiProfileIdentity, service: ShellService;
-export type Ports = [ShellService, ShellStore, ShellTransaction, ShellSnapshot, ShellServer, ShellServerOptions, ShellRecoveryAdmissionPort];
+export type Ports = [ShellService, ShellStore, ShellTransaction, ShellSnapshot, ShellServer, ShellServerOptions, ShellRecoveryAdmissionPort, ShellTransport];
 `, cases: [
     [`export const read = store.readSnapshot(profile, async tx => await tx.profile.get());
 export const write = store.transaction(profile, async tx => {
@@ -22,6 +22,14 @@ export const requests: Pick<ShellTransport['request'], 'context' | 'status' | 'a
  acknowledge: async input => (await service.acknowledge(input)).receipt,
 };`, null],
     [`store.readSnapshot(profile, async tx => tx.profile.compareAndSet(null, undefined));`, /compareAndSet/],
+    [`store.readSnapshot(profile, async tx => tx.display.putLease(undefined));`, /putLease/],
+    [`store.readSnapshot(profile, async tx => tx.presence.recordHighest('broker', 'main', 1));`, /recordHighest/],
+    [`export const restart = store.transaction(profile, async tx => {
+      const operations = await tx.operations.list(1, 4097);
+      const leases = await tx.display.leases({hostId: 'fixture', conversationId: 'conversation'}, 'subscription', 129);
+      const highest = await tx.presence.highest('broker', 'main');
+      return {operations, leases, highest};
+    });`, null],
     [`store.transaction(profile, tx => tx.profile.get);`, /not assignable/],
     [`export const invalid: Promise<unknown> = store.transaction(profile, async tx => tx.exec('DELETE'));`, /exec/],
   ] });

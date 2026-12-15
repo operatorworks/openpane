@@ -15,7 +15,24 @@ export interface DisplayActionRow {
   readonly bytes: number;
   readonly createdAt: number;
 }
+/** Durable issuance identity, separate from publication and selection counters.
+ * An adapter never issues cursors; the service writes these rows transactionally.
+ */
+export interface DisplayLeaseRow {
+  readonly id: string;
+  readonly scope: ConversationScope;
+  readonly subscriptionId: string;
+  readonly recoveryEpoch: number;
+  readonly requestEpoch: number;
+  readonly highWater: number;
+  readonly afters: readonly number[];
+  readonly sequences: readonly number[];
+  readonly complete: boolean;
+  readonly expiresAt: number;
+}
 export interface DisplayStorageSnapshot {
+  lease(id: string): Promise<DisplayLeaseRow | null>;
+  leases(scope: ConversationScope, subscriptionId: string, limit: number): Promise<readonly DisplayLeaseRow[]>;
   head(): Promise<number>;
   usage(scope: ConversationScope): Promise<{ readonly live: number; readonly total: number }>;
   metadataUsage(): Promise<{ readonly entries: number; readonly bytes: number; readonly historyBytes: number; readonly tombstoneBytes: number }>;
@@ -29,6 +46,8 @@ export interface DisplayStorageSnapshot {
   actionCount(scope: ConversationScope, after: number): Promise<number>;
 }
 export interface DisplayStorageTransaction extends DisplayStorageSnapshot {
+  putLease(row: DisplayLeaseRow): Promise<void>;
+  removeExpiredLeases(now: number): Promise<void>;
   insertPublication(row: DisplayPublicationRow, expectedSurfaceRevision: number): Promise<boolean>;
   insertAction(row: DisplayActionRow): Promise<void>;
   bindAction(scope: ConversationScope, actionId: string, result: Receipt): Promise<void>;

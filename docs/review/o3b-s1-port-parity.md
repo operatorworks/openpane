@@ -1,0 +1,41 @@
+# S1 source parity and transaction boundary
+
+The storage contract describes one domain, with no SQL or host service wire
+imports in its public declarations. Core owns neutral profile, operation,
+revision, action and acknowledgement identities; shell owns signed contexts,
+release descriptors and authority observation. Request compaction epoch,
+recovery epoch, builtin recovery generation, selection sequence, delivery
+generation, display sequence and outbox position remain independent.
+
+| Existing owner | Public boundary for extraction |
+| --- | --- |
+| UiStore selection and state | Profile get/CAS, verified content, operation digest/result/reserved bytes |
+| UiStore receipt writes and expiry | Delivery slots, operation delivery update, bounded operation enumeration |
+| UiStore presence and logical-window history | Presence get/list/put/depart and highest sequence per broker/label |
+| UiStore pinAssets/prune | Content usage, protected dependency pins, bounded unreferenced enumeration |
+| UiStore state notifications | Durable outbox snapshot/tail; wakeups are hints only |
+| DisplayDatabase save/receipt/history | Publication CAS includes head, history, receipt and surface pointer atomically |
+| DisplayDatabase capacity | Metadata/history/tombstone accounting, combined with selection metadata |
+| DisplayPages snapshot/issued | Transactional leases retain issued continuation positions, scope and independent epoch fences |
+| DisplayActions reserve/bind/rate | Action identity and control uniqueness, original command, receipt bind and rate query |
+| UiStore native placement and relay | Frozen transition slots, exact binding report and document incarnation |
+
+Source review found and corrected omissions in the provisional contract:
+operation enumeration for restart/compaction, receipt growth reservation,
+logical-window presence high-water, display paging issuance and native relay
+binding reports. Read-only snapshots omit every corresponding mutation.
+Bounded enumeration must refuse overflow rather than silently omit protected
+references. Publication insertion includes its receipt and tombstone reserve;
+an adapter cannot write a publication without those coupled records.
+
+All reads take admission before the same connection queue as writes. Ordinary
+admission encloses authority observation through commit. Recovery admission is
+restricted to the persisted profile, target epoch, restore identity and staged
+snapshot digest. No authority transition can proceed outside that exclusion.
+The transaction guard rejects nesting and expired callbacks, drains outstanding
+repository calls before rollback and drains admitted work on close.
+
+The existing host remains the only runtime coordinator until S4 migrates all
+callers. These ports do not establish service semantics, SQL recovery, online
+adoption, native activation or H5 durable restore acceptance. Those require the
+subsequent units and their fault/integration tests.

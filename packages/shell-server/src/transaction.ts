@@ -10,9 +10,9 @@ export interface ShellConnection {
   close(): Promise<void>;
 }
 const readMethods: Readonly<Record<string, readonly string[]>> = {
-  profile: ['get'], content: ['usage', 'get', 'listUnreferenced'], operations: ['usage', 'get'],
-  deliveries: ['list'], presence: ['get', 'list'], pins: ['list'], outbox: ['readAfter'],
-  display: ['head', 'usage', 'metadataUsage', 'receipt', 'latest', 'publication', 'after', 'snapshot', 'action', 'controlAction', 'actionCount'],
+  profile: ['get'], content: ['usage', 'get', 'listUnreferenced'], operations: ['list', 'usage', 'get'],
+  deliveries: ['list'], presence: ['highest', 'get', 'list'], pins: ['list'], outbox: ['readAfter'],
+  display: ['lease', 'leases', 'head', 'usage', 'metadataUsage', 'receipt', 'latest', 'publication', 'after', 'snapshot', 'action', 'controlAction', 'actionCount'],
 };
 
 /** One connection queue for reads and writes, below the owner's admission lock. */
