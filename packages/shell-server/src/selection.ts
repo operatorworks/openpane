@@ -1,3 +1,4 @@
+import { deliveryIdentity } from '@openpane/shell';
 import { receiptCohortLimit } from '@openpane/core';
 import type { ApplyReceipt, UiOperationIdentity } from '@openpane/core';
 import { revisionSigningBytes, verifyUiRevision } from '@openpane/shell';
@@ -78,7 +79,7 @@ export async function select(tx: ShellTransaction, row: ShellProfileRow, options
       visual: { kind: 'pending', reason: 'Waiting for placement target paint' }, placement: { kind: 'pending', transitionId, reason: 'Awaiting native placement' } });
   }
   if (participants.length > Math.min(receiptCohortLimit(identity.operationId), reserved ? 64 : options.limits.cohort)) throw new ShellRefusal('limit', `${participants.length} compatible windows exceed the delivery cohort capacity`);
-  const delivery: ApplyReceipt = { requestId: identity.operationId, requestDigest, deliveryGeneration: context.cursor.deliveryGeneration,
+  const delivery: ApplyReceipt = { identity: deliveryIdentity(context), requestId: identity.operationId, requestDigest, deliveryGeneration: context.cursor.deliveryGeneration,
     selectionRevision: context.revision.sequence, digest: context.revision.experienceHash, participants };
   const result: ShellOperationResult = { receipt: { identity, sequence: context.revision.sequence, outcome: { kind: receiptStatus(delivery) === 'pending' ? 'pending' : 'committed' } }, requestDigest, context, delivery, action: null, removed: [] };
   const reservedBytes = bytes(result) + participants.reduce((total, participant) => total + (participant.slot.kind === 'transition' ? 16384 : 4096), 0);

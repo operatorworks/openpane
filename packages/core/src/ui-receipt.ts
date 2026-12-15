@@ -39,8 +39,8 @@ export function parsePlacementOutcome(value: unknown): PlacementOutcome {
   throw new Error('Invalid placement outcome');
 }
 export function parseApplyReceipt(value: unknown): ApplyReceipt {
-  const input = record(value, ['requestId', 'deliveryGeneration', 'selectionRevision', 'digest', 'requestDigest', 'participants']);
-  const envelope = parseDelivery({ requestId: input.requestId, deliveryGeneration: input.deliveryGeneration, selectionRevision: input.selectionRevision, digest: input.digest });
+  const input = record(value, ['identity', 'requestId', 'deliveryGeneration', 'selectionRevision', 'digest', 'requestDigest', 'participants']);
+  const envelope = parseDelivery({ identity: input.identity, requestId: input.requestId, deliveryGeneration: input.deliveryGeneration, selectionRevision: input.selectionRevision, digest: input.digest });
   const cohortLimit = receiptCohortLimit(envelope.requestId);
   if (!Array.isArray(input.participants) || input.participants.length > cohortLimit) throw new Error('Invalid receipt cohort');
   const participants = Array.from(input.participants, value => {

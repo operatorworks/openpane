@@ -1,4 +1,4 @@
-import { count } from './decode.js';
+import { count, hex, identifier, record } from './decode.js';
 import type { ConversationScope } from './index.js';
 
 /** Selection identity. Request epochs, delivery generations and surface revisions are independent. */
@@ -12,7 +12,8 @@ export interface UiProfileIdentity {
   readonly installationId: string;
   readonly profileId: string;
 }
-export interface UiOperationIdentity extends UiProfileIdentity, RecoveryEpochIdentity {
+export interface UiRecoveryIdentity extends UiProfileIdentity, RecoveryEpochIdentity {}
+export interface UiOperationIdentity extends UiRecoveryIdentity {
   readonly operationId: string;
 }
 export interface UiRevisionReference extends UiProfileIdentity, UiRevisionIdentity {}
@@ -61,4 +62,15 @@ export function compareUiRevision(left: UiRevisionReference, right: UiRevisionRe
 export function uiRevisionDisposition(current: UiRevisionReference, incoming: UiRevisionReference): 'stale' | 'same' | 'advance' | 'reset' {
   const order = compareUiRevision(incoming, current);
   return order < 0 ? 'stale' : order === 0 ? 'same' : incoming.recoveryEpoch > current.recoveryEpoch ? 'reset' : 'advance';
+}
+
+export function parseUiDeliveryIdentity(value: unknown): UiDeliveryIdentity {
+  const input = record(value, ['installationId', 'profileId', 'recoveryEpoch', 'sequence', 'shellArtifactHash', 'experienceHash', 'deliveryGeneration']);
+  return { installationId: identifier(input.installationId, 200), profileId: identifier(input.profileId, 200), recoveryEpoch: count(input.recoveryEpoch),
+    sequence: count(input.sequence), shellArtifactHash: hex(input.shellArtifactHash, 64), experienceHash: input.experienceHash === null ? null : hex(input.experienceHash, 64), deliveryGeneration: count(input.deliveryGeneration) };
+}
+
+export function parseUiRecoveryIdentity(value: unknown): UiRecoveryIdentity {
+  const input = record(value, ['installationId', 'profileId', 'recoveryEpoch']);
+  return { installationId: identifier(input.installationId, 200), profileId: identifier(input.profileId, 200), recoveryEpoch: count(input.recoveryEpoch) };
 }

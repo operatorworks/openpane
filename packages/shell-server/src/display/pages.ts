@@ -15,7 +15,9 @@ export async function readPage(tx: ShellTransaction, row: ShellProfileRow, subsc
   const bounded = (page: DisplayPage): DisplayPage => { if (bytes({ ok: true, value: page }) > maximumBytes) throw new ShellRefusal('limit', 'Display page budget exhausted'); return parseDisplayPage(page); };
   await tx.display.removeExpiredLeases(now);
   const { scope, subscriptionId, cursor } = subscription;
-  const identity = { scope, subscriptionId }, epoch = row.requestEpoch, recoveryEpoch = row.context.revision.recoveryEpoch;
+  const authority = { ...row.profile, recoveryEpoch: row.context.revision.recoveryEpoch };
+  if (subscription.identity.installationId !== authority.installationId || subscription.identity.profileId !== authority.profileId || subscription.identity.recoveryEpoch !== authority.recoveryEpoch) throw new ShellRefusal('stale', 'Display subscription authority changed');
+  const identity = { identity: authority, scope, subscriptionId }, epoch = row.requestEpoch, recoveryEpoch = row.context.revision.recoveryEpoch;
   const reset = (): DisplayPage => bounded({ ...identity, kind: 'reset', from: cursor });
   const liveId = 'live:' + digest([scope, subscriptionId]);
   const valid = (lease: DisplayLeaseRow | null): lease is DisplayLeaseRow => lease !== null && sameScope(lease.scope, scope) && lease.subscriptionId === subscriptionId &&
@@ -33,7 +35,7 @@ export async function readPage(tx: ShellTransaction, row: ShellProfileRow, subsc
     if (cursor.sequence > highWater) return reset();
     const rows = await tx.display.after(scope, cursor.sequence, maximumItems + 1), publications: DisplayPublication[] = [];
     const page = (sequence: number): DisplayPage => ({ ...identity, from: cursor, kind: 'changes', highWater,
-      changes: publications.map(publication => ({ kind: 'published', publication })), next: { kind: 'live', epoch, sequence } });
+      changes: publications.map(publication => ({ kind: 'published', publication })), next: { identity: authority, kind: 'live', epoch, sequence } });
     let nextSequence = highWater;
     for (const item of rows.slice(0, maximumItems)) {
       publications.push(item.publication);
@@ -62,11 +64,11 @@ export async function readPage(tx: ShellTransaction, row: ShellProfileRow, subsc
   const page = (next: DisplayCursor): DisplayPage => ({ ...identity, kind: 'snapshot', from: cursor, snapshotId, highWater, publications, next });
   for (const [index, item] of rows.slice(0, maximumItems).entries()) {
     publications.push(item.publication);
-    if (bytes({ ok: true, value: page(index + 1 < rows.length ? { kind: 'snapshot', snapshotId, highWater, after: item.publication.sequence } : { kind: 'live', epoch, sequence: highWater }) }) > maximumBytes) { publications.pop(); break; }
+    if (bytes({ ok: true, value: page(index + 1 < rows.length ? { identity: authority, kind: 'snapshot', snapshotId, highWater, after: item.publication.sequence } : { identity: authority, kind: 'live', epoch, sequence: highWater }) }) > maximumBytes) { publications.pop(); break; }
   }
   const more = publications.length < rows.length, last = publications.at(-1);
   if (more && !last) throw new ShellRefusal('limit', 'Display page budget exhausted');
-  const next: DisplayCursor = more && last ? { kind: 'snapshot', snapshotId, highWater, after: last.sequence } : { kind: 'live', epoch, sequence: highWater };
+  const next: DisplayCursor = more && last ? { identity: authority, kind: 'snapshot', snapshotId, highWater, after: last.sequence } : { identity: authority, kind: 'live', epoch, sequence: highWater };
   await tx.display.putLease({ ...lease, afters: [...new Set([...lease.afters, ...(next.kind === 'snapshot' ? [next.after] : [])])], complete: next.kind === 'live', expiresAt: now + 60_000 });
   if (next.kind === 'live') await issue(highWater);
   return bounded(page(next));

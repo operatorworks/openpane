@@ -1,5 +1,5 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { createTrustedLoader, revisionSigningBytes } from '@openpane/shell';
+import { createTrustedLoader, deliveryIdentity, revisionSigningBytes } from '@openpane/shell';
 import { parseExperienceBundle } from '@openpane/shell/experience';
 
 /** Generated keys and finalized rendering projections for transport-only tests. */
@@ -14,7 +14,10 @@ export function signedUiFixture(hostId = 'host', profileId = 'profile') {
       contractVersions: { core: 1, shell: 1, bridge: 1 }, signature: '0'.repeat(128) };
     revision.signature = sign(null, revisionSigningBytes(revision), selection.privateKey).toString('hex');
     const { change = 0, ...rendering } = value;
-    return { ...rendering, context: { revision, cursor: { deliveryGeneration: value.selection.deliveryGeneration, position: value.selection.deliveryGeneration + 1 } },
+    const context = { revision, cursor: { deliveryGeneration: value.selection.deliveryGeneration, position: value.selection.deliveryGeneration + 1 } };
+    const envelope = item => item === null ? null : { ...item, identity: deliveryIdentity(context) };
+    return { ...rendering, ...(Object.hasOwn(rendering, 'envelope') ? { envelope: envelope(rendering.envelope) } : {}),
+      ...(rendering.transitions ? { transitions: rendering.transitions.map(item => ({ ...item, envelope: envelope(item.envelope) })) } : {}), context,
       requestEpoch: 1, recoveryGeneration: 1, wakeToken: { instance: 'signed-fixture', counter: change } };
   };
   return { bootstrap, snapshot, verify: value => loader.context(value), verification: async () => value => loader.context(value) };

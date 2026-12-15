@@ -13,7 +13,7 @@ import { openUiShell } from './ui-shell.js';
 export type LocalUiShell = Awaited<ReturnType<typeof openUiShell>>;
 export interface UiWakeToken { readonly instance: string; readonly counter: number }
 const appearance = (hash: string | null): UiAppearance => hash === null ? { kind: 'builtin' } : { kind: 'experience', digest: hash };
-const envelope = (result: NonNullable<ShellOperationResult['delivery']>): DeliveryEnvelope => ({ requestId: result.requestId, selectionRevision: result.selectionRevision, deliveryGeneration: result.deliveryGeneration, digest: result.digest });
+const envelope = (result: NonNullable<ShellOperationResult['delivery']>): DeliveryEnvelope => ({ identity: result.identity, requestId: result.requestId, selectionRevision: result.selectionRevision, deliveryGeneration: result.deliveryGeneration, digest: result.digest });
 
 /** Transport projection only. All mutable UI state belongs to shell.service;
  * this nonce/counter is an observation hint and never a revision authority. */
@@ -115,6 +115,7 @@ export class UiService {
     if (request.op === 'display-schema') return { version: '1.0', catalogId: A2UI_CATALOG_ID, scope: 'Exact ConversationScope from the turn or targets', limits: a2uiLimits, ...a2uiDocuments };
     if (!request.authority) throw new UiRefusal('invalid-input', 'Supply the original signed authority');
     const authority = this.shell.loader.context(request.authority);
+    if ('envelope' in request && canonicalJson(request.envelope.identity) !== canonicalJson(deliveryIdentity(authority))) throw new UiRefusal('conflict', 'Delivery envelope differs from signed context');
     const result = (value: ShellOperationResult) => value.delivery ? { receipt: value.delivery, outcome: receiptStatus(value.delivery), context: value.context } : value;
     switch (request.op) {
       case 'apply': return result(await this.apply(authority, request.requestId, request.expectedRevision, request.bundle));

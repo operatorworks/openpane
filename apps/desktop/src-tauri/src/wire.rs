@@ -207,6 +207,18 @@ enum CatalogFilter {
     },
 }
 #[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct UiActionIdentity {
+    installation_id: Id,
+    profile_id: Id,
+    recovery_epoch: Count,
+    operation_id: Id,
+    scope: Scope,
+    surface_id: Id,
+    surface_revision: Count,
+    action_id: Id,
+}
+#[derive(Deserialize, Serialize)]
 #[serde(
     tag = "op",
     rename_all = "kebab-case",
@@ -273,6 +285,7 @@ enum Request {
         scope: Scope,
     },
     A2uiAction {
+        identity: UiActionIdentity,
         scope: Scope,
         window_id: Id,
         subscription_id: Id,
@@ -471,6 +484,7 @@ pub fn request(value: Value, host_id: &str) -> Result<Value, &'static str> {
             Some(scope)
         }
         Request::A2uiAction {
+            identity,
             scope,
             window_id,
             subscription_id,
@@ -487,7 +501,16 @@ pub fn request(value: Value, host_id: &str) -> Result<Value, &'static str> {
                         .bytes()
                         .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
             };
-            if window_id.0.encode_utf16().count() > 200
+            if identity.installation_id.0 != scope.host_id.0
+                || identity.scope.host_id.0 != scope.host_id.0
+                || identity.scope.conversation_id.0 != scope.conversation_id.0
+                || identity.surface_id.0 != surface_id.0
+                || identity.surface_revision.0 != revision.0
+                || identity.action_id.0 != request_id.0
+                || identity.recovery_epoch.0 == 0
+                || identity.profile_id.0.encode_utf16().count() > 200
+                || identity.operation_id.0.encode_utf16().count() > 128
+                || window_id.0.encode_utf16().count() > 200
                 || subscription_id.0.encode_utf16().count() > 128
                 || !valid_component(surface_id)
                 || !valid_component(component_id)

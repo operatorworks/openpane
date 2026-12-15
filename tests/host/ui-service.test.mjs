@@ -49,7 +49,7 @@ test('facade display hint wakes a waiting poll without changing signed selection
   assert.equal(woke, true);
   assert.notDeepEqual(f.facade.wakeToken(), token);
   assert.deepEqual((await f.facade.context()).context, context.context);
-  assert.equal((await f.facade.readDisplay(context.context, { scope, subscriptionId: 'subscriber', cursor: null })).publications.length, 1);
+  assert.equal((await f.facade.readDisplay(context.context, { identity: { ...f.shell.profile, recoveryEpoch: 1 }, scope, subscriptionId: 'subscriber', cursor: null })).publications.length, 1);
 });
 test('state polls use signed afterContext and per-process wake tokens', async t => {
   const f = await fixture(t), context = await f.facade.context();

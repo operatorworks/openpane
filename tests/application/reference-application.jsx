@@ -13,6 +13,7 @@ import { createApplicationController } from '@openpane/react/application/applica
 import { BrowserViewStorage } from '@openpane/react/application/browser-storage';
 import { UiConnection } from '@openpane/react/application/ui-connection';
 import { createBrowserConnection } from '@openpane/client/service';
+import { localUiVerification } from '../../apps/desktop/dist/application/ui-verification.js';
 import { requestLocalUi } from '../../apps/desktop/dist/application/ui-request.js';
 import { localConversationSource } from '../../apps/desktop/dist/application/conversation-source.js';
 import { stageLocalExperience } from '../../apps/desktop/dist/application/experience-resources.js';
@@ -23,7 +24,7 @@ export function BrowserApplication(props) {
   return <Application onReload={() => window.location.reload()} brand="OpenPane" settingsExtras={providerSettings} AgentControls={ComposerAgentControls} {...props} controller={controller} />;
 }
 export function ExperienceScope({ connection: supplied, ...props }) {
-  const [connection] = useState(() => supplied ?? new UiConnection(requestLocalUi));
+  const [connection] = useState(() => supplied ?? new UiConnection(requestLocalUi, undefined, undefined, undefined, undefined, undefined, localUiVerification));
   return <Scope {...props} connection={connection} stageExperience={props.stageExperience ?? stageLocalExperience} />;
 }
 export function WindowApplication(props) { return <Window brand="OpenPane" settingsExtras={providerSettings} AgentControls={ComposerAgentControls} {...props} stageExperience={props.stageExperience ?? stageLocalExperience} />; }

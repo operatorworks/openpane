@@ -3,14 +3,14 @@ import test from 'node:test';
 import { DisplayClient } from '@openpane/react/application/display-client';
 import { publication, scope } from '../a2ui/transport-fixture.mjs';
 
-const live = sequence => ({ kind: 'live', sequence, epoch: 1 });
+const live = sequence => ({ identity: { installationId: scope.hostId, profileId: 'profile', recoveryEpoch: 1 }, kind: 'live', sequence, epoch: 1 });
 function fixture() {
   const client = new DisplayClient();
-  client.profile('profile', scope.hostId);
+  client.profile('profile', scope.hostId, 1);
   client.select(scope);
   const page = data => {
     const current = client.subscription();
-    return { kind: 'page', page: { scope: current.scope, subscriptionId: current.subscriptionId, from: current.cursor, ...data } };
+    return { kind: 'page', page: { identity: { installationId: scope.hostId, profileId: 'profile', recoveryEpoch: 1 }, scope: current.scope, subscriptionId: current.subscriptionId, from: current.cursor, ...data } };
   };
   const snapshot = (publications, highWater, next = live(highWater)) =>
     page({ kind: 'snapshot', snapshotId: 'snapshot', highWater, publications, next });
@@ -22,7 +22,7 @@ function fixture() {
 test('display client stages snapshot pages and applies later revisions in first-publication order', () => {
   const { client, snapshot, delta } = fixture();
   const first = publication({ surfaceId: 'first' }), second = publication({ surfaceId: 'second', sequence: 2 });
-  const firstPage = snapshot([first], 2, { kind: 'snapshot', after: 1, highWater: 2, snapshotId: 'snapshot' });
+  const firstPage = snapshot([first], 2, { identity: { installationId: scope.hostId, profileId: 'profile', recoveryEpoch: 1 }, kind: 'snapshot', after: 1, highWater: 2, snapshotId: 'snapshot' });
   assert.equal(client.accept(firstPage), true);
   assert.equal(client.getSnapshot().kind, 'loading');
   assert.equal(client.needsPaging(), true);
@@ -62,7 +62,7 @@ test('display client ignores stale scopes and subscriptions and rotates after re
   assert.equal(client.getSnapshot().kind, 'loading');
   assert.deepEqual(client.getSnapshot().publications, [first]);
   const inFlight = snapshot([first], 1);
-  client.profile('replacement', 'different-host');
+  client.profile('replacement', 'different-host', 1);
   assert.equal(client.subscription(), null);
   assert.equal(client.accept(inFlight), false);
   assert.equal(client.getSnapshot().kind, 'unavailable');
@@ -128,7 +128,7 @@ test('a valid partial snapshot resumes paging after a disconnected refresh', () 
   client.disconnected();
   assert.equal(client.getSnapshot().kind, 'unavailable');
   assert.equal(client.needsPaging(), false);
-  assert.equal(client.accept(snapshot([first], 2, { kind: 'snapshot', after: 1, highWater: 2, snapshotId: 'snapshot' })), true);
+  assert.equal(client.accept(snapshot([first], 2, { identity: { installationId: scope.hostId, profileId: 'profile', recoveryEpoch: 1 }, kind: 'snapshot', after: 1, highWater: 2, snapshotId: 'snapshot' })), true);
   assert.equal(client.getSnapshot().kind, 'loading');
   assert.deepEqual(client.getSnapshot().publications, [first]);
   assert.equal(client.needsPaging(), true);

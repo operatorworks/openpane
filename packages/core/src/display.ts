@@ -1,3 +1,5 @@
+import { parseUiRecoveryIdentity, type UiRecoveryIdentity } from './recovery.js';
+import { canonicalJson } from './durable.js';
 import { boundedText, count, hex, identifier, record, utf8Bytes } from './decode.js';
 import { copyJson, parseScope, sameScope } from './durable.js';
 import { A2UI_JSON_NODE_LIMIT, a2uiLimits } from './a2ui-limits.js';
@@ -6,15 +8,16 @@ import type { DisplayChange, DisplayPublication } from './ui-state.js';
 
 export const DISPLAY_PAGE_LIMITS = { items: 8, bytes: 512 * 1024 } as const;
 export type DisplayReceipt = Omit<DisplayPublication, 'event'>;
-export type DisplayCursor =
+export type DisplayCursor = { readonly identity: UiRecoveryIdentity } & (
   | { readonly kind: 'live'; readonly epoch: number; readonly sequence: number }
-  | { readonly kind: 'snapshot'; readonly snapshotId: string; readonly highWater: number; readonly after: number };
+  | { readonly kind: 'snapshot'; readonly snapshotId: string; readonly highWater: number; readonly after: number });
 export interface DisplaySubscription {
+  readonly identity: UiRecoveryIdentity;
   readonly scope: ConversationScope;
   readonly subscriptionId: string;
   readonly cursor: DisplayCursor | null;
 }
-type PageIdentity = { readonly scope: ConversationScope; readonly subscriptionId: string };
+type PageIdentity = { readonly identity: UiRecoveryIdentity; readonly scope: ConversationScope; readonly subscriptionId: string };
 type LiveCursor = Extract<DisplayCursor, { readonly kind: 'live' }>;
 type SnapshotCursor = Extract<DisplayCursor, { readonly kind: 'snapshot' }>;
 export type DisplayPage = PageIdentity & (
@@ -23,20 +26,20 @@ export type DisplayPage = PageIdentity & (
   | { readonly kind: 'changes'; readonly from: LiveCursor; readonly highWater: number; readonly changes: readonly DisplayChange[]; readonly next: LiveCursor }
 );
 export type DisplayDelivery = { readonly kind: 'page'; readonly page: DisplayPage }
-  | { readonly kind: 'unavailable'; readonly scope: ConversationScope; readonly subscriptionId: string; readonly from: DisplayCursor | null; readonly reason: string };
+  | { readonly identity: UiRecoveryIdentity; readonly kind: 'unavailable'; readonly scope: ConversationScope; readonly subscriptionId: string; readonly from: DisplayCursor | null; readonly reason: string };
 export function parseDisplayDelivery(value: unknown): DisplayDelivery {
   const input = record(value);
   if (input.kind === 'page') { record(input, ['kind', 'page']); return { kind: 'page', page: parseDisplayPage(input.page) }; }
-  record(input, ['kind', 'scope', 'subscriptionId', 'from', 'reason']);
+  record(input, ['identity', 'kind', 'scope', 'subscriptionId', 'from', 'reason']);
   if (input.kind !== 'unavailable') throw new Error('Invalid display delivery');
-  return { kind: 'unavailable', scope: parseScope(input.scope), subscriptionId: identifier(input.subscriptionId, 128), from: input.from === null ? null : parseDisplayCursor(input.from), reason: boundedText(input.reason, 500) };
+  return { identity: parseUiRecoveryIdentity(input.identity), kind: 'unavailable', scope: parseScope(input.scope), subscriptionId: identifier(input.subscriptionId, 128), from: input.from === null ? null : parseDisplayCursor(input.from), reason: boundedText(input.reason, 500) };
 }
 /** Convert a damaged reply to a reset for the supplied subscription. Consumers fence valid reply identities. */
 export function parseDisplayReply(value: unknown, requested: DisplaySubscription | null): DisplayDelivery {
   try { return parseDisplayDelivery(value); }
   catch (error) {
     if (!requested) throw error;
-    return { kind: 'page', page: { kind: 'reset', scope: requested.scope,
+    return { kind: 'page', page: { identity: requested.identity, kind: 'reset', scope: requested.scope,
       subscriptionId: requested.subscriptionId, from: requested.cursor } };
   }
 }
@@ -64,19 +67,21 @@ export function parseDisplayReceipt(value: unknown): DisplayReceipt {
 export function parseDisplayCursor(value: unknown): DisplayCursor {
   const input = record(value);
   if (input.kind === 'live') {
-    record(input, ['kind', 'epoch', 'sequence']);
+    record(input, ['identity', 'kind', 'epoch', 'sequence']);
     const epoch = count(input.epoch);
     if (!epoch) throw new Error('Invalid display epoch');
-    return { kind: 'live', epoch, sequence: count(input.sequence) };
+    return { identity: parseUiRecoveryIdentity(input.identity), kind: 'live', epoch, sequence: count(input.sequence) };
   }
-  record(input, ['kind', 'snapshotId', 'highWater', 'after']);
+  record(input, ['identity', 'kind', 'snapshotId', 'highWater', 'after']);
   const highWater = count(input.highWater), after = count(input.after);
   if (input.kind !== 'snapshot' || after > highWater) throw new Error('Invalid display snapshot cursor');
-  return { kind: 'snapshot', snapshotId: identifier(input.snapshotId, 128), highWater, after };
+  return { identity: parseUiRecoveryIdentity(input.identity), kind: 'snapshot', snapshotId: identifier(input.snapshotId, 128), highWater, after };
 }
 export function parseDisplaySubscription(value: unknown): DisplaySubscription {
-  const input = record(value, ['scope', 'subscriptionId', 'cursor']);
-  return { scope: parseScope(input.scope), subscriptionId: identifier(input.subscriptionId, 128), cursor: input.cursor === null ? null : parseDisplayCursor(input.cursor) };
+  const input = record(value, ['identity', 'scope', 'subscriptionId', 'cursor']);
+  const identity = parseUiRecoveryIdentity(input.identity), cursor = input.cursor === null ? null : parseDisplayCursor(input.cursor);
+  if (cursor && canonicalJson(cursor.identity) !== canonicalJson(identity)) throw new Error('Display cursor authority mismatch');
+  return { identity, scope: parseScope(input.scope), subscriptionId: identifier(input.subscriptionId, 128), cursor };
 }
 export function sameDisplaySurfaceIdentity(left: DisplayPublication, right: DisplayPublication): boolean {
   return sameScope(left.scope, right.scope) && left.surfaceId === right.surfaceId &&
@@ -84,13 +89,14 @@ export function sameDisplaySurfaceIdentity(left: DisplayPublication, right: Disp
 }
 export function parseDisplayPage(value: unknown): DisplayPage {
   const input = record(value);
-  const identity = { scope: parseScope(input.scope), subscriptionId: identifier(input.subscriptionId, 128) };
+  const identity = { identity: parseUiRecoveryIdentity(input.identity), scope: parseScope(input.scope), subscriptionId: identifier(input.subscriptionId, 128) };
   const from = input.from === null ? null : parseDisplayCursor(input.from);
   const next = input.kind === 'reset' ? null : parseDisplayCursor(input.next);
+  if ([from, next].some(cursor => cursor && canonicalJson(cursor.identity) !== canonicalJson(identity.identity))) throw new Error('Display page cursor authority mismatch');
   let page: DisplayPage;
-  if (input.kind === 'reset') { record(input, ['kind', 'scope', 'subscriptionId', 'from']); page = { ...identity, from, kind: 'reset' }; }
+  if (input.kind === 'reset') { record(input, ['identity', 'kind', 'scope', 'subscriptionId', 'from']); page = { ...identity, from, kind: 'reset' }; }
   else if (input.kind === 'snapshot' && next) {
-    record(input, ['kind', 'scope', 'subscriptionId', 'from', 'snapshotId', 'highWater', 'publications', 'next']);
+    record(input, ['identity', 'kind', 'scope', 'subscriptionId', 'from', 'snapshotId', 'highWater', 'publications', 'next']);
     if (!Array.isArray(input.publications) || input.publications.length > DISPLAY_PAGE_LIMITS.items) throw new Error('Display snapshot exceeds its item limit');
     const snapshotId = identifier(input.snapshotId, 128), highWater = count(input.highWater);
     const publications = input.publications.map(parseDisplayPublication);
@@ -105,7 +111,7 @@ export function parseDisplayPage(value: unknown): DisplayPage {
     if (next.kind === 'snapshot' ? !publications.length || next.snapshotId !== snapshotId || next.highWater !== highWater || next.after !== previous : next.sequence !== highWater) throw new Error('Invalid display snapshot continuation');
     page = { ...identity, from, kind: 'snapshot', snapshotId, highWater, publications, next };
   } else if (input.kind === 'changes' && next?.kind === 'live') {
-    record(input, ['kind', 'scope', 'subscriptionId', 'from', 'highWater', 'changes', 'next']);
+    record(input, ['identity', 'kind', 'scope', 'subscriptionId', 'from', 'highWater', 'changes', 'next']);
     if (from?.kind !== 'live' || next.epoch !== from.epoch || !Array.isArray(input.changes) || input.changes.length > DISPLAY_PAGE_LIMITS.items) throw new Error('Invalid display change page');
     const highWater = count(input.highWater);
     if (next.sequence > highWater) throw new Error('Display cursor exceeds its high-water mark');

@@ -59,7 +59,7 @@ import { ServiceConnectionLost } from '@openpane/core';
         else if (request.op === 'placement-reserve') value = { context: request.authority, receipt: null, outcome: 'reserved' };
         else if (request.op === 'restore') {
           const restored = await globalThis.signedFixtureState({ ...(await state(2)), selection: { revision: 2, deliveryGeneration: 2, selected: { kind: 'builtin' }, previousHealthy: { kind: 'builtin' } }, bundle: null, transitions: [] }, scope.hostId);
-          value = { context: restored.context, outcome: 'restored', receipt: { requestId: request.requestId, deliveryGeneration: 2, selectionRevision: 2, digest: null, requestDigest: digest, participants: [] } };
+          value = { context: restored.context, outcome: 'restored', receipt: { identity: { installationId: restored.context.revision.installationId, profileId: restored.context.revision.profileId, recoveryEpoch: restored.context.revision.recoveryEpoch, sequence: restored.context.revision.sequence, shellArtifactHash: restored.context.revision.shellArtifactHash, experienceHash: restored.context.revision.experienceHash, deliveryGeneration: restored.context.cursor.deliveryGeneration }, requestId: request.requestId, deliveryGeneration: 2, selectionRevision: 2, digest: null, requestDigest: digest, participants: [] } };
         }
         else if (request.op === 'placement-failed' && fail) await fail(request); else if (!['paint', 'ack', 'placement-failed', 'placement-idle'].includes(request.op)) throw new Error(request.op);
         return new Response(JSON.stringify({ ok: true, value: value ?? {} }));

@@ -41,3 +41,18 @@ matching code. No active-user migration is supported.
 store, reopen callback and two valid consecutive publication rows. Independent
 adapter fixtures additionally inject coupled-write/commit failures and corrupt
 history, then exercise delivery/status across restart and snapshot restoration.
+
+Custom adapters can implement `ShellConnection` and use `createTransactionStore`
+for admission checks, connection serialization, read-only snapshots, escaped
+operation detection and transaction rollback. Repository methods do not commit
+independently. The public conformance entry includes service, interaction,
+display-storage and retained action-journal runners. The offline four-archive
+consumer qualifies SQLite and a separate asynchronous Map adapter through real
+close/reopen boundaries.
+
+Delivery receipts carry neutral `UiDeliveryIdentity`; rendering aliases must
+agree with it and shell admission checks the whole identity against the signed
+context. Display subscriptions, pages and cursors carry installation, profile
+and recovery epoch independently of request compaction epoch. An E+1 snapshot
+invalidates previous subscriptions and pending display/paint authority while
+conversation drafts and attachment stores retain ownership.

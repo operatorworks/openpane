@@ -22,7 +22,7 @@ test('signed UI context derives authority and rejects unsigned projection overri
 });
 test('signed snapshot rejects conflicting appearance, generation and unknown identity fields', async t => {
   const f = await fixture(t);
-  const value = { version: 1, requestEpoch: 1, recoveryGeneration: 1, change: 0, selection: f.selection, bundle: null, envelope: null, fault: null, transitions: [], display: null, context: f.context };
+  const value = { version: 1, requestEpoch: 1, recoveryGeneration: 1, wakeToken: { instance: 'fixture', counter: 0 }, selection: f.selection, bundle: null, envelope: null, fault: null, transitions: [], display: null, context: f.context };
   assert.deepEqual(parseShellUiClientSnapshot(value, f.verify), value);
   assert.throws(() => parseShellUiClientSnapshot({ ...value, recoveryEpoch: 2 }, f.verify));
   assert.throws(() => parseShellUiClientSnapshot({ ...value, selection: { ...f.selection, deliveryGeneration: 99 } }, f.verify));
@@ -38,4 +38,18 @@ test('coherent UI state keeps compaction and recovery generations independent fr
   assert.equal(current.context.revision.recoveryEpoch, 1);
   assert.equal(current.context.revision.sequence, 0);
   assert.equal(current.context.cursor.deliveryGeneration, 2);
+});
+
+test('neutral delivery identity cannot override the signed snapshot authority', async t => {
+  const f = await fixture(t);
+  const selected = await f.service.refresh({ identity: f.identity(), expectedSequence: 0 });
+  const { requestDigest: _digest, participants: _participants, ...envelope } = selected.delivery;
+  const value = { version: 1, requestEpoch: 1, recoveryGeneration: 1, wakeToken: { instance: 'fixture', counter: 1 },
+    selection: { ...f.selection, deliveryGeneration: selected.context.cursor.deliveryGeneration }, bundle: null, envelope, fault: null, transitions: [], display: null, context: selected.context };
+  assert.deepEqual(parseShellUiClientSnapshot(value, f.verify), value);
+  for (const changed of [{ recoveryEpoch: 2 }, { profileId: 'foreign' }, { shellArtifactHash: 'f'.repeat(64) }]) {
+    assert.throws(() => parseShellUiClientSnapshot({ ...value, envelope: { ...envelope, identity: { ...envelope.identity, ...changed } } }, f.verify), /identity differs/);
+  }
+  const { identity: _identity, ...unsigned } = envelope;
+  assert.throws(() => parseShellUiClientSnapshot({ ...value, envelope: unsigned }, f.verify));
 });

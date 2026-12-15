@@ -46,6 +46,14 @@ export function parseShellUiClientSnapshot(value: unknown, verify: ShellContextV
   const { context: raw, requestEpoch, recoveryGeneration, wakeToken, ...projection } = input;
   const context = verify(raw), parsed = parseSnapshotProjection({ ...projection, change: 0 });
   selection(context, parsed.selection);
+  for (const envelope of [parsed.envelope, ...parsed.transitions.map(item => item.envelope)]) {
+    if (envelope && canonicalJson(envelope.identity) !== canonicalJson(deliveryIdentity(context))) throw new Error('Delivery identity differs from signed selection');
+  }
+  if (parsed.display) {
+    const display = parsed.display.kind === 'page' ? parsed.display.page : parsed.display;
+    const revision = context.revision;
+    if (display.identity.installationId !== revision.installationId || display.identity.profileId !== revision.profileId || display.identity.recoveryEpoch !== revision.recoveryEpoch) throw new Error('Display delivery differs from signed selection');
+  }
   const { change: _change, ...rendering } = parsed;
   return { ...rendering, context, wakeToken: parseUiWakeToken(wakeToken), requestEpoch: count(requestEpoch), recoveryGeneration: count(recoveryGeneration) };
 }

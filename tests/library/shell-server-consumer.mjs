@@ -1,12 +1,13 @@
+import { memoryConnection } from './memory-shell-connection.mjs';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createShellService, decodeUiArgv } from '@openpane/shell-server';
+import { createShellService, createTransactionStore, decodeUiArgv } from '@openpane/shell-server';
 import { createSqliteShellStore } from '@openpane/shell-server/sqlite';
-import { runShellServiceConformance } from '@openpane/shell-server/conformance';
+import { runShellServiceConformance, runShellInteractionConformance } from '@openpane/shell-server/conformance';
 import { artifactHash, artifactSigningBytes, createTrustedLoader, sha256 } from '@openpane/shell';
 import { parseExperienceBundle } from '@openpane/shell/experience';
 
@@ -23,12 +24,12 @@ const artifact = { version: 1, entry: 'app.js', assets: [{ path: 'app.js', mime:
 const release = { artifact, artifactHash: artifactHash(artifact), signature: releaseKey.sign(artifactSigningBytes(artifact)) };
 const builtin = { release, shellArtifactHash: release.artifactHash, resources: [{ path: 'app.js', mime: 'text/javascript', kind: 'file', redirected: false, bytes }], experienceHash: null, experience: null, contents: [] };
 const loader = createTrustedLoader({ ...profile, releasePublicKey: releaseKey.publicKey, selectionPublicKey: signer.publicKey, parseExperienceBundle });
-let pending = true, server, store;
+let pending = true, server, store, kind; const memory = new Map();
 const active = new AsyncLocalStorage();
 const admission = { async run(_profile, run) { return active.run(true, run); } };
 const assertAdmission = () => assert.equal(active.getStore(), true);
 async function open() {
-  store = createSqliteShellStore(join(directory, 'ui.sqlite'), assertAdmission);
+  store = kind === 'sqlite' ? createSqliteShellStore(join(directory, 'ui.sqlite'), assertAdmission) : createTransactionStore(memoryConnection(memory), assertAdmission);
   server = await createShellService({ profile, store, signer, releasePublicKey: releaseKey.publicKey, builtin,
     authority: { async observeOwnership() { assertAdmission(); return { recoveryEpoch: 1 }; } }, admission,
     recoveryAdmission: { async pending() { return pending ? { profile } : null; }, async reconcile(_profile, run) {
@@ -43,8 +44,16 @@ async function open() {
 }
 try {
   assert.equal(typeof decodeUiArgv, 'function');
-  await runShellServiceConformance({ profile, service: await open(), candidate: builtin,
-    identity: () => ({ ...profile, recoveryEpoch: 1, operationId: `1:${randomUUID()}` }),
-    async reopen() { await server.close(); return open(); } });
-  console.log('PASS: offline four-archive Node service, SQLite, public conformance and durable restart.');
+  for (kind of ['sqlite', 'async']) {
+    pending = true;
+    const harness = { profile, service: await open(), candidate: builtin,
+      identity: () => ({ ...profile, recoveryEpoch: 1, operationId: `1:${randomUUID()}` }),
+      presence: (name, visible, presenceSequence) => ({ profile, recoveryEpoch: 1, documentId: name, incarnation: name, presenceSequence, visible, nativePlacement: false, placement: null, display: null,
+        context: { hostId: profile.installationId, profileId: profile.profileId, brokerInstance: 'packed', role: 'main', label: name, documentIncarnation: name, viewId: name } }),
+      async reopen() { await server.close(); return open(); } };
+    await runShellServiceConformance(harness);
+    await runShellInteractionConformance({ ...harness, service: server.service });
+    await server.close(); server = undefined;
+  }
+  console.log('PASS: offline four-archive Node service, SQLite and independent async adapter, public conformance and durable restart.');
 } finally { await server?.close(); await rm(directory, { recursive: true, force: true }); }

@@ -3,7 +3,7 @@ import type { ShellContext } from '@openpane/shell';
 import { parseExperienceBundle } from '@openpane/shell/experience';
 import type { DeliveryEnvelope, ExperienceBundle, WindowContext, NativePlacementTarget, DisplaySubscription } from '@openpane/core';
 import { parseWindowContext, parseDelivery, parseNativePlacementTarget, parseDisplaySubscription, sameScope } from '@openpane/core';
-import { count, identifier, record } from '@openpane/core/decode';
+import { count, hex, identifier, record } from '@openpane/core/decode';
 import { parseDisplayRequest } from './ui-display-protocol.js';
 import type { DisplayRequest } from './ui-display-protocol.js';
 
@@ -119,7 +119,7 @@ function parseUiBody(value: unknown): UiRequest {
     }
     case 'paint': {
       record(input, ['op', 'session', 'deliveryGeneration', 'selectionRevision', 'digest']);
-      const envelope = parseDelivery({ requestId: 'paint', deliveryGeneration: input.deliveryGeneration, selectionRevision: input.selectionRevision, digest: input.digest });
+      const envelope = { deliveryGeneration: count(input.deliveryGeneration), selectionRevision: count(input.selectionRevision), digest: input.digest === null ? null : hex(input.digest, 64) };
       return { op: input.op, session: identifier(input.session, 200), deliveryGeneration: envelope.deliveryGeneration, selectionRevision: envelope.selectionRevision, digest: envelope.digest };
     }
     case 'ack': {

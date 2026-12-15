@@ -20,7 +20,7 @@ test('display CAS, body replay and history are independent of selection and roll
   const snapshot = structuredClone(f.state);
   f.fail('publication'); await assert.rejects(f.service.publishDisplay({ ...request, identity: f.identity(), expectedRevision: 1, operations: [update()] }), /Injected/); f.fail(null);
   assert.deepEqual(f.state, snapshot);
-  const subscription = { scope, subscriptionId: 'sub', cursor: null };
+  const subscription = { identity: { ...f.profile, recoveryEpoch: 1 }, scope, subscriptionId: 'sub', cursor: null };
   const page = await f.service.readDisplay(f.profile, 1, subscription);
   assert.equal(page.publications.length, 1); assert.equal(page.publications[0].revision, 1);
   await f.service.publishDisplay({ ...request, identity: f.identity(), expectedRevision: 1, operations: [update()] });
@@ -29,7 +29,7 @@ test('display CAS, body replay and history are independent of selection and roll
 });
 test('lost action response reconciles original reservation and command without sending again', async t => {
   const f = await fixture(t); const published = await f.service.publishDisplay(f.publication());
-  const presence = { ...f.presence(), display: { scope, subscriptionId: 'sub', cursor: null } };
+  const presence = { ...f.presence(), display: { identity: { ...f.profile, recoveryEpoch: 1 }, scope, subscriptionId: 'sub', cursor: null } };
   await f.service.present(presence);
   const identity = { ...f.identity(), scope, surfaceId: published.surfaceId, surfaceRevision: 1, actionId: randomUUID() };
   const request = { identity, componentId: 'submit', value: 'Edited', documentId: 'main', incarnation: 'main', subscriptionId: 'sub' };
@@ -47,7 +47,7 @@ test('lost action response reconciles original reservation and command without s
 });
 test('publication changed during async action recheck cannot cross synchronous conversation admission', async t => {
   const f = await fixture(t); const published = await f.service.publishDisplay(f.publication());
-  await f.service.present({ ...f.presence(), display: { scope, subscriptionId: 'sub', cursor: null } });
+  await f.service.present({ ...f.presence(), display: { identity: { ...f.profile, recoveryEpoch: 1 }, scope, subscriptionId: 'sub', cursor: null } });
   const request = { identity: { ...f.identity(), scope, surfaceId: published.surfaceId, surfaceRevision: 1, actionId: randomUUID() }, componentId: 'submit', value: 'Edited', documentId: 'main', incarnation: 'main', subscriptionId: 'sub' };
   let admitted = false;
   const conversation = { async receipt() { return null; }, async submit(_command, admission) {
@@ -59,7 +59,7 @@ test('publication changed during async action recheck cannot cross synchronous c
 });
 test('journal survives SQL rollback before dispatch and unresolved retries never submit', async t => {
   const f = await fixture(t), published = await f.service.publishDisplay(f.publication());
-  await f.service.present({ ...f.presence(), display: { scope, subscriptionId: 'sub', cursor: null } });
+  await f.service.present({ ...f.presence(), display: { identity: { ...f.profile, recoveryEpoch: 1 }, scope, subscriptionId: 'sub', cursor: null } });
   const request = { identity: { ...f.identity(), scope, surfaceId: published.surfaceId, surfaceRevision: 1, actionId: randomUUID() }, componentId: 'submit', value: 'Edited', documentId: 'main', incarnation: 'main', subscriptionId: 'sub' };
   let sends = 0;
   const conversation = { async receipt() { return null; }, async submit() { sends++; throw new Error('Must not submit'); } };

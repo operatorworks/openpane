@@ -56,7 +56,7 @@ test('a rendered transition receipt names the exact child document that painted'
   const source = { role: 'main', hostId: 'host', profileId: 'profile', brokerInstance: 'broker', label: 'main', documentIncarnation: 'main-document', viewId: 'catalog' };
   const scope = { hostId: 'host', conversationId: 'chat' }, target = { scope, label: 'child', viewId: 'editor', nativeTransitionId: 'native', bindingRevision: 1 };
   const participant = { slot: { kind: 'transition', transitionId: 'transition', source, target, resolved: null }, visual: { kind: 'rendered' }, placement: { kind: 'ready', transitionId: 'transition', bindingRevision: 1 } };
-  const receipt = { requestId: '1:11111111-1111-4111-8111-111111111111', deliveryGeneration: 1, selectionRevision: 1, digest: 'a'.repeat(64), requestDigest: 'b'.repeat(64), participants: [participant] };
+  const receipt = { identity: { installationId: 'host', profileId: 'profile', recoveryEpoch: 1, sequence: 1, deliveryGeneration: 1, shellArtifactHash: 'c'.repeat(64), experienceHash: 'a'.repeat(64) }, requestId: '1:11111111-1111-4111-8111-111111111111', deliveryGeneration: 1, selectionRevision: 1, digest: 'a'.repeat(64), requestDigest: 'b'.repeat(64), participants: [participant] };
   assert.throws(() => parseApplyReceipt(receipt), /document/);
   participant.visual = { kind: 'pending', reason: 'Waiting to paint' };
   assert.throws(() => parseApplyReceipt(receipt), /document/);

@@ -1,4 +1,4 @@
-import { parseShellUiContext, parseShellUiClientSnapshot } from '@openpane/shell';
+import { deliveryIdentity, parseShellUiContext, parseShellUiClientSnapshot } from '@openpane/shell';
 import type { ShellUiClientSnapshot as UiClientSnapshot, ShellUiContext as UiContextV1, ShellContextVerifier, ShellContext } from '@openpane/shell';
 import { PlacementSuperseded } from './placement-port.js';
 import { parseApplyReceipt, canonicalJson } from '@openpane/core';
@@ -205,7 +205,7 @@ export class UiConnection {
             const recovery = this.recovery;
             if (recovery?.kind === 'reserved' && !recovery.submitted && (recovery.hostId !== context.hostId || recovery.profileId !== context.profileId)) this.saveRecovery(null);
             this.selectRecovery(context);
-            if (this.displayClient.profile(context.profileId, context.hostId)) this.update({ displayView: this.displayClient.getSnapshot() });
+            if (this.displayClient.profile(context.profileId, context.hostId, context.context.revision.recoveryEpoch)) this.update({ displayView: this.displayClient.getSnapshot() });
             if (needsBinding) {
               this.sequence = 0; this.painted = null; this.confirmed = null; this.failure = null;
               const foreignRecovery = !this.recoveryBelongsTo(context);
@@ -237,6 +237,7 @@ export class UiConnection {
         this.lastContext = this.context;
         if (!this.recovery && !this.nativeFallback && this.restorationRequests === 0 && (state.selection.selected.kind === 'builtin' || this.recoveryFloor !== null && state.selection.deliveryGeneration >= this.recoveryFloor.generation)) this.update({ localBuiltin: false });
         const recoveryNotice = this.nativeFallback ? this.nativeFallback.notice ?? 'Saving builtin appearance selection…' : !this.recoveryBelongsTo(this.context) ? null : this.recovery?.kind === 'conflicted' ? this.recovery.reason : this.recovery?.kind === 'needs-context' ? 'Builtin appearance is local. Retry restore when connected to save it.' : null;
+        if (this.displayClient.profile(state.context.revision.profileId, state.context.revision.installationId, state.context.revision.recoveryEpoch)) this.update({ displayView: this.displayClient.getSnapshot() });
         this.displayClient.accept(state.display);
         this.update({ state, displayView: this.displayClient.getSnapshot(), diagnostic: state.fault ?? recoveryNotice });
         this.relayPaging = await this.relay.publish(state, this.window, request => this.post(request)).catch((error: unknown) => {
@@ -613,7 +614,9 @@ export class UiConnection {
             return this.post({ ...recovery.request, expectedContext: { hostId: recovery.hostId, profileId: recovery.profileId } }).then(async value => {
               const result = record(value, ['receipt', 'outcome', 'context']), receipt = parseApplyReceipt(result.receipt);
               if (receipt.requestId !== recovery.request.requestId || receipt.digest !== null) throw new Error('Invalid builtin recovery receipt');
-              const received = { recovery, receipt, context: (await this.verification())(result.context) }; this.pendingReceipt = received; return received;
+              const context = (await this.verification())(result.context);
+              if (canonicalJson(receipt.identity) !== canonicalJson(deliveryIdentity(context))) throw new Error('Recovery receipt identity differs from signed selection');
+              const received = { recovery, receipt, context }; this.pendingReceipt = received; return received;
             });
           },
         });

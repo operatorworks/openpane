@@ -124,6 +124,7 @@ console.log('Every neutral public entry imported in Node; A2UI validator and tok
 `);
   run(process.execPath, ['imports.mjs']);
   writeFileSync(join(consumer, 'server-consumer.mjs'), readFileSync(join(root, 'tests/library/shell-server-consumer.mjs')));
+  writeFileSync(join(consumer, 'memory-shell-connection.mjs'), readFileSync(join(root, 'tests/library/memory-shell-connection.mjs')));
   run(process.execPath, ['server-consumer.mjs']);
   writeFileSync(join(consumer, 'server-consumer.ts'), serverEntries.map(entry => `import * as publicEntry${serverEntries.indexOf(entry)} from '${entry}'; void publicEntry${serverEntries.indexOf(entry)};`).join('\n'));
   const [nodeTypes] = JSON.parse(run('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', consumer], join(root, 'node_modules/@types/node')));

@@ -69,7 +69,7 @@ test('external authority restores the target surfaces and issues higher-epoch re
   assert.equal((await restored.service.latestDisplay(f.profile, scope, 'survey')).revision, 1);
   assert.deepEqual(await restored.service.displayStatus({ ...originalIdentity, recoveryEpoch: current.revision.recoveryEpoch }, scope), originalReceipt);
   await assert.rejects(restored.service.refresh({ identity: f.identity(previous), expectedSequence: 0 }), error => error.reason === 'stale');
-  await assert.rejects(restored.service.readDisplay(f.profile, previous.revision.recoveryEpoch, { scope, subscriptionId: 'sub', cursor: null }), error => error.reason === 'stale');
+  await assert.rejects(restored.service.readDisplay(f.profile, previous.revision.recoveryEpoch, { identity: { ...f.profile, recoveryEpoch: 1 }, scope, subscriptionId: 'sub', cursor: null }), error => error.reason === 'stale');
   const staleAck = { ...Object.fromEntries(['installationId', 'profileId', 'recoveryEpoch', 'sequence', 'shellArtifactHash', 'experienceHash'].map(key => [key, previous.revision[key]])), deliveryGeneration: previous.cursor.deliveryGeneration, documentId: 'main', incarnation: 'main', visual: 'painted', placement: 'inline' };
   await assert.rejects(restored.service.acknowledge(staleAck), error => error.reason === 'stale');
   await assert.rejects(restored.service.action({ identity: { ...f.identity(previous), scope, surfaceId: 'survey', surfaceRevision: 1, actionId: randomUUID() }, documentId: 'main', incarnation: 'main', componentId: 'submit', value: 'Edited', subscriptionId: 'sub' }, { async receipt() { assert.fail('Stale action queried conversation'); }, async submit() { assert.fail('Stale action dispatched'); } }), error => error.reason === 'stale');
@@ -165,7 +165,7 @@ for (const variant of ['restore', 'lost reply', 'restart', 'compaction', 'change
     },
   };
   const presence = (context, name) => ({ profile: f.profile, recoveryEpoch: context.revision.recoveryEpoch, documentId: name, incarnation: name,
-    presenceSequence: 1, visible: true, nativePlacement: false, placement: null, display: { scope, subscriptionId: 'sub', cursor: null },
+    presenceSequence: 1, visible: true, nativePlacement: false, placement: null, display: { identity: { ...f.profile, recoveryEpoch: context.revision.recoveryEpoch }, scope, subscriptionId: 'sub', cursor: null },
     context: { hostId: f.profile.installationId, profileId: f.profile.profileId, role: 'main', brokerInstance: name, label: 'main', documentIncarnation: name, viewId: 'main' } });
   const request = (context, requestEpoch, name) => ({ identity: { ...f.profile, recoveryEpoch: context.revision.recoveryEpoch, operationId: `${requestEpoch}:${randomUUID()}`,
     scope, surfaceId: publication.surfaceId, surfaceRevision: publication.revision, actionId: randomUUID() },

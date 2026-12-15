@@ -16,12 +16,12 @@ export async function applyExperience(socket, bundle) {
   const context = await requestUi(socket, { op: 'context' });
   const requestId = `${context.requestEpoch}:${randomUUID()}`;
   const result = await requestUi(socket, { op: 'apply', authority: context.context, requestId, expectedRevision: context.revision, bundle });
-  originatingContexts.set(requestId, result.context);
+  originatingContexts.set(requestId, context.context);
   return result;
 }
-export async function waitExperience(socket, requestId, expected) {
+export async function waitExperience(socket, requestId, expected, authority = originatingContexts.get(requestId)) {
   let status;
-  await wait(async () => { status = await requestUi(socket, { op: 'status', authority: originatingContexts.get(requestId), requestId }); return status.outcome !== 'pending'; }, `experience ${requestId}`);
+  await wait(async () => { status = await requestUi(socket, { op: 'status', authority, requestId }); return status.outcome !== 'pending'; }, `experience ${requestId}`);
   if (expected !== undefined) assert.equal(status.outcome, expected, JSON.stringify(status));
   return status;
 }

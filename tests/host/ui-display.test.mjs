@@ -32,7 +32,7 @@ async function fixture(t) {
     ({ op: 'display-publish', authority: context.context, scope: target, publicationId, expectedRevision, operations });
   return { ...f, get facade() { return f.facade; }, execute, request, id, nextPresence: () => ++presenceSequence, authority: context.context, metadata: context, database: f.path,
     publish: (...args) => execute(request(...args)),
-    subscription: (cursor = null, target = scope, subscriptionId = randomUUID()) => ({ scope: target, subscriptionId, cursor }),
+    subscription: (cursor = null, target = scope, subscriptionId = randomUUID()) => ({ scope: target, subscriptionId, cursor, identity: { installationId: context.hostId, profileId: context.profileId, recoveryEpoch: context.context.revision.recoveryEpoch } }),
     read: (subscription, limits) => f.facade.readDisplay(context.context, subscription, limits),
     async act(request, conversation) { return f.facade.displayAction(request, conversation); },
     fresh(request, change = {}) { const requestId = randomUUID(); return { ...request, ...change, requestId, identity: { ...request.identity, actionId: requestId, operationId: id() } }; },
@@ -247,7 +247,7 @@ test('display pages honor the serialized wire budget, including continuation cur
   assert.equal(last.next.kind, 'live');
   await f.publish([update()], 1);
   (await check({ ...subscription, cursor: last.next }, {}, 'changes'));
-  (await check({ ...subscription, subscriptionId: 'reset-'.padEnd(120, 'x'), cursor: { ...last.next, epoch: last.next.epoch + 1 } }, {}, 'reset'));
+  (await check({ identity: { installationId: f.authority.revision.installationId, profileId: f.authority.revision.profileId, recoveryEpoch: f.authority.revision.recoveryEpoch }, ...subscription, subscriptionId: 'reset-'.padEnd(120, 'x'), cursor: { ...last.next, epoch: last.next.epoch + 1 } }, {}, 'reset'));
 });
 
 test('delivery refuses a publication whose metadata disagrees with its receipt', async t => {
@@ -263,7 +263,7 @@ test('delivery refuses a publication whose metadata disagrees with its receipt',
   shell.loader.context(initial.context);
   const publicationId = `${initial.requestEpoch}:${randomUUID()}`;
   const first = await facade.publishDisplay(initial.context, { scope, publicationId, expectedRevision: 0, operations: [create()] });
-  const subscription = { scope, subscriptionId: 'integrity-check', cursor: null };
+  const subscription = { identity: { installationId: initial.context.revision.installationId, profileId: initial.context.revision.profileId, recoveryEpoch: initial.context.revision.recoveryEpoch }, scope, subscriptionId: 'integrity-check', cursor: null };
   assert.equal((await facade.readDisplay(initial.context, subscription)).publications[0].publishedAtMs, first.publishedAtMs);
   // Change only publication metadata, retaining valid SQLite, schema, authority,
   // signed selection, publication identity, event bytes and event digest.

@@ -2,6 +2,7 @@ import type { ConversationScope } from './index.js';
 import type { Json } from './durable.js';
 import { count, hex, identifier, record } from './decode.js';
 import { parseScope } from './durable.js';
+import { parseUiDeliveryIdentity, type UiDeliveryIdentity } from './recovery.js';
 import type { DisplayDelivery } from './display.js';
 
 export type UiAppearance = { readonly kind: 'builtin' } | { readonly kind: 'experience'; readonly digest: string };
@@ -12,6 +13,7 @@ export interface UiSelection {
   readonly previousHealthy: UiAppearance;
 }
 export interface DeliveryEnvelope {
+  readonly identity: UiDeliveryIdentity;
   readonly requestId: string;
   readonly deliveryGeneration: number;
   readonly selectionRevision: number;
@@ -126,6 +128,8 @@ export interface UiClientSnapshot {
   readonly display: DisplayDelivery | null;
 }
 export function parseDelivery(value: unknown): DeliveryEnvelope {
-  const input = record(value, ['requestId', 'deliveryGeneration', 'selectionRevision', 'digest']);
-  return { requestId: identifier(input.requestId, 128), deliveryGeneration: count(input.deliveryGeneration), selectionRevision: count(input.selectionRevision), digest: input.digest === null ? null : hex(input.digest, 64) };
+  const input = record(value, ['identity', 'requestId', 'deliveryGeneration', 'selectionRevision', 'digest']);
+  const identity = parseUiDeliveryIdentity(input.identity);
+  if (identity.deliveryGeneration !== input.deliveryGeneration || identity.sequence !== input.selectionRevision || identity.experienceHash !== input.digest) throw new Error('Delivery projection differs from identity');
+  return { identity, requestId: identifier(input.requestId, 128), deliveryGeneration: count(input.deliveryGeneration), selectionRevision: count(input.selectionRevision), digest: input.digest === null ? null : hex(input.digest, 64) };
 }

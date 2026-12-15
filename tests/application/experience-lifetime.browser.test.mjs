@@ -1,3 +1,5 @@
+import { signedUiFixture } from '../support/signed-ui.mjs';
+import { createExperienceBundle } from '@openpane/shell/experience';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
@@ -8,21 +10,25 @@ import { root } from './browser-support.mjs';
 for (const strict of [false, true]) for (const missingStylesheet of [false, true, 'detached', 'unloaded']) test(`an active appearance requires its stylesheet and releases its connection (StrictMode ${strict}, missing stylesheet ${missingStylesheet})`, async t => {
   const stylesheet = '[data-openpane-part="header"] { background-color:#abcdef; }';
   const asset = { name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(stylesheet), sha256: createHash('sha256').update(stylesheet).digest('hex') };
+  const canonical = createExperienceBundle({ schemaVersion:2,id:'lifetime',label:'Lifetime',theme:{mode:'light',density:'comfortable',light:{},dark:{}},
+    presentation:{home:{kind:'stack',panes:['conversation']},transcript:'lines',navigation:'rail',chats:'inline',chatWindow:{width:640,height:720,titlebar:'native',title:'conversation'}},stylesheet:'style.css',assets:[asset] }, stylesheet, []);
+  const signing = signedUiFixture();
+  const signedState = signing.snapshot({ version: 1, change: 1, selection: { revision: 1, deliveryGeneration: 1, selected: { kind: 'experience', digest: canonical.digest }, previousHealthy: { kind: 'builtin' } }, bundle: { manifest: canonical.manifest, digest: canonical.digest }, envelope: null, transitions: [], fault: null, display: null });
   const bundle = await build({ stdin: { resolveDir:root,loader:'tsx',contents: `
-    import { parseExperience } from '@openpane/core';
+    import { createTrustedLoader } from '@openpane/shell';
+    import { parseExperienceBundle } from '@openpane/shell/experience';
     import React from 'react'; import { createRoot } from 'react-dom/client';
     import {ExperienceScope as Scope} from './packages/react/src/application/ExperienceScope.tsx';
     import {stageLocalExperience} from './apps/desktop/dist/application/experience-resources.js';
     function ExperienceScope(props) {return <Scope {...props} stageExperience={props.stageExperience ?? stageLocalExperience}/>;}
-    const digest = 'a'.repeat(64), manifest = parseExperience({ schemaVersion:2,id:'lifetime',label:'Lifetime',theme:{mode:'light',density:'comfortable',light:{},dark:{}},
-      presentation:{home:{kind:'stack',panes:['conversation']},transcript:'lines',navigation:'rail',chats:'inline',chatWindow:{width:640,height:720,titlebar:'native',title:'conversation'}},stylesheet:'style.css',assets:[${JSON.stringify(asset)}] });
-    const state = { version:1,change:1,selection:{revision:1,deliveryGeneration:1,selected:{kind:'experience',digest},previousHealthy:{kind:'builtin'}},bundle:{digest,manifest},envelope:null,transitions:[],fault:null,display:null };
+    const state = ${JSON.stringify(signedState)};
+    const loader = createTrustedLoader({ ...${JSON.stringify(signing.bootstrap)}, parseExperienceBundle });
     const snapshot = {deliveryContext:null,state,diagnostic:null,localBuiltin:false,confirmedGeneration:null,displayView:{kind:'none'}};
     globalThis.paints = 0; globalThis.closes = 0; globalThis.failures = [];
     const connection = {getSnapshot:()=>snapshot,subscribe:()=>()=>{},start(){},close(){globalThis.closes++;},selectScope(){},refreshDisplay(){},async restore(){},async rendered(){globalThis.paints++;},async failed(_state,reason){globalThis.failures.push(reason);}};
     function Child() {return <><button data-openpane-essential="new-chat">New chat</button><input aria-label="Retained editor" defaultValue="Initial draft"/></>;}
     const owner = createRoot(document.getElementById('root'));
-    const view = <ExperienceScope connection={connection} {...(${JSON.stringify(missingStylesheet)} ? {stageExperience:async()=> { const mode = ${JSON.stringify(missingStylesheet)}; if (mode === true) return null; const link = document.createElement('link'); link.rel='stylesheet'; if (mode === 'unloaded') document.head.append(link); return link; }} : {})}><Child/></ExperienceScope>;
+    const view = <ExperienceScope connection={connection} {...(${JSON.stringify(missingStylesheet)} ? {stageExperience:async()=> { const mode = ${JSON.stringify(missingStylesheet)}; if (mode === true) return { experience: loader.experience(state.context.revision, ${JSON.stringify(canonical)}), stylesheet: null, assetUrls: new Map(), dispose() {} }; const link = document.createElement('style'); link.textContent = 'body {}'; if (mode === 'unloaded') { link.type='invalid'; document.head.append(link); } return { experience: loader.experience(state.context.revision, ${JSON.stringify(canonical)}), stylesheet: link, assetUrls: new Map(), dispose() { link.remove(); } }; }} : {})}><Child/></ExperienceScope>;
     const render = node => owner.render(${strict} ? <React.StrictMode>{node}</React.StrictMode> : node);
     render(view);
     const emptySnapshot={...snapshot,state:null};
@@ -34,9 +40,11 @@ for (const strict of [false, true]) for (const missingStylesheet of [false, true
   const js = bundle.outputFiles.find(file => file.path.endsWith('.js')).text, css = bundle.outputFiles.find(file => file.path.endsWith('.css')).text;
   await page.route('http://localhost/**', route => {
     const path = new URL(route.request().url()).pathname;
-    if (path.startsWith('/ui-assets/')) assets.push(path);
+    if (path.startsWith('/ui-bundles/')) assets.push(path);
+    if (path === '/ui-bootstrap') return route.fulfill({ json: signing.bootstrap });
+    if (path.startsWith('/ui-bundles/')) return route.fulfill({ json: canonical });
     return route.fulfill({ contentType: path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html',body:
-      path.startsWith('/ui-assets/') ? stylesheet : path === '/lifetime.js' ? js : path === '/lifetime.css' ? css : '<!doctype html><link rel="stylesheet" href="/lifetime.css"><div id="root"></div><script src="/lifetime.js"></script>' });
+      path.startsWith('/ui-bundles/') ? stylesheet : path === '/lifetime.js' ? js : path === '/lifetime.css' ? css : '<!doctype html><link rel="stylesheet" href="/lifetime.css"><div id="root"></div><script src="/lifetime.js"></script>' });
   });
   await page.goto('http://localhost/');
   if (missingStylesheet) {
@@ -50,16 +58,16 @@ for (const strict of [false, true]) for (const missingStylesheet of [false, true
   }
   await page.waitForFunction(() => globalThis.paints > 0);
   assert.ok(assets.length > 0);
-  assert.equal(await page.locator('link[href^="/ui-assets/"][media="all"]').count(), 1);
+  assert.equal(await page.locator('style[media="all"]').count(), 1);
   assert.equal(await page.evaluate(() => globalThis.closes),0);
   const editor = page.getByRole('textbox', {name:'Retained editor'}), originalEditor = await editor.elementHandle();
   await editor.fill('Keep typed editor state');
   await page.evaluate(() => globalThis.replaceConnection());
-  await page.waitForFunction(() => document.querySelectorAll('link[href^="/ui-assets/"]').length === 0, null, {timeout:2000});
+  await page.waitForFunction(() => document.querySelectorAll('style[media]').length === 0, null, {timeout:2000});
   assert.equal(await editor.inputValue(), 'Keep typed editor state');
   assert.equal(await editor.evaluate((node, original) => node === original, originalEditor), true);
   await page.evaluate(() => globalThis.unmount());
-  assert.equal(await page.locator('link[href^="/ui-assets/"]').count(),0);
+  assert.equal(await page.locator('style[media]').count(),0);
   assert.equal(await page.locator('link[href="/lifetime.css"]').count(),1,'the fixture stylesheet belongs to a different owner');
   assert.equal(await page.evaluate(() => globalThis.closes),2);
 });
@@ -91,13 +99,14 @@ test('Restore failures stay visible through rendering and only the latest attemp
 });
 
 for (const [covered, overflow] of [[false, 'auto'], [true, 'auto'], [false, 'hidden']]) test(`essential controls require user-reachable scrolling (covered ${covered}, overflow ${overflow})`, async t => {
+  const canonical = createExperienceBundle({schemaVersion:2,id:'guard',label:'Guard',theme:{density:'comfortable',mode:'light',light:{},dark:{}},
+    presentation:{home:{kind:'stack',panes:['conversation']},transcript:'lines',navigation:'rail',chats:'inline',chatWindow:{width:640,height:720,titlebar:'native',title:'conversation'}},stylesheet:null,assets:[]}, null, []);
+  const signing = signedUiFixture();
+  const signedState = signing.snapshot({ version: 1, change: 1, selection: { revision: 1, deliveryGeneration: 1, selected: { kind: 'experience', digest: canonical.digest }, previousHealthy: { kind: 'builtin' } }, bundle: { manifest: canonical.manifest, digest: canonical.digest }, envelope: null, transitions: [], fault: null, display: null });
   const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
     import React from 'react'; import { createRoot } from 'react-dom/client';
-    import { parseExperience } from '@openpane/core';
     import {ExperienceScope} from './tests/application/reference-application.jsx';
-    const digest = 'a'.repeat(64), manifest = parseExperience({schemaVersion:2,id:'guard',label:'Guard',theme:{density:'comfortable',mode:'light',light:{},dark:{}},
-      presentation:{home:{kind:'stack',panes:['conversation']},transcript:'lines',navigation:'rail',chats:'inline',chatWindow:{width:640,height:720,titlebar:'native',title:'conversation'}},stylesheet:null,assets:[]});
-    const state = {version:1,change:1,selection:{revision:1,deliveryGeneration:1,selected:{kind:'experience',digest},previousHealthy:{kind:'builtin'}},bundle:{digest,manifest},envelope:null,transitions:[],fault:null,display:null};
+    const state = ${JSON.stringify(signedState)};
     const snapshot = {deliveryContext:null,state,diagnostic:null,localBuiltin:false,confirmedGeneration:null,displayView:{kind:'none'}};
     globalThis.paints = 0; globalThis.failures = []; globalThis.builtin = false;
     const connection = {getSnapshot:()=>snapshot,subscribe:()=>()=>{},start(){},close(){},async restore(){},async rendered(_state,builtin){if(builtin)globalThis.builtin=true;else globalThis.paints++;},async failed(_state,reason){globalThis.failures.push(reason);}};
@@ -110,7 +119,7 @@ for (const [covered, overflow] of [[false, 'auto'], [true, 'auto'], [false, 'hid
   ` }, bundle: true, write: false, outfile: 'guard.js', jsx: 'automatic' });
   const browser = await chromium.launch(); t.after(() => browser.close()); const page = await browser.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
   const js = bundle.outputFiles.find(file => file.path.endsWith('.js')).text, css = bundle.outputFiles.find(file => file.path.endsWith('.css')).text;
-  await page.route('http://localhost/**', route => { const path = new URL(route.request().url()).pathname; return route.fulfill({ contentType: path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html', body: path === '/guard.js' ? js : path === '/guard.css' ? css : '<!doctype html><link rel="stylesheet" href="/guard.css"><div id="root"></div><script src="/guard.js"></script>' }); });
+  await page.route('http://localhost/**', route => { const path = new URL(route.request().url()).pathname; if (path === '/ui-bootstrap') return route.fulfill({ json: signing.bootstrap }); if (path.startsWith('/ui-bundles/')) return route.fulfill({ json: canonical }); return route.fulfill({ contentType: path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html', body: path === '/guard.js' ? js : path === '/guard.css' ? css : '<!doctype html><link rel="stylesheet" href="/guard.css"><div id="root"></div><script src="/guard.js"></script>' }); });
   await page.goto('http://localhost/'); await page.waitForFunction(() => globalThis.paints > 0 || globalThis.failures.length > 0, null, {timeout:2000});
   assert.equal(await page.locator('#scroll').evaluate(node => node.scrollTop), 0);
   if (covered || overflow === 'hidden') {

@@ -38,7 +38,7 @@ async function fixture(t, { checkScope } = {}) {
     readDisplay(subscription, limits) { return owner.facade.readDisplay(initial.context, subscription, limits); },
   };
 }
-const envelope = receipt => Object.fromEntries(['requestId', 'deliveryGeneration', 'selectionRevision', 'digest'].map(key => [key, receipt[key]]));
+const envelope = receipt => Object.fromEntries(['identity', 'requestId', 'deliveryGeneration', 'selectionRevision', 'digest'].map(key => [key, receipt[key]]));
 const paint = (f, window, receipt) => f.execute({ op: 'paint', authority: f.authorityFor(receipt), session: window.documentIncarnation, deliveryGeneration: receipt.deliveryGeneration, selectionRevision: receipt.selectionRevision, digest: receipt.digest });
 test('reapplying verified bytes repairs a damaged bundle with the same digest', async t => {
   const f = await fixture(t), valid = bundle('repairable');
@@ -578,7 +578,7 @@ test('display reads do not persist appearance state', async t => {
   const db = new DatabaseSync(f.path);
   t.after(() => db.close());
   db.exec('CREATE TABLE appearance_writes(value INTEGER); CREATE TRIGGER count_appearance_writes AFTER INSERT ON shell_profiles BEGIN INSERT INTO appearance_writes VALUES(1); END');
-  const subscription = { scope: { hostId: 'host', conversationId: 'read-only-cards' }, subscriptionId: randomUUID(), cursor: null };
+  const subscription = { identity: { installationId: (await f.store.context()).context.revision.installationId, profileId: (await f.store.context()).context.revision.profileId, recoveryEpoch: (await f.store.context()).context.revision.recoveryEpoch }, scope: { hostId: 'host', conversationId: 'read-only-cards' }, subscriptionId: randomUUID(), cursor: null };
   for (let n = 0; n < 2; n++) assert.equal((await f.readDisplay(subscription)).kind, 'snapshot');
   assert.equal(db.prepare('SELECT count(*) AS count FROM appearance_writes').get().count, 0);
 });
@@ -586,7 +586,7 @@ test('display reads do not persist appearance state', async t => {
 test('appearance deliveries and restart preserve the surface revision and an admitted action after a lost response', async t => {
   const { create, scope } = await import('../a2ui/transport-fixture.mjs');
   const f = await fixture(t, { checkScope: target => target.hostId === scope.hostId && target.conversationId === scope.conversationId }), window = f.window();
-  const subscription = { scope, subscriptionId: 'coexist', cursor: null };
+  const subscription = { identity: { installationId: (await f.store.context()).context.revision.installationId, profileId: (await f.store.context()).context.revision.profileId, recoveryEpoch: (await f.store.context()).context.revision.recoveryEpoch }, scope, subscriptionId: 'coexist', cursor: null };
   let presenceSequence = 0;
   const present = async () => f.execute({ authority: (await f.store.context()).context, op: 'state', context: window, visible: true, presenceSequence: ++presenceSequence, afterContext: null, wakeToken: null, waitMs: 0, display: subscription });
   await f.execute({ authority: (await f.store.context()).context, op: 'display-publish', scope, publicationId: (await f.id()), expectedRevision: 0, operations: [create()] });

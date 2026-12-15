@@ -50,7 +50,7 @@ test('packaged CLI publishes scoped A2UI through SQLite to browser and native se
   assert.deepEqual(await publish(publicationId, 0, [create()]), initial);
   assert.equal((await publish(publicationId, 0, [create('different')])).value.code, 'conflict');
   assert.equal((await publish(id(), 0, [create()], { ...scope, hostId: 'other' })).value.code, 'forbidden-scope');
-  const subscription = { scope, subscriptionId: randomUUID(), cursor: null };
+  const subscription = { identity: { installationId: context.context.revision.installationId, profileId: context.context.revision.profileId, recoveryEpoch: context.context.revision.recoveryEpoch }, scope, subscriptionId: randomUUID(), cursor: null };
   const page = await api({ op: 'display-list', authority: context.context, subscription }, '/api/ui/v1');
   assert.equal(page.publications[0].digest, initial.value.digest);
   const window = { hostId: host.hostId, profileId: context.profileId, brokerInstance: 'browser', documentIncarnation: 'doc', label: 'main', viewId: 'view', role: 'main' };

@@ -98,6 +98,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
   }
   async function present(tx: ShellTransaction, row: ShellProfileRow, request: ShellPresenceRequest): Promise<void> {
     if (request.recoveryEpoch !== row.context.revision.recoveryEpoch || request.context.hostId !== row.profile.installationId || request.context.profileId !== row.profile.profileId || request.context.documentIncarnation !== request.incarnation) throw new ShellRefusal('stale', 'Presence identity changed');
+    if (request.display && (request.display.identity.installationId !== row.profile.installationId || request.display.identity.profileId !== row.profile.profileId || request.display.identity.recoveryEpoch !== row.context.revision.recoveryEpoch)) throw new ShellRefusal('stale', 'Display subscription authority changed');
     const previous = await tx.presence.get(request.documentId), highest = await tx.presence.highest(request.context.brokerInstance, request.context.label);
     if (highest !== null && request.presenceSequence <= highest || previous && (canonicalJson(previous.context) !== canonicalJson(request.context) || previous.incarnation !== request.incarnation)) throw new ShellRefusal('conflict', 'Stale or conflicting presence');
     const sessions = await tx.presence.list(options.limits.presence + 1);

@@ -25,13 +25,14 @@ test('AIM and Messenger restyle Home and CSS while a live A2UI card and action r
   await wait(async () => await actions() === 1, 'one surface action admitted before restyle');
   const context = await requestUi(socket, { op: 'context' }), id = () => `${context.requestEpoch}:${randomUUID()}`;
   const selected = async () => requestUi(socket, { op: 'context' });
-  const completed = requestId => waitExperience(socket, requestId, 'all-rendered');
+  const completed = requestId => waitExperience(socket, requestId, 'all-rendered', context.context);
   const card = async () => {
     await region.getByText('Existing A2UI card', { exact: true }).waitFor();
     assert.equal(await region.getByRole('textbox', { name: 'Name', exact: true }).inputValue(), 'Keep this card input');
     assert.equal(await editor.inputValue(), 'Keep this existing draft');
     assert.equal(await editor.evaluate((node, prior) => node === prior, original), true);
-    const result = await requestUi(socket, { op: 'display-list', subscription: { scope, subscriptionId: randomUUID(), cursor: null } });
+    const observed = await requestUi(socket, { op: 'context' });
+    const result = await requestUi(socket, { op: 'display-list', authority: observed.context, subscription: { identity: { installationId: observed.hostId, profileId: observed.profileId, recoveryEpoch: observed.context.revision.recoveryEpoch }, scope, subscriptionId: randomUUID(), cursor: null } });
     assert.equal(result.publications[0].revision, 1);
     assert.equal(await actions(), 1, 'restyling preserves the admitted action fence');
   };
@@ -39,7 +40,7 @@ test('AIM and Messenger restyle Home and CSS while a live A2UI card and action r
   const appearances = [];
   for (const example of ['aim-classic', 'messenger-2002']) {
     const bundle = await readExperienceDirectory(join(root, 'examples/experiences', example)); appearances.push(bundle);
-    const request = { op: 'apply', requestId: id(), expectedRevision: (await selected()).revision, bundle };
+    const request = { op: 'apply', authority: context.context, requestId: id(), expectedRevision: (await selected()).revision, bundle };
     await requestUi(socket, request); await completed(request.requestId);
     await wait(() => page.locator('.experience-content').getAttribute('data-openpane-experience').then(value => value === bundle.digest), example);
     assert.notEqual(await page.locator('.desktop-shell').evaluate(node => getComputedStyle(node).fontFamily), baseline);
@@ -51,7 +52,7 @@ test('AIM and Messenger restyle Home and CSS while a live A2UI card and action r
     assert.deepEqual(await page.locator('[data-home-destination="home"] [data-home-pane]:not([hidden])').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-home-pane'))), bundle.manifest.presentation.home.kind === 'stack' ? bundle.manifest.presentation.home.panes : [...bundle.manifest.presentation.home.primary, ...bundle.manifest.presentation.home.secondary]);
     await nav.getByRole('button', { name: 'Chats', exact: true }).click();
     await card();
-    const refreshed = { op: 'refresh', requestId: id(), expectedRevision: (await selected()).revision };
+    const refreshed = { op: 'refresh', authority: context.context, requestId: id(), expectedRevision: (await selected()).revision };
     await requestUi(socket, refreshed); await completed(refreshed.requestId); await card();
   }
   // Hostile surface properties cannot enter the experience domain, even under an authored appearance.
@@ -71,11 +72,11 @@ test('AIM and Messenger restyle Home and CSS while a live A2UI card and action r
   await region.getByRole('button', { name: 'Submit', exact: true }).press('Enter'); await retried;
   assert.equal(await actions(), 1, 'replaying the pre-restyle action after restart cannot execute twice');
   assert.equal((await selected()).selection.selected.digest, appearances[1].digest);
-  const recovery = await selected(), restore = { op: 'restore', requestId: `recovery:${recovery.recoveryGeneration}:${randomUUID()}`, expectedRevision: recovery.revision, expectedRecoveryGeneration: recovery.recoveryGeneration };
+  const recovery = await selected(), restore = { op: 'restore', authority: context.context, requestId: `recovery:${recovery.recoveryGeneration}:${randomUUID()}`, expectedRevision: recovery.revision, expectedRecoveryGeneration: recovery.recoveryGeneration };
   await requestUi(socket, restore); await completed(restore.requestId); await card();
   assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-experience'), null);
   assert.equal(await page.locator('.desktop-shell').evaluate(node => getComputedStyle(node).fontFamily), baseline);
-  const prune = { op: 'prune', requestId: id(), keep: 0 };
+  const prune = { op: 'prune', authority: context.context, requestId: id(), keep: 0 };
   const reclaimed = await requestUi(socket, prune);
   assert.ok(reclaimed.removed.includes(appearances[0].digest), 'unreferenced AIM bytes are reclaimed');
   assert.ok(!reclaimed.removed.includes(appearances[1].digest), 'the previous healthy Messenger appearance stays available');

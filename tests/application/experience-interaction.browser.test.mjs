@@ -34,32 +34,24 @@ for (const [stylesheet, composition] of [['loaded', 'none'], ['failed', 'none'],
     { name: 'frame.png', mimeType: 'image/png', bytes: bytes.length, sha256: sha256(bytes) }] }, base.stylesheet,
   [{ name: 'frame.png', base64: bytes.toString('base64') }]);
   await apply(socket, value);
-  let releaseStylesheet, stylesheetRequested;
-  const heldStylesheet = new Promise(resolve => { releaseStylesheet = resolve; }), requested = new Promise(resolve => { stylesheetRequested = resolve; });
-  await page.route(`**/ui-assets/${value.digest}/style.css`, async route => {
-    stylesheetRequested(); await heldStylesheet;
-    if (stylesheet === 'failed') await route.fulfill({ status: 404, body: 'missing' });
-    else await route.continue();
-  });
   try {
-    await page.evaluate(digest => {
-      const decode = HTMLImageElement.prototype.decode;
+    await page.evaluate(({ digest, stylesheet }) => {
+      const decode = HTMLImageElement.prototype.decode, revoke = URL.revokeObjectURL.bind(URL), append = document.head.append.bind(document.head);
+      window.restagedAssetReleased = false;
+      URL.revokeObjectURL = url => { if (url === window.restagedAsset) window.restagedAssetReleased = true; revoke(url); };
       HTMLImageElement.prototype.decode = async function () {
-        await decode.call(this); window.restageDecodeHeld = true;
+        await decode.call(this); window.restagedAsset = this.src; window.restageDecodeHeld = true;
         await new Promise(resolve => { window.releaseRestageDecode = resolve; });
       };
-      window.restagedSheetOutcome = null;
-      window.restagedSheetObserver = new MutationObserver(records => {
-        for (const record of records) for (const node of record.addedNodes) {
-          if (node instanceof HTMLLinkElement && node.href.includes(digest)) {
-            window.restagedSheet = node;
-            node.addEventListener('load', () => { window.restagedSheetOutcome = 'loaded'; }, { once: true });
-            node.addEventListener('error', () => { window.restagedSheetOutcome = 'failed'; }, { once: true });
-          }
+      window.restagedSheet = null;
+      document.head.append = (...nodes) => {
+        for (const node of nodes) if (node instanceof HTMLStyleElement && node.textContent.includes(digest)) {
+          window.restagedSheet = node;
+          if (stylesheet === 'failed') node.type = 'invalid';
         }
-      });
-      window.restagedSheetObserver.observe(document.head, { childList: true });
-    }, value.digest);
+        append(...nodes);
+      };
+    }, { digest: value.digest, stylesheet });
     for (const visibility of ['hidden', 'visible']) {
       await page.evaluate(visibility => { Object.defineProperty(document, 'visibilityState', { configurable: true, value: visibility }); document.dispatchEvent(new Event('visibilitychange')); }, visibility);
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -78,16 +70,11 @@ for (const [stylesheet, composition] of [['loaded', 'none'], ['failed', 'none'],
       await editor.focus(); await editor.dispatchEvent('compositionstart', { data: 'あ' });
     }
     await page.evaluate(() => window.releaseRestageDecode());
-    await requested;
-    assert.equal(await page.evaluate(() => window.restagedSheetOutcome), null, 'the later stylesheet has not settled yet');
-    releaseStylesheet();
-    await page.waitForFunction(expected => window.restagedSheetOutcome === expected && window.restagedSheet &&
-      (!window.restagedSheet.isConnected || window.restagedSheet.media === 'all' ||
-        document.querySelector('.experience-recovery [role="status"]')?.textContent === 'Appearance waiting for text input to finish'), stylesheet);
-    const settledFrame = await page.evaluate(() => ({ connected: window.restagedSheet.isConnected,
+    await page.waitForFunction(() => window.restagedAssetReleased);
+    const settledFrame = await page.evaluate(() => ({ connected: window.restagedSheet?.isConnected ?? false,
       notice: document.querySelector('.experience-recovery [role="status"]')?.textContent,
       phase: document.querySelector('.experience-content')?.getAttribute('data-experience-phase') }));
-    assert.equal(settledFrame.connected, false, `the rejected restaged link is removed after its actual load/error: ${JSON.stringify(settledFrame)}`);
+    assert.equal(settledFrame.connected, false, `the rejected restaged stylesheet is disposed: ${JSON.stringify(settledFrame)}`);
     assert.equal(await page.locator('.experience-recovery [role="status"]').textContent(), diagnostic, 'keep the first installed-frame rejection');
     assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-experience'), composition === 'before-rejection' ? value.digest : null);
     assert.equal(await page.locator('.experience-content').getAttribute('data-experience-phase'), rejectedPhase);
@@ -99,9 +86,8 @@ for (const [stylesheet, composition] of [['loaded', 'none'], ['failed', 'none'],
     assert.equal(await editor.evaluate((node, before) => node === before, original), true);
     assert.equal(await editor.inputValue(), 'Retain text and editor through appearance recovery');
   } finally {
-    releaseStylesheet();
     await editor.dispatchEvent('compositionend', { data: 'cleanup' }).catch(() => {});
-    await page.evaluate(() => { window.releaseRestageDecode?.(); window.restagedSheetObserver?.disconnect(); });
+    await page.evaluate(() => { window.releaseRestageDecode?.(); });
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   }
 });
@@ -184,9 +170,9 @@ test('a rejected delivery stays rejected after a hide/show cycle', { timeout: 45
 test('select chevrons do not bypass the selected text contrast check', { timeout: 45000 }, async t => {
   const { socket } = await application(t), context = await requestUi(socket, { op: 'context' });
   const value = bundle('[data-openpane-part="select"] { color: #ffffff; background-color: #ffffff; }'), requestId = `${context.requestEpoch}:${randomUUID()}`;
-  await requestUi(socket, { op: 'apply', requestId, expectedRevision: context.revision, bundle: value });
+  await requestUi(socket, { op: 'apply', authority: context.context, requestId, expectedRevision: context.revision, bundle: value });
   let status;
-  await wait(async () => { status = await requestUi(socket, { op: 'status', requestId }); return status.outcome !== 'pending'; }, 'select contrast result');
+  await wait(async () => { status = await requestUi(socket, { op: 'status', authority: context.context, requestId }); return status.outcome !== 'pending'; }, 'select contrast result');
   assert.equal(status.outcome, 'failed', JSON.stringify(status));
 });
 
@@ -203,7 +189,7 @@ for (const successor of ['same-delivery', 'builtin']) test(`IME retains its styl
   await wait(async () => await page.locator('.experience-content').getAttribute('data-experience-phase') === 'composition-deferred', 'readability recovery defers');
   if (successor === 'builtin') {
     const context = await requestUi(socket, { op: 'context' });
-    await requestUi(socket, { op: 'restore', requestId: `recovery:${context.recoveryGeneration}:${randomUUID()}`, expectedRevision: context.revision, expectedRecoveryGeneration: context.recoveryGeneration });
+    await requestUi(socket, { op: 'restore', authority: context.context, requestId: `recovery:${context.recoveryGeneration}:${randomUUID()}`, expectedRevision: context.revision, expectedRecoveryGeneration: context.recoveryGeneration });
     await page.locator('.experience-recovery').getByRole('status').filter({ hasText: 'Appearance waiting for text input to finish' }).waitFor();
     assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-navigation'), 'pages');
     assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-transcript'), 'lines');
@@ -245,9 +231,9 @@ for (const [name, css, expected] of [
   ['paired translucent text contrast', '[data-openpane-part="button"][data-openpane-role="navigation"] { color: #00000080; background-image: linear-gradient(to right, #999999, #ffffff); }', 'all-rendered'],
 ]) test(`gradient validation handles ${name}`, { timeout: 45000 }, async t => {
   const { socket } = await application(t), context = await requestUi(socket, { op: 'context' }), requestId = `${context.requestEpoch}:${randomUUID()}`;
-  await requestUi(socket, { op: 'apply', requestId, expectedRevision: context.revision, bundle: bundle(css) });
+  await requestUi(socket, { op: 'apply', authority: context.context, requestId, expectedRevision: context.revision, bundle: bundle(css) });
   let status;
-  await wait(async () => { status = await requestUi(socket, { op: 'status', requestId }); return status.outcome !== 'pending'; }, 'gradient result');
+  await wait(async () => { status = await requestUi(socket, { op: 'status', authority: context.context, requestId }); return status.outcome !== 'pending'; }, 'gradient result');
   assert.equal(status.outcome, expected, JSON.stringify(status));
 });
 
@@ -322,10 +308,10 @@ test('a failed successor delivery cannot cancel an IME-deferred readability reco
   await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Chats', exact: true }).hover();
   await wait(async () => await page.locator('.experience-content').getAttribute('data-experience-phase') === 'composition-deferred', 'readability recovery held for composition');
   const failed = bundle('[data-openpane-part="page-header"] { color: #123456; }');
-  await page.route(`**/ui-assets/${failed.digest}/style.css`, route => route.fulfill({ status: 404, body: 'missing' }));
+  await page.route(`**/ui-bundles/${failed.digest}`, route => route.fulfill({ status: 404, body: 'missing' }));
   const context = await requestUi(socket, { op: 'context' }), requestId = `${context.requestEpoch}:${randomUUID()}`;
-  await requestUi(socket, { op: 'apply', requestId, expectedRevision: context.revision, bundle: failed });
-  await wait(async () => (await requestUi(socket, { op: 'status', requestId })).outcome === 'failed', 'successor stylesheet refused');
+  await requestUi(socket, { op: 'apply', authority: context.context, requestId, expectedRevision: context.revision, bundle: failed });
+  await wait(async () => (await requestUi(socket, { op: 'status', authority: context.context, requestId })).outcome === 'failed', 'successor stylesheet refused');
   assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-experience'), value.digest, 'the mounted IME frame waits for composition to finish');
   assert.equal(await editor.evaluate(node => getComputedStyle(node).fontSize), '28px');
   await editor.evaluate(node => node.setSelectionRange(9, 9));
@@ -360,9 +346,9 @@ test('deferred readability recovery settles when React unmounts the composing Se
 test('essential Settings field captions must remain readable independently of their controls', { timeout: 45000 }, async t => {
   const { socket } = await application(t), context = await requestUi(socket, { op: 'context' }), requestId = `${context.requestEpoch}:${randomUUID()}`;
   const css = '[data-openpane-part="field-label"] { color: #000000; background-color: #000000; } [data-openpane-part="checkbox"], [data-openpane-part="input"], [data-openpane-part="textarea"], [data-openpane-part="select"] { color: #000000; background-color: #ffffff; }';
-  await requestUi(socket, { op: 'apply', requestId, expectedRevision: context.revision, bundle: bundle(css) });
+  await requestUi(socket, { op: 'apply', authority: context.context, requestId, expectedRevision: context.revision, bundle: bundle(css) });
   let status;
-  await wait(async () => { status = await requestUi(socket, { op: 'status', requestId }); return status.outcome !== 'pending'; }, 'caption validation result');
+  await wait(async () => { status = await requestUi(socket, { op: 'status', authority: context.context, requestId }); return status.outcome !== 'pending'; }, 'caption validation result');
   assert.equal(status.outcome, 'failed', JSON.stringify(status));
 });
 
@@ -376,18 +362,18 @@ for (const successor of ['loading-failure', 'loading-success', 'failed-before-in
   const replacement = bundle('[data-openpane-part="page-header"] { border: 2px solid #123456; }');
   let release, entered, requests = 0;
   const held = new Promise(resolve => { release = resolve; }), staging = new Promise(resolve => { entered = resolve; });
-  await page.route(`**/ui-assets/${replacement.digest}/style.css`, async route => {
+  await page.route(`**/ui-bundles/${replacement.digest}`, async route => {
     requests++; entered(); await held;
     if (successor === 'loading-success') await route.continue();
     else await route.fulfill({ status: 404, body: 'missing' });
   });
   try {
     const context = await requestUi(socket, { op: 'context' }), requestId = `${context.requestEpoch}:${randomUUID()}`;
-    await requestUi(socket, { op: 'apply', requestId, expectedRevision: context.revision, bundle: replacement });
+    await requestUi(socket, { op: 'apply', authority: context.context, requestId, expectedRevision: context.revision, bundle: replacement });
     await staging;
     if (successor === 'failed-before-interaction') {
       release();
-      await wait(async () => (await requestUi(socket, { op: 'status', requestId })).outcome === 'failed', 'replacement fails before interaction');
+      await wait(async () => (await requestUi(socket, { op: 'status', authority: context.context, requestId })).outcome === 'failed', 'replacement fails before interaction');
       assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-experience'), installed.digest);
     }
     await editor.focus();
@@ -396,11 +382,11 @@ for (const successor of ['loading-failure', 'loading-success', 'failed-before-in
     assert.equal(await editor.inputValue(), 'Retain text and editor through appearance recovery');
     assert.equal(await editor.evaluate((node, before) => node === before, original), true);
     if (successor !== 'failed-before-interaction') {
-      assert.equal((await requestUi(socket, { op: 'status', requestId })).outcome, 'pending', 'rejecting the installed frame does not fail its pending successor');
+      assert.equal((await requestUi(socket, { op: 'status', authority: context.context, requestId })).outcome, 'pending', 'rejecting the installed frame does not fail its pending successor');
       release();
     }
     const expected = successor === 'loading-success' ? 'all-rendered' : 'failed';
-    await wait(async () => (await requestUi(socket, { op: 'status', requestId })).outcome === expected, 'the replacement gets its own outcome');
+    await wait(async () => (await requestUi(socket, { op: 'status', authority: context.context, requestId })).outcome === expected, 'the replacement gets its own outcome');
     assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-experience'), successor === 'loading-success' ? replacement.digest : null);
     if (successor === 'failed-before-interaction') {
       for (const visibility of ['hidden', 'visible']) {
@@ -431,7 +417,7 @@ test('a delayed paint failure cannot replace the installed appearance rejection 
   });
   try {
     const context = await requestUi(socket, { op: 'context' }), requestId = `${context.requestEpoch}:${randomUUID()}`;
-    await requestUi(socket, { op: 'apply', requestId, expectedRevision: context.revision, bundle: value });
+    await requestUi(socket, { op: 'apply', authority: context.context, requestId, expectedRevision: context.revision, bundle: value });
     await painting;
     await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Chats', exact: true }).hover();
     await wait(async () => await page.locator('.experience-content').getAttribute('data-experience-phase') === 'failed', 'installed appearance rejected before paint reply');

@@ -91,6 +91,18 @@ pub fn context(value: &Value) -> Result<DeliveryIdentity, &'static str> {
         },
     })
 }
+fn envelope(value: &Value, identity: &DeliveryIdentity) -> Result<(), &'static str> {
+    let value = object(value, &["identity", "requestId", "deliveryGeneration", "selectionRevision", "digest"])?;
+    identifier(value["requestId"].as_str().ok_or("invalid-ui-state")?, 128)?;
+    let neutral = serde_json::json!({"installationId":identity.installation_id,"profileId":identity.profile_id,
+        "recoveryEpoch":identity.order.recovery_epoch,"sequence":identity.sequence,"deliveryGeneration":identity.order.delivery_generation,
+        "shellArtifactHash":identity.shell_artifact_hash,"experienceHash":identity.experience_hash});
+    if value["identity"] != neutral || value["deliveryGeneration"] != identity.order.delivery_generation
+        || value["selectionRevision"] != identity.sequence || value["digest"] != serde_json::json!(identity.experience_hash) {
+        return Err("invalid-ui-state");
+    }
+    Ok(())
+}
 pub fn snapshot(value: &Value) -> Result<DeliveryIdentity, &'static str> {
     object(
         value,
@@ -140,6 +152,10 @@ pub fn snapshot(value: &Value) -> Result<DeliveryIdentity, &'static str> {
         }
         _ => {}
     }
+    if !value["envelope"].is_null() { envelope(&value["envelope"], &identity)?; }
+    let transitions = value["transitions"].as_array().ok_or("invalid-ui-state")?;
+    if transitions.len() > 32 { return Err("invalid-ui-state"); }
+    for transition in transitions { envelope(&transition["envelope"], &identity)?; }
     count(&value["requestEpoch"])?;
     count(&value["recoveryGeneration"])?;
     let token = object(&value["wakeToken"], &["instance", "counter"])?;

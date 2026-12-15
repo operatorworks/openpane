@@ -105,3 +105,59 @@ export async function runDisplayStorageConformance(input: {
   equal(await read(view => view.receipt(scope, second.publication.publicationId)), retained(second));
   equal(await read(view => view.snapshot(scope, 2, 0, 10)), [second]);
 }
+
+/** Interaction qualification shared by independent adapters. No renderer is
+ * fabricated: only the explicit recordPaint call can settle visible delivery. */
+export async function runShellInteractionConformance(fixture: {
+  readonly profile: UiProfileIdentity;
+  readonly service: import('./contracts.js').ShellService;
+  readonly identity: () => import('@openpane/core').UiOperationIdentity;
+  readonly presence: (name: string, visible: boolean, sequence: number) => import('./contracts.js').ShellPresenceRequest;
+  readonly reopen: () => Promise<import('./contracts.js').ShellService>;
+}): Promise<void> {
+  const require = (value: boolean) => { if (!value) throw new Error('Shell interaction conformance failed'); };
+  const refuse = async (run: () => Promise<unknown>) => { let refused = false; try { await run(); } catch { refused = true; } require(refused); };
+  let service = fixture.service;
+  const start = await service.context(fixture.profile), visible = fixture.presence('visible', true, 1), hidden = fixture.presence('hidden', false, 1);
+  await service.present(visible); await service.present(hidden);
+  const request = { identity: fixture.identity(), expectedSequence: start.revision.sequence };
+  const selected = await service.refresh(request);
+  require(selected.delivery?.participants.length === 2);
+  const revision = selected.context.revision;
+  const acknowledgement = (presence: typeof visible) => ({ ...revision, deliveryGeneration: selected.context.cursor.deliveryGeneration, documentId: presence.documentId, incarnation: presence.incarnation, visual: 'painted' as const, placement: 'inline' as const });
+  // Signed-only fields are not part of neutral acknowledgement admission.
+  const ack = (presence: typeof visible) => { const { signature: _signature, version: _version, contractVersions: _versions, ...neutral } = acknowledgement(presence); return neutral; };
+  await refuse(() => service.acknowledge(ack(visible)));
+  await refuse(() => service.recordPaint({ context: selected.context, documentId: hidden.documentId, incarnation: hidden.incarnation }));
+  await service.recordPaint({ context: selected.context, documentId: visible.documentId, incarnation: visible.incarnation });
+  require((await service.acknowledge(ack(visible))).receipt.outcome.kind === 'pending');
+  await service.present({ ...hidden, visible: true, presenceSequence: 2 });
+  await service.recordPaint({ context: selected.context, documentId: hidden.documentId, incarnation: hidden.incarnation });
+  require((await service.acknowledge(ack(hidden))).delivery?.participants.every(item => item.visual.kind === 'rendered') === true);
+  const settled = await service.status(request.identity);
+  service = await fixture.reopen();
+  require(canonicalJson(await service.status(request.identity)) === canonicalJson(settled));
+  const compacted = await service.compact({ profile: fixture.profile, expectedRequestEpoch: 1, abandonWaits: false });
+  require(compacted.requestEpoch === 2);
+  await refuse(() => service.status(request.identity));
+  const resumed = { ...fixture.identity(), operationId: fixture.identity().operationId.replace(/^1:/, '2:') };
+  require((await service.refresh({ identity: resumed, expectedSequence: revision.sequence })).context.cursor.deliveryGeneration > selected.context.cursor.deliveryGeneration);
+}
+
+/** Coupled-write qualification with adapter-owned fault injection. A snapshot
+ * must include every mutable repository affected by the supplied request. */
+export async function runShellFaultConformance(input: {
+  readonly service: import('./contracts.js').ShellService;
+  readonly request: import('./contracts.js').ShellSelectionRequest;
+  readonly snapshot: () => Promise<unknown>;
+  readonly fail: (checkpoint: string | null) => void;
+}, checkpoint: string): Promise<void> {
+  const before = await input.snapshot();
+  let refused = false;
+  input.fail(checkpoint);
+  try { await input.service.select(input.request); } catch { refused = true; }
+  finally { input.fail(null); }
+  if (!refused || canonicalJson(await input.snapshot()) !== canonicalJson(before)) throw new Error('Shell atomicity conformance failed');
+  const selected = await input.service.select(input.request);
+  if (canonicalJson(await input.service.select(input.request)) !== canonicalJson(selected)) throw new Error('Shell fault retry conformance failed');
+}

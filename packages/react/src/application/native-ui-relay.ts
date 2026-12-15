@@ -1,4 +1,4 @@
-import { parseShellUiClientSnapshot } from '@openpane/shell';
+import { deliveryIdentity, parseShellUiClientSnapshot } from '@openpane/shell';
 import type { ShellContext, ShellContextVerifier } from '@openpane/shell';
 import type { ShellUiClientSnapshot as UiClientSnapshot } from '@openpane/shell';
 import { validatedDelivery, matchesValidatedDelivery, sameDelivery, sameFailureDelivery } from './ui-connection.js';
@@ -34,7 +34,9 @@ function paintedReport(value: unknown, verify: ShellContextVerifier): {
   const envelope = input.envelope === null ? null : parseDelivery(input.envelope);
   const deliveryGeneration = count(input.deliveryGeneration), selectionRevision = count(input.selectionRevision), digest = input.digest === null ? null : hex(input.digest, 64);
   if (envelope && (envelope.deliveryGeneration !== deliveryGeneration || envelope.selectionRevision !== selectionRevision || envelope.digest !== digest)) throw new Error('Child report envelope mismatch');
-  return { authority: verify(input.authority), kind: input.kind, deliveryGeneration, selectionRevision, digest, envelope, reason: input.reason === null ? null : identifier(input.reason, 500) };
+  const authority = verify(input.authority);
+  if (envelope && canonicalJson(envelope.identity) !== canonicalJson(deliveryIdentity(authority))) throw new Error('Child report authority differs from envelope');
+  return { authority, kind: input.kind, deliveryGeneration, selectionRevision, digest, envelope, reason: input.reason === null ? null : identifier(input.reason, 500) };
 }
 
 export class NativeMainUiRelay implements NativeUiRelayPort {
@@ -65,7 +67,7 @@ export class NativeMainUiRelay implements NativeUiRelayPort {
     });
     this.previousChildren = live;
     if (selection.deliveryGeneration !== snapshot.selection.deliveryGeneration || selection.revision !== snapshot.selection.revision || (selection.selected.kind === 'experience' ? selection.selected.digest : null) !== (snapshot.bundle?.digest ?? null)) return true;
-    if (scoped.some(child => child.envelope && (child.envelope.deliveryGeneration !== snapshot.selection.deliveryGeneration || child.envelope.selectionRevision !== snapshot.selection.revision || child.envelope.digest !== (snapshot.bundle?.digest ?? null)))) return true;
+    if (scoped.some(child => child.envelope && (canonicalJson(child.envelope.identity) !== canonicalJson(deliveryIdentity(snapshot.context)) || child.envelope.deliveryGeneration !== snapshot.selection.deliveryGeneration || child.envelope.selectionRevision !== snapshot.selection.revision || child.envelope.digest !== (snapshot.bundle?.digest ?? null)))) return true;
     await this.port.request({ kind: 'publish-ui', snapshot: { ...snapshot, display: null }, children: scoped });
     if (!Array.isArray(drained.reports) || drained.reports.length > 64) throw new Error('Invalid child report queue');
     for (const value of drained.reports) {
@@ -159,14 +161,15 @@ export class ChildUiConnection implements UiTransport {
           if (typeof value.localBuiltin !== 'boolean') throw new Error('Invalid native recovery state');
           const recoveryFloor = value.recoveryFloor === null ? null : record(value.recoveryFloor, ['recoveryEpoch', 'deliveryGeneration']);
           if (recoveryFloor) { count(recoveryFloor.recoveryEpoch); count(recoveryFloor.deliveryGeneration); }
+          const state = value.state === null ? null : parseShellUiClientSnapshot(value.state, await this.verification());
           let deliveryContext = this.snapshot.deliveryContext, profileChanged = false;
           if (value.context !== null) {
             const context = parseWindowContext(value.context);
             if (context.role !== 'chat' || context.documentIncarnation !== this.port.context.documentIncarnation || context.viewId !== this.port.context.viewId) throw new Error('Native relay changed window identity');
             deliveryContext = JSON.stringify(context);
-            profileChanged = this.displayClient.profile(context.profileId, context.hostId);
+            if (state && (context.profileId !== state.context.revision.profileId || context.hostId !== state.context.revision.installationId)) throw new Error('Native document differs from signed UI authority');
           }
-          const state = value.state === null ? null : parseShellUiClientSnapshot(value.state, await this.verification());
+          if (state) profileChanged = this.displayClient.profile(state.context.revision.profileId, state.context.revision.installationId, state.context.revision.recoveryEpoch);
           const priorEpoch = this.snapshot.state?.context.revision.recoveryEpoch;
           if (state && priorEpoch !== undefined && state.context.revision.recoveryEpoch < priorEpoch) throw new Error('Stale native UI authority');
           if (state && priorEpoch !== undefined && state.context.revision.recoveryEpoch > priorEpoch) { this.confirmed = null; this.painted = null; this.failure = null; this.restoring = null; }

@@ -7,3 +7,6 @@ export { decodeUiArgv } from './argv.js';
 export type { ShellArgvIntent } from './argv.js';
 
 export { receiptStatus } from './delivery.js';
+
+export { createTransactionStore } from './transaction.js';
+export type { ShellConnection } from './transaction.js';

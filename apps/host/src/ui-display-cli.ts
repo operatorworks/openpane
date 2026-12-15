@@ -19,7 +19,7 @@ export async function runDisplayCli(action: string | undefined, socket: string, 
     if (values.after !== undefined && values['cursor-json'] !== undefined) throw new UiRefusal('invalid-input', 'Use either --after or --cursor-json');
     const cursor = values['cursor-json'] !== undefined ? uiInput(() => parseDisplayCursor(json(required('cursor-json'), 'cursor-json')))
       : values.after !== undefined ? uiInput(() => parseDisplayCursor(json(required('after'), 'after'))) : null;
-    const page = await requestUi(socket, { op: 'display-list', authority, subscription: { scope, subscriptionId: optional('subscription-id') ?? `cli:${sha256(canonicalJson(scope))}`, cursor } });
+    const page = await requestUi(socket, { op: 'display-list', authority, subscription: { identity: { installationId: authority.revision.installationId, profileId: authority.revision.profileId, recoveryEpoch: authority.revision.recoveryEpoch }, scope, subscriptionId: optional('subscription-id') ?? `cli:${sha256(canonicalJson(scope))}`, cursor } });
     return page === null ? null : parseDisplayPage(page);
   }
   const publicationId = uiInput(() => identifier(required('publication-id'), 128));
