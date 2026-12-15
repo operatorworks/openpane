@@ -8,6 +8,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { canonicalJson, parseDisplayPage } from '@openpane/core';
 import { decodeA2uiSnapshot } from '@openpane/core/a2ui';
 import { DISPLAY_HISTORY_BYTES, displayTombstoneReserve } from '../../apps/host/build/tsc/ui-display-db.js';
+import { openUiShell } from '../../apps/host/build/tsc/ui-shell.js';
+import { UiService } from '../../apps/host/build/tsc/ui-service.js';
+import { serviceFixture } from '../support/shell-server.mjs';
 import { UiStore } from '../../apps/host/build/tsc/ui-store.js';
 import { parseUiRequest } from '../../apps/host/build/tsc/ui-protocol.js';
 import { create, update, scope } from '../a2ui/transport-fixture.mjs';
@@ -234,12 +237,30 @@ test('display pages honor the serialized wire budget, including continuation cur
 });
 
 test('delivery refuses a publication whose metadata disagrees with its receipt', async t => {
-  const f = await fixture(t);
-  const first = await f.publish([create()]);
-  f.store.db.prepare("UPDATE a2ui_display_revisions SET value=json_set(value,'$.publishedAtMs',?) WHERE sequence=?")
-    .run(first.publishedAtMs + 1, first.sequence);
-  assert.throws(() => f.store.readDisplay(f.subscription()), /publication identity changed/);
-  assert.deepEqual(await f.execute({ op: 'display-status', scope, publicationId: first.publicationId }), first);
+  // Migrate the original storage-integrity assertion to the public owner.
+  const keys = await serviceFixture(); t.after(() => keys.close());
+  const directory = await mkdtemp(join(tmpdir(), 'openpane-display-integrity-'));
+  const shell = await openUiShell({ directory, installationId: scope.hostId,
+    fixed: { candidate: keys.candidate(), releasePublicKey: keys.options.releasePublicKey },
+    authorization: { async authorize() {}, async actionActor() { return 'owner'; } } });
+  const facade = new UiService(shell, () => ({ items: [], after: null }));
+  t.after(async () => { await facade.close(); await rm(directory, { recursive: true, force: true }); });
+  const initial = await facade.context();
+  shell.loader.context(initial.context);
+  const publicationId = `${initial.requestEpoch}:${randomUUID()}`;
+  const first = await facade.publishDisplay(initial.context, { scope, publicationId, expectedRevision: 0, operations: [create()] });
+  const subscription = { scope, subscriptionId: 'integrity-check', cursor: null };
+  assert.equal((await facade.readDisplay(initial.context, subscription)).publications[0].publishedAtMs, first.publishedAtMs);
+  // Change only publication metadata, retaining valid SQLite, schema, authority,
+  // signed selection, publication identity, event bytes and event digest.
+  const db = new DatabaseSync(join(directory, 'ui.sqlite'));
+  try {
+    assert.equal(db.prepare("UPDATE shell_display_publications SET value=json_set(value,'$.publication.publishedAtMs',?) WHERE id=?")
+      .run(first.publishedAtMs + 1, String(first.sequence)).changes, 1);
+    assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+  } finally { db.close(); }
+  await assert.rejects(facade.readDisplay(initial.context, { ...subscription, subscriptionId: 'after-corruption' }), /publication identity changed/);
+  assert.deepEqual(await shell.service.displayStatus(facade.identity(initial.context, publicationId), scope), first);
 });
 
 const ingress = JSON.parse(await readFile(new URL('../../packages/core/a2ui/fixtures/host-ingress/publication.json', import.meta.url)));

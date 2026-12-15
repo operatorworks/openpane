@@ -68,3 +68,12 @@ reconciliation omission. See
 [o3b-child-failure-parity-blocker.md](o3b-child-failure-parity-blocker.md)
 for the enabled migrated regression and exact stop/unblock action. The broad
 native placement/relay mapping above does not establish this missing parity.
+
+The native child terminal-result decision is now implemented and its six public
+owner order/identity/paint regressions pass. Subsequent migration of the existing
+display-integrity regression exposed a separate false source assertion: the
+SQLite adapter derives receipts from mutable publication history and accepts
+metadata that the original owner refuses against its retained receipt. See
+[o3b-display-integrity-blocker.md](o3b-display-integrity-blocker.md) for the enabled
+reproduction and required storage-contract correction. The display CAS/receipt
+row above remains provisional at this stop.
