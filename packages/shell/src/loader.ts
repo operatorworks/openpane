@@ -46,9 +46,11 @@ export function createTrustedLoader(policy: TrustedLoaderPolicy) {
     feed(value: unknown, current: ShellContext): ShellFeedEvent {
       const input = record(value, ['kind', 'context']);
       if (input.kind !== 'snapshot' && input.kind !== 'reset' && input.kind !== 'change') throw new Error('Unsupported shell event');
+      const position = count(current.cursor.position), generation = count(current.cursor.deliveryGeneration);
       const context = this.context(input.context), disposition = uiRevisionDisposition(current.revision, context.revision);
       if (disposition === 'stale' || disposition === 'reset' && input.kind === 'change') throw new Error('Stale revision or missing authoritative reset');
-      if (disposition !== 'reset' && (context.cursor.position < current.cursor.position || context.cursor.deliveryGeneration < current.cursor.deliveryGeneration)) throw new Error('Stale shell cursor');
+      if (disposition !== 'reset' && (context.cursor.position < position || context.cursor.deliveryGeneration < generation ||
+        (disposition === 'advance' || context.cursor.deliveryGeneration > generation) && context.cursor.position <= position)) throw new Error('Stale shell cursor');
       if (disposition === 'same' && canonicalJson(context.revision) !== canonicalJson(current.revision)) throw new Error('Conflicting shell selection');
       return freeze({ kind: input.kind, context });
     },

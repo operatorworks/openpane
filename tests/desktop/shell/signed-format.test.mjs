@@ -78,6 +78,40 @@ test('epoch ordering resets despite smaller sequence; stale epoch and cursor ref
   assert.throws(() => trusted.context(context(revision({ profileId: 'foreign' }))));
   assert.throws(() => trusted.feed({ kind: 'change', context: context(revision({ experienceHash: 'a'.repeat(64) })) }, current));
 });
+test('feed refresh and selection advances require a strictly advancing position', () => {
+  const trusted = loader(), current = context(revision(), 4);
+  for (const kind of ['change', 'snapshot', 'reset']) {
+    for (const nextRevision of [current.revision, revision({ sequence: 6 })]) {
+      for (const deliveryGeneration of [4, 5]) {
+        const next = { revision: nextRevision, cursor: { position: 4, deliveryGeneration } };
+        if (nextRevision === current.revision && deliveryGeneration === 4) {
+          assert.deepEqual(trusted.feed({ kind, context: next }, current), { kind, context: next });
+        } else assert.throws(() => trusted.feed({ kind, context: next }, current), /Stale shell cursor/);
+        const advanced = { ...next, cursor: { position: 5, deliveryGeneration } };
+        assert.deepEqual(trusted.feed({ kind, context: advanced }, current).context, advanced);
+      }
+    }
+    for (const cursor of [{ position: 3, deliveryGeneration: 5 }, { position: 5, deliveryGeneration: 3 }]) {
+      assert.throws(() => trusted.feed({ kind, context: { ...current, cursor } }, current), /Stale shell cursor/);
+    }
+  }
+  for (const kind of ['snapshot', 'reset']) {
+    const reset = context(revision({ recoveryEpoch: 3, sequence: 0 }), 0);
+    assert.deepEqual(trusted.feed({ kind, context: reset }, current).context, reset);
+  }
+});
+test('feed validates both current cursor fields as counts, including before an epoch reset', () => {
+  const trusted = loader(), current = context();
+  for (const field of ['position', 'deliveryGeneration']) {
+    for (const invalid of [-1, 0.5, NaN, Infinity, 2 ** 53, '1', undefined, null]) {
+      const malformed = { ...current, cursor: { ...current.cursor, [field]: invalid } };
+      for (const next of [context(revision(), 2), context(revision({ recoveryEpoch: 3, sequence: 0 }), 0)]) {
+        assert.throws(() => trusted.feed({ kind: 'snapshot', context: next }, malformed));
+      }
+      assert.throws(() => trusted.context(malformed));
+    }
+  }
+});
 test('trusted loader validates executable and selected hashes before returning resources', () => {
   const trusted = loader();
   assert.equal(trusted.executable(revision(), release(), resources()).assets.size, 1);
