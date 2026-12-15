@@ -60,3 +60,29 @@ socket/HTTP and actual Chromium paint/draft fixtures. The old embedded files and
 legacy fixtures are still present and are not runtime owners. S4's deletion,
 complete caller/native migration and regression gate remain unfinished. S5/S6
 acceptance is not established by those two live fixtures.
+
+## Additional observed stop: unsatisfied package closure
+
+The required full verifier also fails in the existing external three-archive
+React Chromium consumer, before `npm test`. Reproduce after building:
+
+```sh
+node scripts/verify-library-packages.mjs
+```
+
+Offline install, Node imports, public pure-ES/DOM type checks and server rendering
+finish. `verifyReactConsumer` then times out at its committed-experience phase
+assertion after the consumer's theme operation. The packed reference consumer
+has not been migrated to the signed snapshot and verified-resource stager
+contract. This is an observed failed package gate, not a qualified four-package
+server consumer and not proof that all other legacy callers work.
+
+Unblock by migrating `tests/library/reference-consumer.jsx` and its verifier to
+real generated test keys, signed contexts and verified experience resources,
+then pass the external browser consumer and the planned four-archive Node set.
+Do not accept an unverified stylesheet, bypass the branded verifier or weaken
+the committed-frame assertion to make archive qualification green. Complete the
+remaining direct callers and native/host fixture migrations before deleting the
+old test-only embedded files. The final private continuation report records the
+verifier exit and absence of an aggregate test count when this earlier gate
+fails.
