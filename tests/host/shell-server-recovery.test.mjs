@@ -304,9 +304,9 @@ test('FIX1 completed restore A survives intervening restore B', async t => {
  const preserved=await f.open();assert.equal((await preserved.service.context(f.profile)).revision.recoveryEpoch,before.revision.recoveryEpoch);
  assert.ok(await preserved.service.latestDisplay(f.profile,scope,'survey'));
 });
-for(const damage of ['corrupt','unsupported']) test(`FIX1 offline restore over ${damage} incumbent`, async t=>{
+for(const damage of ['corrupt','unsupported','profile-json','profile-type']) test(`FIX1 offline restore over ${damage} incumbent`, async t=>{
  const f=await fixture(t), snapshot=join(f.directory,'good.sqlite'); await f.close(); await copyFile(f.path,snapshot);
- if(damage==='corrupt') await writeFile(f.path,'CORRUPTED BYTES'); else {const db=new DatabaseSync(f.path);db.exec('PRAGMA user_version=999');db.close();}
+ if(damage.startsWith('profile')) {const db=new DatabaseSync(f.path); db.prepare('UPDATE shell_profiles SET value=?').run(damage==='profile-json'?'{invalid':new Uint8Array([0]));db.close();} else if(damage==='corrupt') await writeFile(f.path,'CORRUPTED BYTES'); else {const db=new DatabaseSync(f.path);db.exec('PRAGMA user_version=999');db.close();}
  for (const suffix of ['-journal', '-wal', '-shm']) await writeFile(f.path + suffix, 'stale sidecar', {mode:0o600});
  const live=await f.restore(snapshot,'restore-good'); assert.equal((await live.service.context(f.profile)).revision.recoveryEpoch,2);
 });

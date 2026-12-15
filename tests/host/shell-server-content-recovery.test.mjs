@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 
 // Port the existing ui-store selected-content startup recovery assertion to the
 // public service/SQLite composition. Do not edit a signature or restore authority.
-for (const damage of ['missing', 'invalid', 'unsupported', 'dependency', 'metadata']) test(`current-schema ${damage} selected content recovers to a signed builtin selection`, async t => {
+for (const damage of ['missing', 'invalid', 'unsupported', 'dependency', 'metadata', 'null', 'partial']) test(`current-schema ${damage} selected content recovers to a signed builtin selection`, async t => {
   const keys = await serviceFixture(); t.after(() => keys.close());
   const directory = await mkdtemp(join(tmpdir(), 'openpane-content-recovery-'));
   const input = { directory, installationId: 'fixture', fixed: { candidate: keys.candidate(), releasePublicKey: keys.options.releasePublicKey },
@@ -27,7 +27,8 @@ for (const damage of ['missing', 'invalid', 'unsupported', 'dependency', 'metada
   await facade.close();
   const db = new DatabaseSync(join(directory, 'ui.sqlite'));
   try {
-    if (damage === 'missing') assert.equal(db.prepare('DELETE FROM shell_content WHERE id=?').run(bundle.digest).changes, 1);
+    if (['null','partial'].includes(damage)) db.prepare('UPDATE shell_content SET value=? WHERE id=?').run(damage === 'null' ? 'null' : '{"bytes":{"shellBytes":"AA=="}}', bundle.digest);
+    else if (damage === 'missing') assert.equal(db.prepare('DELETE FROM shell_content WHERE id=?').run(bundle.digest).changes, 1);
     else if (damage === 'invalid') assert.equal(db.prepare('UPDATE shell_content SET value=? WHERE id=?').run('{invalid', bundle.digest).changes, 1);
     else if (damage === 'unsupported') {
       const stored = JSON.parse(db.prepare('SELECT value FROM shell_content WHERE id=?').get(bundle.digest).value);
@@ -71,7 +72,8 @@ for (const damage of ['missing', 'invalid', 'unsupported']) test(`${damage} heal
   await fixture.service.select({ identity: fixture.identity(), expectedSequence: 1, candidate: fixture.candidate(second) });
   const state = fixture.state.values().next().value;
   state.profile.healthy = state.profile.previousHealthy = { shellArtifactHash: state.profile.context.revision.shellArtifactHash, experienceHash: first.digest };
-  if (damage === 'missing') state.content.delete(first.digest);
+  if (['null','partial'].includes(damage)) db.prepare('UPDATE shell_content SET value=? WHERE id=?').run(damage === 'null' ? 'null' : '{"bytes":{"shellBytes":"AA=="}}', bundle.digest);
+    else if (damage === 'missing') state.content.delete(first.digest);
   else {
     const content = state.content.get(first.digest);
     const bytes = structuredClone(first); if (damage === 'unsupported') bytes.manifest.schemaVersion = 999;

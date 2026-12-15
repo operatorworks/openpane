@@ -26,7 +26,10 @@ function decode<K extends keyof Rows>(table: K, value: string): Rows[K] {
   // Only content's top-level byte column is binary. User-authored display JSON
   // may contain any ordinary object, including a key named shellBytes.
   if (table === 'shell_content') {
-    if (!row.bytes || typeof row.bytes.shellBytes !== 'string' || Object.keys(row.bytes).length !== 1) throw new ShellUnavailable('Stored content bytes are invalid');
+    if (!row || typeof row !== 'object' || Array.isArray(row) || typeof row.hash !== 'string' || !/^[a-f0-9]{64}$/.test(row.hash)
+      || !['executable', 'experience'].includes(row.kind) || !Array.isArray(row.dependencies) || !row.dependencies.every((hash: unknown) => typeof hash === 'string' && /^[a-f0-9]{64}$/.test(hash))
+      || !Number.isSafeInteger(row.createdAt) || row.createdAt < 0 || !row.bytes || typeof row.bytes.shellBytes !== 'string' || Object.keys(row.bytes).length !== 1
+      || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(row.bytes.shellBytes)) throw new ShellUnavailable('Stored content bytes are invalid');
     row.bytes = new Uint8Array(Buffer.from(row.bytes.shellBytes, 'base64'));
   }
   return row as Rows[K];

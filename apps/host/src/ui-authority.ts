@@ -212,7 +212,7 @@ export function openUiAuthority(directory: string, installationId: string, purpo
         } catch (error) {
           // A verified staged target can replace damaged/unsupported incumbent
           // SQL. Ownership, I/O and admission errors continue to fail closed.
-          if (!(error instanceof ShellUnavailable && /Unsupported UI schema|UI database integrity failed/.test(error.message)
+          if (!(error instanceof SyntaxError || error instanceof ShellUnavailable && /Unsupported UI schema|UI database integrity failed|Stored shell record is invalid/.test(error.message)
             || error instanceof Error && 'errcode' in error && [11, 26].includes(Number(error.errcode)))) throw error;
         } finally { await probe?.close(); }
       }
