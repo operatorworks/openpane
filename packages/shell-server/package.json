@@ -4,7 +4,7 @@
   "type": "module",
   "license": "MIT",
   "engines": { "node": ">=24.22.3 <25" },
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }, "./sqlite": { "types": "./dist/sqlite/index.d.ts", "import": "./dist/sqlite/index.js" } },
   "files": ["dist", "README.md", "LICENSE"],
   "scripts": { "build": "tsc -p tsconfig.json", "check": "tsc -p tsconfig.json --noEmit" },
   "dependencies": { "@openpane/core": "0.0.0", "@openpane/shell": "0.0.0" }
