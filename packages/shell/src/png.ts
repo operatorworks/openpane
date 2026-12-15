@@ -27,7 +27,7 @@ function imageDimensions(width: number, height: number) {
   catch { throw new Error('PNG dimensions exceed limit'); }
 }
 function pngDimensions(bytes: Buffer) {
-  if (!bytes.subarray(0, 8).equals(pngSignature) || bytes.length < 33 || bytes.readUInt32BE(8) !== 13 || bytes.toString('ascii', 12, 16) !== 'IHDR') invalid();
+  if (!bytes.slice(0, 8).equals(pngSignature) || bytes.length < 33 || bytes.readUInt32BE(8) !== 13 || bytes.toString('ascii', 12, 16) !== 'IHDR') invalid();
   const dimensions = imageDimensions(bytes.readUInt32BE(16), bytes.readUInt32BE(20));
   const depth = bytes.readUInt8(24), color = bytes.readUInt8(25), interlace = bytes.readUInt8(28), format = pngFormats[color];
   if (!format?.depths.includes(depth) || bytes[26] !== 0 || bytes[27] !== 0 || interlace > 1) invalid();
@@ -38,8 +38,8 @@ function pngDimensions(bytes: Buffer) {
     if (offset + 12 > bytes.length) invalid();
     const length = bytes.readUInt32BE(offset), end = offset + 12 + length;
     if (end > bytes.length) invalid();
-    const type = bytes.toString('latin1', offset + 4, offset + 8), data = bytes.subarray(offset + 8, end - 4);
-    if (!/^[A-Za-z]{2}[A-Z][A-Za-z]$/.test(type) || crc32(bytes.subarray(offset + 4, end - 4)) !== bytes.readUInt32BE(end - 4)) invalid();
+    const type = bytes.toString('latin1', offset + 4, offset + 8), data = bytes.slice(offset + 8, end - 4);
+    if (!/^[A-Za-z]{2}[A-Z][A-Za-z]$/.test(type) || crc32(bytes.slice(offset + 4, end - 4)) !== bytes.readUInt32BE(end - 4)) invalid();
     if (type === 'acTL' || type === 'fcTL' || type === 'fdAT') throw new Error('Animated PNG images are unsupported');
     if (type !== 'IDAT' && phase === 'data') phase = 'after-data';
     switch (type) {

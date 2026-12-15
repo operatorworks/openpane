@@ -14,7 +14,7 @@ function decodedAsset(value: string): Buffer {
   return bytes;
 }
 function png(bytes: Buffer): void {
-  if (bytes.length < 33 || !bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) || bytes.readUInt32BE(8) !== 13 || bytes.toString('ascii', 12, 16) !== 'IHDR') throw new Error('Invalid PNG asset');
+  if (bytes.length < 33 || !bytes.slice(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) || bytes.readUInt32BE(8) !== 13 || bytes.toString('ascii', 12, 16) !== 'IHDR') throw new Error('Invalid PNG asset');
   const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
   if (!width || !height || width > EXPERIENCE_LIMITS.imageDimension || height > EXPERIENCE_LIMITS.imageDimension) throw new Error('PNG dimensions exceed limit');
   verifyPng(bytes);
