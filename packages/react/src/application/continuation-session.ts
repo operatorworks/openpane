@@ -286,7 +286,8 @@ export function createContinuationSession<Owner extends ContinuationOwner>(port:
         clearTimeout(record.timer);
         record.action = null;
         record.error = port.message(cause);
-        if (!(cause instanceof ConversationUnavailable) && ++record.moves < CONTINUATION_MOVE_ATTEMPTS) pollContinuation(record);
+        if (cause instanceof ConversationUnavailable) record.placement = { kind: 'refused', reason: record.error };
+        else if (++record.moves < CONTINUATION_MOVE_ATTEMPTS) pollContinuation(record);
         publishContinuation(record);
       }
       throw cause;

@@ -24,7 +24,7 @@ function CarriedDraft({ runtime, carry }: { readonly runtime: WindowRuntime; rea
 export function WindowRecoveryControls({ runtime, recovery }: { readonly runtime: WindowRuntime; readonly recovery: WindowRecovery }) {
   if (recovery.kind === 'none') return null;
   const carries = recovery.carries ?? [];
-  if (recovery.kind === 'main') return recovery.windows.length || carries.length || recovery.carriesAfter !== null || !recovery.carriesFirstPage || recovery.carryNotice ? <details className="window-recovery"><summary>Chat recovery · {recovery.windows.length} unfinished</summary>
+  if (recovery.kind === 'main') return recovery.windows.length || carries.length || recovery.carriesAfter !== null || !recovery.carriesFirstPage || recovery.carryNotice ? <details className="window-recovery" data-openpane-part="window-recovery"><summary>Chat recovery · {recovery.windows.length} unfinished</summary>
     {recovery.carryNotice && <p data-openpane-part="status" role="status">{recovery.carryNotice}</p>}
     <p>These chats haven’t finished opening. Retrying uses the same conversation and saved draft.</p>
     {recovery.windows.map(window => <section key={JSON.stringify(window.scope)}><p>Unfinished chat {window.scope.conversationId.slice(-8)}</p>
@@ -41,7 +41,7 @@ export function WindowRecoveryControls({ runtime, recovery }: { readonly runtime
     <button data-openpane-part="button" type="button" onClick={() => void runtime.retryIntent(intent)}>{intent.result?.kind === 'inline' || intent.result?.kind === 'detached' ? 'Open saved chat' : 'Retry same request'}</button>
   </section>;
   if (!recovery.pending.length && !recovery.history.length && !carries.length) return null;
-  return <details className="window-recovery"><summary>Chat requests · {recovery.pending.length} pending</summary>
+  return <details className="window-recovery" data-openpane-part="window-recovery"><summary>Chat requests · {recovery.pending.length} pending</summary>
     {recovery.pending.map(request)}
     {carries.map(carry => <CarriedDraft key={carry.requestId} runtime={runtime} carry={carry} />)}
     {recovery.history.length > 0 && <details><summary>Recorded requests</summary>{recovery.history.map(request)}</details>}

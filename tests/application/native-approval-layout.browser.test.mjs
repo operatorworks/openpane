@@ -25,7 +25,7 @@ for (const viewport of [{ width: 640, height: 720 }, { width: 360, height: 480 }
     const actions = { capabilities: fixtureCapabilities,async submit(operation){return operation();},commands:{}};
     const root = createRoot(document.getElementById('root'));
     const render = () => root.render(<div className="experience-frame"><div className="experience-content" data-openpane-experience={experience.digest}>
-      <VisualContext value={experience}><ThemeScope appearance="dark" variants={{light:experience.manifest.theme.light,dark:experience.manifest.theme.dark}} className="application-chat-window">
+      <VisualContext value={experience}><ThemeScope appearance="dark" variants={{light:experience.manifest.theme.light,dark:experience.manifest.theme.dark}} className="application-chat-window" data-openpane-part="main">
         <header className="application-chat-header"><h1>Native chat</h1><button>New chat</button></header>
         <details className="window-recovery"><summary>Chat requests · 0 pending</summary></details>
         <ConversationView active={active} actions={actions} enabled storageFailure="" agent="codex" />

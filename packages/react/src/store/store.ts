@@ -1,3 +1,4 @@
+import { CommandNotDispatched } from '../conversation-source.js';
 import { parseCommand, parseScope, sameScope, applyDelivery, createDeliveryState, decodeReceipt, DeliveryError } from '@openpane/core';
 import type { CommandBody, DeliveryState, Feed, Receipt, SubmitResult } from '@openpane/core';
 import { utf8Bytes } from '@openpane/core/decode';
@@ -198,7 +199,10 @@ export function createConversationStore<E, P>(options: StoreOptions<E, P>): Conv
       publish();
       requireOpen();
       if (entry.command.version === 2 && !options.frontend?.canRetry(entry.command)) throw new Error('Original captured tools are unavailable. Release or reconnect before continuing.');
-      const result = await port.submit(entry.command);
+      const result = await port.submit(entry.command).catch(error => {
+        if (error instanceof CommandNotDispatched) return { kind: 'rejected' as const, reason: error.message };
+        throw error;
+      });
       requireOpen();
       if (result.kind === 'rejected') {
         if (admission === 'known-absent') await enqueue(async () => {

@@ -16,7 +16,7 @@ export function ContinuationChoices({ continuation, actions, enabled }: {
   const run: Record<ContinuationChoice, () => Promise<void>> = { Continue: actions.continueConversation, 'Try again': actions.continueConversation,
     'Check again': actions.checkContinuation, 'Start a new chat': actions.startNewChat };
   // The persistent region above the view announces the state line, so this part of the notice stays quiet.
-  return <div className="continuation-choices" aria-live="off">
+  return <div className="continuation-choices" data-openpane-part="continuation-choices" aria-live="off">
     {notice.status && <p>{notice.status}</p>}
     {notice.disclosure && <p className="continuation-disclosure">{BEFORE_CONTINUE}</p>}
     {openUnavailable !== null && hasOpeningChoice && <p role="status">{openUnavailable}</p>}
@@ -39,7 +39,7 @@ export function ContinuationHistory({ continuation, actions, enabled, assistant 
     : actions.capabilities.observe.kind !== 'available'
       ? actions.capabilities.observe.reason
       : null;
-  return <div className="continuation-history">
+  return <div className="continuation-history" data-openpane-part="continuation-history">
     {earlier && <button data-openpane-part="button" type="button" disabled={!enabled || continuation.action !== null || earlierUnavailable !== null}
       onClick={() => void actions.loadEarlierSegment()}>{earlier}</button>}
     {earlier && earlierUnavailable !== null && <p role="status">{earlierUnavailable}</p>}

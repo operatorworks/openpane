@@ -6,6 +6,7 @@ import { ServiceConnectionLost } from '@openpane/core';
 import { transcriptProjection } from '@openpane/core/conversation';
 import { CONVERSATION_FEATURES, ConversationUnavailable, createSourceSessionGate, createConversationSource } from '@openpane/react/source';
 import { createConversationStore } from '@openpane/react/store';
+import { continuationNotice } from '@openpane/react/application/continuation-copy';
 import { ContinuationChoices, ContinuationHistory } from '@openpane/react/application/ContinuationNotice';
 import { CustomizationModules } from '@openpane/react/application/CustomizationModules';
 import { deferred, empty, fixture, scope } from './controller-fixture.mjs';
@@ -356,7 +357,7 @@ test('ContinuationChoices, ContinuationHistory and CustomizationModules reflect 
     },
   };
   const modulesHtml = renderToStaticMarkup(React.createElement(CustomizationModules, { owner, active, actions: sendDeniedActions, enabled: true, surface: 'all' }));
-  assert.match(modulesHtml, /<fieldset disabled="" class="customization-modules">/);
+  assert.match(modulesHtml, /<fieldset disabled="" class="customization-modules" data-openpane-part="customization-modules">/);
   assert.match(modulesHtml, /Read-only source/);
 });
 
@@ -451,6 +452,8 @@ test('open refusal after saving a creation reservation releases it and preserves
   assert.equal(f.created.length, 0);
   assert.equal(f.views.get('original-view/host').pendingCreation, null);
   assert.equal(f.drafts.get('original-view/host/conversation'), draft);
+  assert.equal(f.app.getSnapshot().savedDraftRecovery.text, 'Prepared text');
+  assert.equal(f.app.getSnapshot().savedViewNotice, '');
   capabilities.open = { kind: 'available', value: true };
   t.mock.restoreAll();
   assert.equal((await f.app.create('default')).kind, 'inline');
@@ -467,7 +470,7 @@ test('confirmed successor check publishes open refusal without chain reads or au
   f.views.set('original-view/host', { ...empty(), route: scope });
   f.behavior.continuation = async input => {
     calls.push([input.scope.conversationId, input.action]);
-    return { predecessor: null, carried: null, closure: 'cancelled', successor: confirmed ? { kind: 'confirmed', scope: { ...scope, conversationId: 'successor' } } : null };
+    return { predecessor: null, carried: null, closure: 'cancelled', successor: confirmed && input.scope.conversationId !== 'successor' ? { kind: 'confirmed', scope: { ...scope, conversationId: 'successor' } } : null };
   };
   await f.app.start();
   await eventually(() => Boolean(f.app.getSnapshot().continuation?.view));
@@ -477,8 +480,77 @@ test('confirmed successor check publishes open refusal without chain reads or au
   await f.app.conversationActions(active).checkContinuation();
   assert.deepEqual(calls.slice(before), [[scope.conversationId, 'check']]);
   assert.equal(f.app.getSnapshot().continuation.error, 'Opening denied');
+  assert.equal(f.app.getSnapshot().continuation.stalled, true);
   assert.equal(f.app.getSnapshot().error, 'Opening denied');
   assert.equal(f.app.getSnapshot().active, active);
   await new Promise(resolve => setTimeout(resolve, 1100));
   assert.deepEqual(calls.slice(before), [[scope.conversationId, 'check']]);
+  assert.deepEqual(continuationNotice(f.app.getSnapshot().continuation).choices, ['Check again', 'Start a new chat']);
+  capabilities.open = { kind: 'available', value: true };
+  await f.app.conversationActions(active).checkContinuation();
+  assert.equal(f.app.getSnapshot().active.scope.conversationId, 'successor');
+});
+
+const mutableFixture = options => {
+  const capabilities = allAvailable();
+  const f = fixture({ ...options, createSource: conn => ({ authority: { id: 'mutable' }, capabilities, session: () => conn,
+    open: target => ({ kind: 'available', value: { ...conn.conversation(target.scope), admit() {} } }),
+    list: async () => ({ kind: 'available', value: { entries: [], after: null } }) }) });
+  return { ...f, capabilities };
+};
+
+test('recovery keeps an earlier creation reservation when placement revokes open', async t => {
+  const f = mutableFixture({ placement: { acquire: async () => {
+    f.capabilities.open = { kind: 'denied', reason: 'Opening temporarily unavailable' };
+    return { kind: 'inline', view: { kind: 'owned', viewId: 'original-view' } };
+  } } });
+  t.after(() => f.app.dispose());
+  const pendingCreation = { scope, agentId: 'default' };
+  f.views.set('original-view/host', { ...empty(), pendingCreation });
+  await f.app.start();
+  assert.equal((await f.app.recoverCreation()).kind, 'pending');
+  assert.deepEqual(f.views.get('original-view/host').pendingCreation, pendingCreation);
+  assert.equal(f.views.get('original-view/host').route, null);
+  assert.equal(f.created.length, 0);
+});
+
+test('open rechecks admission after a deferred agent lookup', async t => {
+  const f = mutableFixture();
+  t.after(() => f.app.dispose());
+  await f.app.start();
+  const lookup = deferred(), entered = deferred();
+  f.behavior.agentLookup = () => { entered.resolve(); return lookup.promise; };
+  const opening = f.app.open(scope);
+  await entered.promise;
+  f.capabilities.open = { kind: 'denied', reason: 'Opening denied' };
+  lookup.resolve(f.descriptor());
+  assert.deepEqual(await opening, { kind: 'refused', reason: 'Opening denied' });
+  assert.equal(f.feeds.length, 0);
+  assert.equal(f.app.getSnapshot().active, null);
+  assert.equal(f.views.get('original-view/host')?.route ?? null, null);
+  f.capabilities.open = { kind: 'available', value: true };
+  assert.equal((await f.app.open(scope)).kind, 'inline');
+});
+
+for (const captured of [false, true]) for (const retry of [false, true]) test(`${captured ? 'captured' : 'plain'} dispatch refusal ${retry ? 'preserves an uncertain retry' : 'removes a fresh journal entry'}`, async t => {
+  const f = gateFixture();
+  const command = { version: captured ? 2 : 1, scope, clientCommandId: 'command', body: { kind: 'send', text: 'Message', ...(captured ? { frontend: { platform: 'desktop', tools: [{ activationId: 'original', definition: { name: 'fixture__echo', description: 'Original' } }] } } : {}) } };
+  const reference = { command, ownerId: 'owner', state: 'retained' };
+  const released = [];
+  let saved;
+  const store = createConversationStore({ scope, port: f.gate.openPort(scope), projection: transcriptProjection,
+    drafts: { load: async () => retry ? { version: 3, scope, draft: '', draftRevision: 0, outbox: [{ command, draftRevision: null }], frontendSends: captured ? [reference] : [], image: null } : null,
+      save: async next => { saved = next; f.capabilities.send = { kind: 'denied', reason: 'Sending denied' }; }, loadImage: async () => null }, createCommandId: () => 'command',
+    frontend: captured ? { capture: () => ({ ownerId: 'owner', offer: command.body.frontend, commit: () => true, release() {} }),
+      canRetry: () => true, rejected: async id => { released.push(id); await store.frontendJournal.unavailable(id); } } : undefined });
+  t.after(() => store.dispose());
+  await store.ready;
+  const result = await (retry ? store.retry('command') : store.send(command.body.text));
+  assert.deepEqual(result, { kind: 'rejected', reason: 'Sending denied' });
+  assert.equal(f.submissions(), 0);
+  assert.equal(store.getSnapshot().outbox.length, retry ? 1 : 0);
+  assert.equal(saved.outbox.length, retry ? 1 : 0);
+  assert.deepEqual(released, captured && !retry ? ['command'] : []);
+  assert.equal(saved.frontendSends.length, captured ? 1 : 0);
+  if (captured) assert.equal(saved.frontendSends[0].state, retry ? 'retained' : 'unavailable-pending');
 });

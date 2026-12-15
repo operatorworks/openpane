@@ -1,3 +1,4 @@
+import { restore } from '../store/local-state.js';
 import { CONVERSATION_FEATURES, createSourceSessionGate, type ConversationCapabilities, type ConversationSource, type SourceSessionGate } from '../conversation-source.js';
 import type { ConversationOpenResult } from '@openpane/core';
 import { PlacementSuperseded, placementReason, type PlacementPort, type PlacementIntentRef, type PlacementPurpose } from './placement-port.js';
@@ -749,7 +750,7 @@ export function createApplicationController(deps: {
       await save(owner, { ...requireSaved(owner).saved, pendingCreation: { scope, agentId: selected, ...(carried ? { carryFrom: carried } : {}) } });
       await saveNavigation(owner, scope);
       requireHost(owner);
-      return await completeCreation(owner, scope, selected, carried, arrived, intentRef);
+      return await completeCreation(owner, scope, selected, carried, arrived, intentRef, true);
     }
     catch (error) {
       if (owner.view?.saved?.pendingCreation && sameScope(owner.view.saved.pendingCreation.scope, scope)) {
@@ -758,7 +759,18 @@ export function createApplicationController(deps: {
       throw error;
     }
   }
-  async function exposeUnsentDraft(owner: Session, scope: ConversationScope): Promise<boolean> {
+  async function exposeUnsentDraft(owner: Session, scope: ConversationScope, storage?: OwnedViewStorage): Promise<boolean> {
+    if (storage) {
+      try {
+        const text = restore(await current(owner, storage.drafts(error => failStorage(owner, storage, error)).load(scope)), scope).draft;
+        if (!text) return false;
+        publish({ savedDraftRecovery: { kind: 'bound', viewId: storage.viewId, scope, text } });
+        return true;
+      } catch {
+        if (session === owner) publish({ savedViewNotice: 'The original draft could not be read. Its saved records are preserved.' });
+        return false;
+      }
+    }
     let held: StoreBorrow | null;
     try { held = await recoverDraft(owner, scope); } catch { if (session === owner) publish({ savedViewNotice: 'The original draft could not be read. Its saved records are preserved.' }); return false; }
     if (!held) return false;
@@ -773,6 +785,7 @@ export function createApplicationController(deps: {
     const port = owner.gate.openPort(scope);
     const found = await current(owner, owner.connection.conversationAgent(scope));
     if (!found) { const recovered = await exposeUnsentDraft(owner, scope); throw new Error(`Conversation does not exist.${recovered ? ' Saved unsent text is available to copy.' : ''}`); }
+    owner.gate.require('open');
     const agent = compatibleAgent(found, clientCompatibility);
     const carryFrom = predecessor ?? (arrived === 'continue' ? state.active?.scope ?? null : null);
     const placement = await place(owner, scope, agent, false, carryFrom, null, intentRef, purpose, carryEmptyOnly);
@@ -1049,15 +1062,16 @@ export function createApplicationController(deps: {
       throw cause;
     } finally { await releaseBusy(owner); if (session === owner) refreshPermissions(owner, target); }
   }
-  async function completeCreation(owner: Session, scope: ConversationScope, agentId: string, carried?: ConversationScope, arrived: ConversationContinuation['arrived'] = null, intentRef?: PlacementIntentRef): Promise<ConversationOpenResult> {
+  async function completeCreation(owner: Session, scope: ConversationScope, agentId: string, carried?: ConversationScope, arrived: ConversationContinuation['arrived'] = null, intentRef?: PlacementIntentRef, freshReservation = false): Promise<ConversationOpenResult> {
     const view = requireSaved(owner), host = requireHost(owner);
     carried ??= view.saved.pendingCreation?.carryFrom;
     const matches = () => session === owner && state.host.kind === 'ready' && state.host.metadata.principalId === host.principalId && state.host.metadata.hostId === host.hostId && owner.view?.borrow.storage === view.borrow.storage && owner.view.saved !== null && owner.view.hostId === scope.hostId &&
       owner.view.saved?.pendingCreation?.agentId === agentId && sameScope(owner.view.saved.pendingCreation.scope, scope);
     try { owner.gate.require('open'); }
     catch (error) {
-      if (matches()) {
-        await exposeUnsentDraft(owner, scope);
+      if (freshReservation && matches()) {
+        await exposeUnsentDraft(owner, scope, view.borrow.storage);
+        if (!matches()) throw error;
         const saved = requireSaved(owner).saved;
         await save(owner, { ...saved, pendingCreation: null });
       }

@@ -14,7 +14,7 @@ export function CommandRecovery({ view, actions, retry, enabled, canRetry = true
   const canReadStatus = actions.capabilities.status.kind === 'available';
   const { retained: recoverable, uncertain, pending } = recoveryModel(view);
   return <>
-    {(recoverable.length > 0 || uncertain.length > 0) && <section className="outbox" aria-label="Command recovery">
+    {(recoverable.length > 0 || uncertain.length > 0) && <section className="outbox" data-openpane-part="outbox" aria-label="Command recovery">
       {!canReadStatus && <p role="status">{actions.capabilities.status.reason}</p>}
       <h2>Command recovery</h2><p>Retry keeps the original command ID. Reconcile checks the host’s recorded result. An absent result or rejected retry cannot rule out an earlier submission; its saved command is kept. Stop waiting releases an unconfirmed message that is holding up new messages; it does not say whether that message ran.</p>
       {recoverable.map(entry => {
@@ -35,7 +35,7 @@ export function CommandRecovery({ view, actions, retry, enabled, canRetry = true
           <button data-openpane-part="button" disabled={!enabled} onClick={() => void actions.abandon(receipt.clientCommandId)}>Stop waiting</button></div>
       </article>)}
     </section>}
-    {pending.length > 0 && <section className="outbox" aria-label="Pending commands">
+    {pending.length > 0 && <section className="outbox" data-openpane-part="outbox" aria-label="Pending commands">
       <h2>Pending commands</h2>{!canReadStatus && <p role="status">{actions.capabilities.status.reason}</p>}<p>These commands may still be running. Check their recorded result if progress has stopped. If a message stays unconfirmed and holds up new messages, Stop waiting releases it; it does not say whether that message ran.</p>
       {pending.map(receipt => <article key={receipt.clientCommandId}>
         <code>{receipt.clientCommandId}</code><p>{receipt.state.kind}</p>

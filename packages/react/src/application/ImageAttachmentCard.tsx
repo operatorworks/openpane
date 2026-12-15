@@ -23,7 +23,7 @@ export function ImageAttachmentCard({ attachment, read }: {
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
   }, [imageId, mediaType]);
   const shown = preview?.imageId === imageId ? preview : null;
-  return <figure className="image-attachment">
+  return <figure className="image-attachment" data-openpane-part="image-attachment">
     {shown?.url ? <img src={shown.url} alt={name} onError={() => setPreview(current => current === shown ? { imageId, url: null } : current)} /> : <span className="image-preview-status">{shown ? 'Preview unavailable' : 'Loading preview…'}</span>}
     <figcaption>{name} · {imageSize(attachment.byteLength)}</figcaption>
   </figure>;

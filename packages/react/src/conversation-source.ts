@@ -17,6 +17,7 @@ export class ConversationUnavailable extends Error {
   readonly kind = 'unavailable';
   constructor(readonly feature: ConversationFeature, reason: string) { super(reason); }
 }
+export class CommandNotDispatched extends ConversationUnavailable {}
 export interface ConversationSourcePort extends ConversationPort<TranscriptEvent, Transcript> {
   /** Local admission before the one store creates an outbox/capture entry. */
   admit(body: CommandBody): void;
@@ -149,7 +150,11 @@ export function createSourceSessionGate(source: ConversationSource, options: {
         if (isDisposed()) throw new Error('This application has closed.');
         if (!sameScope(command.scope, scope)) throw new Error('Command scope mismatch');
         const feature = commandFeature(command.body.kind);
-        checkState(feature ? [feature] : [], signal);
+        try { checkState(feature ? [feature] : [], signal); }
+        catch (error) {
+          if (error instanceof ConversationUnavailable) throw new CommandNotDispatched(error.feature, error.message);
+          throw error;
+        }
         // Once dispatched, cancellation cannot hide the admitted command outcome.
         const result = await port.submit(command);
         if (result.kind === 'receipt') validateReceipt(result.receipt, scope, command.clientCommandId);
