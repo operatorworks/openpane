@@ -50,7 +50,7 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
     chmodSync(path, 0o600);
     const existing = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all();
     const version = db.prepare('PRAGMA user_version').get()?.user_version;
-    if (existing.length && (version !== 4 || existing.length !== tables.length || existing.some(row => !tables.includes(row.name as keyof Rows)))) throw new ShellUnavailable('Unsupported UI schema; retain the old file and use offline authority-fenced reset');
+    if (existing.length && (version !== 4 || tables.some(table => !existing.some(row => row.name === table)) || existing.some(row => !tables.includes(row.name as keyof Rows) && (String(row.name).startsWith('shell_') || row.name === 'ui_state')))) throw new ShellUnavailable('Unsupported UI schema; retain the old file and use offline authority-fenced reset');
     if (db.prepare('PRAGMA integrity_check').get()?.integrity_check !== 'ok') throw new ShellUnavailable('UI database integrity failed');
     db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=DELETE; PRAGMA busy_timeout=0; BEGIN IMMEDIATE');
     try {
@@ -190,7 +190,7 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
           async insertAction(row) { if (await tx.display.controlAction(row.scope, row.surfaceId, row.componentId, row.revision)) throw new ShellRefusal('conflict', 'Action control reserved'); await put('shell_display_actions', scopedKey(row.scope, row.actionId), row, true); },
           async bindAction(scope, id, result) { const row = await get('shell_display_actions', scopedKey(scope, id)); if (!row) throw new ShellUnavailable('Action reservation missing'); await put('shell_display_actions', scopedKey(scope, id), { ...row, result }); },
           async compact() {
-            const scopes = new Map((await list('shell_display_receipts')).map(row => [canonicalJson(row.receipt.scope), row.receipt.scope]));
+            const scopes = new Map([...(await list('shell_display_receipts')).map(row => row.receipt.scope), ...(await list('shell_display_publications')).map(row => row.publication.scope), ...(await list('shell_display_surfaces')).map(row => row.scope)].map(scope => [canonicalJson(scope), scope]));
             for (const scope of scopes.values()) {
               const rows = await publications(scope);
               for (const row of rows) {

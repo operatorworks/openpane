@@ -219,11 +219,11 @@ export async function createShellService(options: ShellServerOptions): Promise<S
       throw new ShellRefusal('not_found', 'Display publication missing');
     });
     },
-    readDisplay: async (profile, recoveryEpoch, subscription) => {
+    readDisplay: async (profile, recoveryEpoch, subscription, limits) => {
       await options.authorization.authorize(profile, 'display', subscription.scope);
       return write(profile, 'displayRead', (tx, row) => {
         if (recoveryEpoch !== row.context.revision.recoveryEpoch) throw new ShellRefusal('stale', 'Display authority changed');
-        return readPage(tx, row, subscription, options.clock.now());
+        return readPage(tx, row, subscription, options.clock.now(), limits);
       });
     },
     latestDisplay: async (profile, scope, surfaceId) => {

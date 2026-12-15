@@ -74,9 +74,9 @@ export class UiService {
   publishDisplay(context: ShellContext, request: { readonly publicationId: string; readonly scope: ConversationScope; readonly expectedRevision: number; readonly operations: readonly import('@openpane/core/a2ui').A2uiMessage[] }) {
     return this.mutation(() => this.shell.service.publishDisplay({ identity: this.identity(context, request.publicationId), scope: request.scope, expectedRevision: request.expectedRevision, operations: request.operations }));
   }
-  readDisplay(context: ShellContext, subscription: DisplaySubscription) {
+  readDisplay(context: ShellContext, subscription: DisplaySubscription, limits?: { readonly items?: number; readonly bytes?: number }) {
     const verified = this.shell.loader.context(context);
-    return this.shell.service.readDisplay(this.shell.profile, verified.revision.recoveryEpoch, subscription);
+    return this.shell.service.readDisplay(this.shell.profile, verified.revision.recoveryEpoch, subscription, limits);
   }
   async snapshot(session: string): Promise<ShellUiClientSnapshot> {
     const state = await this.shell.service.readUiState(this.shell.profile);

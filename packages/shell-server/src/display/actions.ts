@@ -11,10 +11,14 @@ import { capacity, replay } from '../selection.js';
 
 export type ActionWrite = <T>(run: (tx: ShellTransaction, row: ShellProfileRow) => Promise<T>) => Promise<T>;
 export type ActionRead = <T>(run: (tx: ShellSnapshot, row: ShellProfileRow) => Promise<T>) => Promise<T>;
-async function check(tx: ShellSnapshot, row: ShellProfileRow, request: ShellActionRequest, now: number) {
-  requestFence(row, request.identity, false);
+async function checkPresence(tx: ShellSnapshot, request: ShellActionRequest, now: number) {
   const { identity } = request, presence = await tx.presence.get(request.documentId);
   if (!livePresence(presence, now) || !presence.visible || presence.incarnation !== request.incarnation || !presence.display || presence.display.subscriptionId !== request.subscriptionId || !sameScope(presence.display.scope, identity.scope) || presence.context.role === 'chat' && !sameScope(presence.context.scope, identity.scope)) throw new ShellRefusal('denied', 'Window is not subscribed to the action scope');
+}
+async function check(tx: ShellSnapshot, row: ShellProfileRow, request: ShellActionRequest, now: number) {
+  requestFence(row, request.identity, false);
+  await checkPresence(tx, request, now);
+  const { identity } = request;
   const publication = await tx.display.latest(identity.scope, identity.surfaceId);
   if (!publication || publication.publication.revision !== identity.surfaceRevision) throw new ShellRefusal('conflict', 'Surface revision changed');
   return publication.publication;
@@ -27,6 +31,7 @@ export async function action(options: ShellServerOptions, request: ShellActionRe
   const semanticDigest = digest({ scope, surfaceId: identity.surfaceId, surfaceRevision: identity.surfaceRevision, componentId: request.componentId, value: request.value ?? null, actor });
   const reserved = await write(async (tx, row) => {
     requestFence(row, identity, false);
+    await checkPresence(tx, request, options.clock.now());
     const retainedIdentity = await options.actionJournal.action(options.profile, identity.actionId);
     if (retainedIdentity && (retainedIdentity.action.digest !== requestDigest || retainedIdentity.action.actor !== actor)) throw new ShellRefusal('conflict', 'Action identity has different input');
     const prior = await replay(tx, row, identity, requestDigest);

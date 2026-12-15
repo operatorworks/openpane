@@ -1,4 +1,4 @@
-import { ShellRefusal, ShellSelectionConflict } from '@openpane/shell-server';
+import { ShellInvalidInput, ShellRefusal, ShellSelectionConflict } from '@openpane/shell-server';
 import { createConnection, createServer } from 'node:net';
 import type { Socket } from 'node:net';
 import { chmodSync, lstatSync, unlinkSync } from 'node:fs';
@@ -8,6 +8,7 @@ import { parseUiRequest, UiRefusal, UiTimeout } from './ui-protocol.js';
 import type { UiAuthorizedRequest } from './ui-protocol.js';
 
 export function uiFailure(error: unknown): { readonly ok: false; readonly code: string; readonly error: string } {
+  if (error instanceof ShellInvalidInput) return { ok: false, code: 'invalid-input', error: error.message.slice(0, 500) };
   if (error instanceof ShellSelectionConflict) return { ok: false, code: 'stale-revision', error: error.message };
   if (error instanceof ShellRefusal) return { ok: false, code: ({ denied: 'forbidden-scope', conflict: 'conflict', busy: 'unavailable', stale: 'expired', limit: 'capacity', not_found: 'not-found' } as const)[error.reason], error: error.message.slice(0, 500) };
   return error instanceof UiRefusal ? { ok: false, code: error.code, error: error.message.slice(0, 500) }

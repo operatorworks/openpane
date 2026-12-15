@@ -14,3 +14,8 @@ export class ShellUnavailable extends Error {
 export class ShellSelectionConflict extends ShellRefusal {
   constructor(readonly currentSequence: number) { super('conflict', `Current UI revision is ${currentSequence}`); }
 }
+
+/** Valid syntax whose domain payload fails bounded semantic validation. */
+export class ShellInvalidInput extends Error {
+  constructor(message: string) { super(message); this.name = 'ShellInvalidInput'; }
+}

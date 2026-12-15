@@ -1,9 +1,9 @@
 import { canonicalJson, copyJson, parseDisplayPublication, sameScope } from '@openpane/core';
 import type { DisplayReceipt } from '@openpane/core';
-import { a2uiLimits, a2uiMessageSurface, a2uiSnapshot, applyA2uiBatch, decodeA2uiSnapshot } from '@openpane/core/a2ui';
+import { A2uiError, a2uiLimits, a2uiMessageSurface, a2uiSnapshot, applyA2uiBatch, decodeA2uiSnapshot } from '@openpane/core/a2ui';
 import type { ShellDisplayRequest, ShellServerOptions } from '../contracts.js';
 import type { ShellProfileRow, ShellTransaction } from '../storage.js';
-import { ShellRefusal } from '../errors.js';
+import { ShellInvalidInput, ShellRefusal } from '../errors.js';
 import { bytes, digest, next, requestFence } from '../requests.js';
 import { capacity } from '../selection.js';
 
@@ -22,8 +22,14 @@ export async function publish(tx: ShellTransaction, row: ShellProfileRow, option
   const previous = await tx.display.latest(scope, surfaceId);
   if ((previous?.publication.revision ?? 0) !== request.expectedRevision) throw new ShellRefusal('conflict', 'Surface revision changed');
   const prior = previous ? decodeA2uiSnapshot(previous.publication.event.content.a2ui_operations) : undefined;
-  if (prior?.kind === 'deleted') throw new ShellRefusal('conflict', 'Surface identity retired');
-  const surface = applyA2uiBatch(request.operations, prior);
+  if (prior?.kind === 'deleted') throw new ShellRefusal('conflict', 'Display surface ID has already been retired');
+  let surface;
+  try { surface = applyA2uiBatch(request.operations, prior); }
+  catch (error) {
+    if (!(error instanceof A2uiError)) throw error;
+    if (error.reason === 'limit') throw new ShellRefusal('limit', error.message);
+    throw new ShellInvalidInput(error.message);
+  }
   if (!previous) {
     const usage = await tx.display.usage(scope);
     if (usage.live >= a2uiLimits.liveSurfaces || usage.total >= a2uiLimits.lifetimeSurfaces) throw new ShellRefusal('limit', 'Surface capacity reached');
