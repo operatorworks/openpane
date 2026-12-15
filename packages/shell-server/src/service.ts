@@ -212,10 +212,11 @@ export async function createShellService(options: ShellServerOptions): Promise<S
     displayStatus: async (operation, scope) => {
       await options.authorization.authorize(operation, 'displayStatus', scope);
       return read(operation, 'displayStatus', async (tx, row) => {
-      requestFence(row, operation, false);
+      if (operation.recoveryEpoch !== row.context.revision.recoveryEpoch) throw new ShellRefusal('stale', 'Recovery epoch changed');
       const result = await tx.display.receipt(scope, operation.operationId);
-      if (!result) throw new ShellRefusal('not_found', 'Display publication missing');
-      return result.receipt;
+      if (result) return result.receipt;
+      requestFence(row, operation, false);
+      throw new ShellRefusal('not_found', 'Display publication missing');
     });
     },
     readDisplay: async (profile, recoveryEpoch, subscription) => {

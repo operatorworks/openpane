@@ -8,7 +8,7 @@ import { bytes, digest, next, requestFence } from '../requests.js';
 import { capacity } from '../selection.js';
 
 export async function publish(tx: ShellTransaction, row: ShellProfileRow, options: ShellServerOptions, request: ShellDisplayRequest): Promise<DisplayReceipt> {
-  requestFence(row, request.identity, false);
+  if (request.identity.recoveryEpoch !== row.context.revision.recoveryEpoch) throw new ShellRefusal('stale', 'Recovery epoch changed');
   const id = request.identity.operationId, scope = request.scope;
   if (!sameScope(scope, { hostId: options.profile.installationId, conversationId: scope.conversationId })) throw new ShellRefusal('denied', 'Foreign conversation scope');
   const inputDigest = digest({ expectedRevision: request.expectedRevision, operations: request.operations });
@@ -17,6 +17,7 @@ export async function publish(tx: ShellTransaction, row: ShellProfileRow, option
     if (replay.inputDigest !== inputDigest) throw new ShellRefusal('conflict', 'Publication identity has different input');
     return replay.receipt;
   }
+  requestFence(row, request.identity, false);
   const surfaceId = a2uiMessageSurface(request.operations[0]!);
   const previous = await tx.display.latest(scope, surfaceId);
   if ((previous?.publication.revision ?? 0) !== request.expectedRevision) throw new ShellRefusal('conflict', 'Surface revision changed');

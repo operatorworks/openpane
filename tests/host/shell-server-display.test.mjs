@@ -70,3 +70,17 @@ test('journal survives SQL rollback before dispatch and unresolved retries never
   }
   assert.equal(sends, 0);
 });
+
+test('compaction preserves current publication replay/status before request retirement but never recovery fencing', async t => {
+  const f = await fixture(t), first = f.publication();
+  await f.service.publishDisplay(first);
+  const second = { ...first, identity: f.identity(), expectedRevision: 1, operations: [update()] };
+  const receipt = await f.service.publishDisplay(second);
+  await f.service.compact({ profile: f.profile, expectedRequestEpoch: 1, abandonWaits: true });
+  assert.deepEqual(await f.service.publishDisplay(second), receipt);
+  assert.deepEqual(await f.service.displayStatus(second.identity, scope), receipt);
+  await assert.rejects(f.service.displayStatus(first.identity, scope), error => error.reason === 'stale');
+  await assert.rejects(f.service.publishDisplay({ ...second, operations: [create()] }), error => error.reason === 'conflict');
+  await assert.rejects(f.service.displayStatus({ ...second.identity, recoveryEpoch: 0 }, scope), error => error.reason === 'stale');
+  await assert.rejects(f.service.publishDisplay({ ...second, identity: { ...second.identity, recoveryEpoch: 0 } }), error => error.reason === 'stale');
+});
