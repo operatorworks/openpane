@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 
 // Port the existing ui-store selected-content startup recovery assertion to the
 // public service/SQLite composition. Do not edit a signature or restore authority.
-for (const damage of ['missing', 'invalid', 'unsupported', 'dependency']) test(`current-schema ${damage} selected content recovers to a signed builtin selection`, async t => {
+for (const damage of ['missing', 'invalid', 'unsupported', 'dependency', 'metadata']) test(`current-schema ${damage} selected content recovers to a signed builtin selection`, async t => {
   const keys = await serviceFixture(); t.after(() => keys.close());
   const directory = await mkdtemp(join(tmpdir(), 'openpane-content-recovery-'));
   const input = { directory, installationId: 'fixture', fixed: { candidate: keys.candidate(), releasePublicKey: keys.options.releasePublicKey },
@@ -33,6 +33,10 @@ for (const damage of ['missing', 'invalid', 'unsupported', 'dependency']) test(`
       const stored = JSON.parse(db.prepare('SELECT value FROM shell_content WHERE id=?').get(bundle.digest).value);
       const bytes = JSON.parse(Buffer.from(stored.bytes.shellBytes, 'base64').toString()); bytes.manifest.schemaVersion = 999;
       stored.bytes.shellBytes = Buffer.from(JSON.stringify(bytes)).toString('base64');
+      db.prepare('UPDATE shell_content SET value=? WHERE id=?').run(JSON.stringify(stored), bundle.digest);
+    } else if (damage === 'metadata') {
+      const stored = JSON.parse(db.prepare('SELECT value FROM shell_content WHERE id=?').get(bundle.digest).value);
+      stored.kind = 'executable'; stored.dependencies = ['f'.repeat(64)];
       db.prepare('UPDATE shell_content SET value=? WHERE id=?').run(JSON.stringify(stored), bundle.digest);
     } else {
       const artifact = JSON.parse(db.prepare('SELECT value FROM shell_content WHERE id=?').get(selected.context.revision.shellArtifactHash).value);

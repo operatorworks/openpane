@@ -1,4 +1,4 @@
-import { canonicalJson, receiptCohortLimit } from '@openpane/core';
+import { receiptCohortLimit } from '@openpane/core';
 import type { ApplyReceipt, UiOperationIdentity } from '@openpane/core';
 import { revisionSigningBytes, verifyUiRevision } from '@openpane/shell';
 import type { ShellContext } from '@openpane/shell';
@@ -41,7 +41,8 @@ export async function saveContent(tx: ShellTransaction, candidate: ShellVerified
       if (!(error instanceof SyntaxError || error instanceof ShellUnavailable && /Stored content bytes/.test(error.message))) throw error;
       previous = null;
     }
-    if (previous && (previous.kind !== content.kind || canonicalJson(previous.dependencies) !== canonicalJson(content.dependencies))) throw new ShellRefusal('conflict', 'Content identity changed');
+    // Candidate verification recomputes every identity from authoritative bytes.
+    // Reapply repairs damaged stored bytes and metadata under that same hash.
     const entries = usage.entries + (previous ? 0 : 1), bytes = usage.bytes - (previous?.bytes.byteLength ?? 0) + content.bytes.byteLength;
     if (!reserved && (entries > options.limits.contents || bytes > options.limits.contentBytes)) throw new ShellRefusal('limit', 'Content capacity reached; prune unreferenced experiences');
     await tx.content.putVerified(content);

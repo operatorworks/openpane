@@ -91,7 +91,16 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
           if (expected === null ? prior !== null : prior === null || expected.recoveryEpoch !== prior.context.revision.recoveryEpoch || expected.sequence !== prior.context.revision.sequence || expected.deliveryGeneration !== prior.context.cursor.deliveryGeneration) return false;
           await put('shell_profiles', 'head', row); return true;
         } },
-        content: { get: hash => get('shell_content', hash), async usage() { const row = db.prepare('SELECT COUNT(*) AS entries, COALESCE(SUM(bytes),0) AS bytes FROM shell_content WHERE profile=?').get(key)!; return { entries: Number(row.entries), bytes: Number(row.bytes) }; },
+        content: { get: hash => get('shell_content', hash), async usage() {
+          const rows = db.prepare('SELECT value,bytes FROM shell_content WHERE profile=?').all(key);
+          return { entries: rows.length, bytes: rows.reduce((sum, row) => {
+            try { return sum + decode('shell_content', String(row.value)).bytes.byteLength; }
+            catch (error) {
+              if (!(error instanceof SyntaxError || error instanceof ShellUnavailable && /Stored content bytes/.test(error.message))) throw error;
+              return sum + Number(row.bytes);
+            }
+          }, 0) };
+        },
           async listUnreferenced(protectedHashes, limit) { return (await list('shell_content')).filter(row => !protectedHashes.includes(row.hash)).sort((a, b) => b.createdAt - a.createdAt || a.hash.localeCompare(b.hash)).slice(0, limit); },
           putVerified: row => put('shell_content', row.hash, row), remove: hash => remove('shell_content', hash) },
         operations: { get: (epoch, id) => get('shell_operations', canonicalJson([epoch, id])),
