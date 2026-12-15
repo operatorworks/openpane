@@ -106,3 +106,25 @@ for (const scenario of ['retired', 'budget', 'refusal']) test(`FIX2 relay ${scen
   }
  }
 });
+
+test('native relay publishes restored authority before the child replaces its retired subscription', async t => {
+ const keys=await serviceFixture();t.after(()=>keys.close());
+ const directory=await mkdtemp(join(tmpdir(),'native-relay-recovery-'));
+ const input={directory,installationId:'fixture',fixed:{candidate:keys.candidate(),releasePublicKey:keys.options.releasePublicKey},authorization:{async authorize(){},async actionActor(){return 'owner';}}};
+ let facade=new UiService(await openUiShell(input),()=>({items:[],after:null}));
+ t.after(async()=>{await facade.close();await rm(directory,{recursive:true,force:true});});
+ const initial=await facade.context(), main={hostId:'fixture',profileId:initial.profileId,role:'main',brokerInstance:'browser',label:'main',documentIncarnation:'main',viewId:'main'};
+ const subscription={identity:{installationId:'fixture',profileId:initial.profileId,recoveryEpoch:1},scope:{...fixtureScope,hostId:'fixture'},subscriptionId:'child-sub',cursor:null};
+ const child={context:{...main,role:'chat',scope:subscription.scope,label:'child',documentIncarnation:'child'},visible:true,presenceSequence:1,display:subscription};
+ await facade.present(initial.context,main,true,1,false,null);
+ await facade.execute({op:'relay',authority:initial.context,main,children:[child],departed:[]});
+ await facade.close();
+ facade=new UiService(await openUiShell({...input,restore:{snapshot:null,restoreId:'native-restore'}}),()=>({items:[],after:null}));
+ const current=await facade.context();assert.equal(current.context.revision.recoveryEpoch,2);
+ await facade.present(current.context,main,true,2,false,null);
+ const relay=children=>facade.execute({op:'relay',authority:current.context,main,children,departed:[]});
+ const reset=await relay([{...child,presenceSequence:2}]);
+ assert.equal(reset.context.revision.recoveryEpoch,2);assert.equal(reset.children[0].display,null);
+ const resumed=await relay([{...child,presenceSequence:3,display:{...subscription,identity:{...subscription.identity,recoveryEpoch:2}}}]);
+ assert.equal(resumed.children[0].display.kind,'page');assert.equal(resumed.children[0].display.page.identity.recoveryEpoch,2);
+});
