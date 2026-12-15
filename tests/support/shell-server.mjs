@@ -84,11 +84,10 @@ export function memoryConnection(state, { fault = () => {}, dropOutbox = false }
   };
   return connection;
 }
-export async function serviceFixture(overrides = {}) {
+export async function serviceFixture(overrides = {}, connectionOptions = {}) {
   const profile = { installationId: 'fixture', profileId: 'profile' }, signingKey = key(), releaseKey = key(), state = new Map();
   const active = new AsyncLocalStorage(); let tail = Promise.resolve(), epoch = 1, pending = true, fail = null;
   const admission = { async run(_profile, run) { if (active.getStore()) throw new Error('Nested admission'); const prior = tail; let release; tail = new Promise(resolve => { release = resolve; }); await prior; try { return await active.run(true, run); } finally { release(); } } };
-  let connectionOptions = {};
   const store = createTransactionStore(memoryConnection(state, { fault: point => { if (point === fail) throw new Error(`Injected ${point}`); }, ...connectionOptions }), () => { if (!active.getStore()) throw new Error('Admission missing'); });
   const authority = { async observeOwnership() { if (pending) throw new Error('Inactive authority'); return { recoveryEpoch: epoch }; } };
   const recoveryAdmission = { async pending() { return pending ? { profile } : null; }, async reconcile(_profile, run) { const result = await admission.run(profile, () => store.transaction(profile, tx => run({ tx, marker: { profile, targetRecoveryEpoch: epoch, restoreId: 'reset-fixture', targetSnapshotDigest: 'a'.repeat(64), stagedTargetReference: 'fixture', phase: 'initializing' } }))); pending = false; return result; } };
@@ -108,7 +107,7 @@ export async function serviceFixture(overrides = {}) {
     limits: { operations: 4096, metadataBytes: 32 * 1024 * 1024, historyBytes: 32 * 1024 * 1024, contentBytes: 32 * 1024 * 1024, contents: 256, cohort: 32, outbox: 64, presence: 64, pins: 1024 }, builtin: candidate(releaseKey), verifyContext: value => loader.context(value), ...overrides };
   let server = await createShellService(options);
   return { get service() { return server.service; }, get recovery() { return server.recovery; }, close: () => server.close(),
-    async restart() { await server.close(); options.store = createTransactionStore(memoryConnection(state, { fault: point => { if (point === fail) throw new Error(`Injected ${point}`); } }), () => { if (!active.getStore()) throw new Error('Admission missing'); }); server = await createShellService(options); },
+    async restart() { await server.close(); options.store = createTransactionStore(memoryConnection(state, { ...connectionOptions, fault: point => { if (point === fail) throw new Error(`Injected ${point}`); } }), () => { if (!active.getStore()) throw new Error('Admission missing'); }); server = await createShellService(options); },
     options, state, loader, profile, candidate: experience => candidate(releaseKey, experience),
     fail(point) { fail = point; }, identity: () => ({ ...profile, recoveryEpoch: epoch, operationId: `1:${randomUUID()}` }),
     presence: (name = 'main', visible = true, sequence = 1) => ({ profile, recoveryEpoch: epoch, documentId: name, incarnation: name, presenceSequence: sequence, visible, nativePlacement: false, placement: null, display: null,

@@ -253,3 +253,9 @@ test('offline CLI restore uses exclusive ownership and retains journal outside r
   // A retry of the completed restore must not advance a second time.
   assert.deepEqual(await restoreUiOffline(input), restored);
 });
+
+test('exported service conformance runs against retained authority and the SQLite adapter', async t => {
+  const { runShellServiceConformance } = await import('@openpane/shell-server/conformance');
+  const f = await fixture(t), initial = await f.service.context(f.profile);
+  await runShellServiceConformance({ profile: f.profile, service: f.service, candidate: f.candidate(), identity: () => f.identity(initial), async reopen() { await f.close(); return (await f.open()).service; } });
+});

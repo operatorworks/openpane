@@ -132,3 +132,12 @@ test('superseded unpainted content remains pinned until its document paints a re
   assert(removed.removed.includes(first.context.revision.experienceHash));
   assert(!removed.removed.includes(second.context.revision.experienceHash));
 });
+
+test('exported service conformance passes the async adapter and rejects dropped outbox writes', async t => {
+  const { runShellServiceConformance } = await import('@openpane/shell-server/conformance');
+  for (const broken of [false, true]) {
+    const f = await serviceFixture({}, { dropOutbox: broken }); t.after(() => f.close());
+    const run = () => runShellServiceConformance({ profile: f.profile, service: f.service, candidate: f.candidate(), identity: f.identity, async reopen() { await f.restart(); return f.service; } });
+    if (broken) await assert.rejects(run(), /conformance failed/); else await run();
+  }
+});
