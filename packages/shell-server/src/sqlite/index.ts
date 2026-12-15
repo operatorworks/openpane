@@ -62,13 +62,14 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
     chmodSync(path, 0o600);
     const existing = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all();
     const version = db.prepare('PRAGMA user_version').get()?.user_version;
-    if (existing.length && (version !== 6 || tables.some(table => !existing.some(row => row.name === table)) || existing.some(row => !tables.includes(row.name as keyof Rows) && (String(row.name).startsWith('shell_') || row.name === 'ui_state')))) throw new ShellUnavailable('Unsupported UI schema; retain the old file and use offline authority-fenced reset');
+    if (existing.length && (version !== 7 || tables.some(table => !existing.some(row => row.name === table)) || existing.some(row => !tables.includes(row.name as keyof Rows) && (String(row.name).startsWith('shell_') || row.name === 'ui_state')))) throw new ShellUnavailable('Unsupported UI schema; retain the old file and use offline authority-fenced reset');
     if (db.prepare('PRAGMA integrity_check').get()?.integrity_check !== 'ok') throw new ShellUnavailable('UI database integrity failed');
     db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=DELETE; PRAGMA busy_timeout=0; BEGIN IMMEDIATE');
     try {
-      for (const table of tables) db.exec(`CREATE TABLE IF NOT EXISTS ${table} (profile TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, bytes INTEGER NOT NULL CHECK(bytes>=0)${table === 'shell_display_publications' ? ', scope TEXT NOT NULL' : ''}, PRIMARY KEY(profile,id))`);
+      for (const table of tables) db.exec(`CREATE TABLE IF NOT EXISTS ${table} (profile TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, bytes INTEGER NOT NULL CHECK(bytes>=0)${table === 'shell_display_publications' ? ', scope TEXT NOT NULL, tombstoneBytes INTEGER NOT NULL CHECK(tombstoneBytes>=0)' : table === 'shell_display_receipts' ? ', scope TEXT NOT NULL, sequence INTEGER NOT NULL CHECK(sequence>0)' : ''}, PRIMARY KEY(profile,id))`);
       db.exec('CREATE INDEX IF NOT EXISTS shell_publication_scope ON shell_display_publications(profile,scope)');
-      db.exec('PRAGMA user_version=6; COMMIT');
+      db.exec('CREATE INDEX IF NOT EXISTS shell_receipt_scope ON shell_display_receipts(profile,scope)');
+      db.exec('PRAGMA user_version=7; COMMIT');
     } catch (error) { if (db.isTransaction) db.exec('ROLLBACK'); throw error; }
   } catch (error) { db.close(); throw error; }
   return createTransactionStore({
@@ -93,23 +94,29 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
       });
       const put = async <K extends keyof Rows>(table: K, id: string, row: Rows[K], insert = false): Promise<void> => {
         const value = encode(row), sql = insert ? `INSERT INTO ${table} VALUES (?,?,?,?)` : `INSERT INTO ${table} VALUES (?,?,?,?) ON CONFLICT(profile,id) DO UPDATE SET value=excluded.value,bytes=excluded.bytes`;
-        const accounting = table === 'shell_operations' ? ['reset', 'restoreBuiltin'].includes((row as ShellOperationRow).kind) ? 0 : (row as ShellOperationRow).reservedBytes : Buffer.byteLength(value);
+        const accounting = table === 'shell_operations' ? ['reset', 'restoreBuiltin'].includes((row as ShellOperationRow).kind) ? 0 : (row as ShellOperationRow).reservedBytes
+          : table === 'shell_display_publications' ? (row as DisplayPublicationRow).bytes
+          : table === 'shell_display_actions' ? (row as DisplayActionRow).bytes : Buffer.byteLength(value);
         if (table === 'shell_display_publications') {
           const scope = canonicalJson((row as DisplayPublicationRow).publication.scope);
-          db.prepare(`INSERT INTO ${table} VALUES (?,?,?,?,?)${insert ? '' : ' ON CONFLICT(profile,id) DO UPDATE SET value=excluded.value,bytes=excluded.bytes,scope=excluded.scope'}`).run(key, id, value, accounting, scope);
+          db.prepare(`INSERT INTO ${table} VALUES (?,?,?,?,?,?)${insert ? '' : ' ON CONFLICT(profile,id) DO UPDATE SET value=excluded.value,bytes=excluded.bytes,scope=excluded.scope,tombstoneBytes=excluded.tombstoneBytes'}`).run(key, id, value, accounting, scope, (row as DisplayPublicationRow).live ? 2 * Buffer.byteLength(scope) + 1024 : 0);
+        } else if (table === 'shell_display_receipts') {
+          const receipt = (row as DisplayReceiptRow).receipt;
+          db.prepare(`INSERT INTO ${table} VALUES (?,?,?,?,?,?)${insert ? '' : ' ON CONFLICT(profile,id) DO UPDATE SET value=excluded.value,bytes=excluded.bytes,scope=excluded.scope,sequence=excluded.sequence'}`).run(key, id, value, accounting, canonicalJson(receipt.scope), receipt.sequence);
         } else db.prepare(sql).run(key, id, value, accounting);
       };
       const remove = async (table: keyof Rows, id: string): Promise<void> => { db.prepare(`DELETE FROM ${table} WHERE profile=? AND id=?`).run(key, id); };
       const receipt = async (scope: ConversationScope, id: string) => {
+        const indexed = db.prepare('SELECT scope,sequence FROM shell_display_receipts WHERE profile=? AND id=?').get(key, scopedKey(scope, id));
         const row = await get('shell_display_receipts', scopedKey(scope, id));
         if (!row) return null;
         const value = parseDisplayReceipt(row.receipt);
-        if (!sameScope(scope, value.scope) || id !== value.publicationId) throw new ShellUnavailable('Stored receipt identity changed');
+        if (!sameScope(scope, value.scope) || id !== value.publicationId || indexed?.scope !== canonicalJson(scope) || indexed.sequence !== value.sequence) throw new ShellUnavailable('Stored receipt identity changed');
         return { receipt: value, inputDigest: row.inputDigest };
       };
       const head = async () => {
         const value = await get('shell_display_head', 'head') ?? 0;
-        if (!Number.isSafeInteger(value) || value < 0 || (await list('shell_display_receipts')).some(row => row.receipt.sequence > value)) throw new ShellUnavailable('Stored display head changed');
+        if (!Number.isSafeInteger(value) || value < 0 || Number(db.prepare('SELECT coalesce(max(sequence),0) AS sequence FROM shell_display_receipts WHERE profile=?').get(key)!.sequence) > value) throw new ShellUnavailable('Stored display head changed');
         return value;
       };
       const publication = async (scope: ConversationScope, sequence: number) => {
@@ -128,7 +135,7 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
       };
       const publications = async (scope: ConversationScope) => {
         const rows = db.prepare('SELECT id FROM shell_display_publications WHERE profile=? AND scope=?').all(key, canonicalJson(scope));
-        const receipts = await list('shell_display_receipts');
+        const receipts = db.prepare("SELECT value FROM shell_display_receipts WHERE profile=? AND scope=?").all(key, canonicalJson(scope)).map(row => decode('shell_display_receipts', String(row.value)));
         const sequences = new Set(receipts.filter(row => sameScope(row.receipt.scope, scope)).map(row => row.receipt.sequence));
         for (const row of rows) sequences.add(Number(row.id));
         const result: DisplayPublicationRow[] = [];
@@ -142,7 +149,8 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
           return null;
         }
         const row = await publication(scope, pointer.sequence);
-        if (row.publication.surfaceId !== surfaceId || pointer.surfaceId !== surfaceId || !sameScope(pointer.scope, scope)) throw new ShellUnavailable('Stored surface identity changed');
+        if (row.publication.surfaceId !== surfaceId || pointer.surfaceId !== surfaceId || !sameScope(pointer.scope, scope) ||
+          (await publications(scope)).some(next => next.publication.surfaceId === surfaceId && next.publication.sequence > pointer.sequence)) throw new ShellUnavailable('Stored surface identity changed');
         return row;
       };
       const surfaces = async (scope: ConversationScope) => {
@@ -207,8 +215,14 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
         display: {
           head,
           async usage(scope) { const rows = await surfaces(scope); return { total: rows.length, live: rows.filter(row => row.live).length }; },
-          async metadataUsage() { const publications = await list('shell_display_publications'), receipts = await list('shell_display_receipts'), actions = await list('shell_display_actions'); return { entries: receipts.length + actions.length,
-            bytes: receipts.reduce((sum, row) => sum + Buffer.byteLength(canonicalJson(row)), 0) + actions.reduce((sum, row) => sum + row.bytes, 0), historyBytes: publications.reduce((sum, row) => sum + row.bytes, 0), tombstoneBytes: publications.filter(row => row.live).reduce((sum, row) => sum + 2 * Buffer.byteLength(canonicalJson(row.publication.scope)) + 1024, 0) }; },
+          async metadataUsage() {
+            // Accounting columns and indexed scopes are independent of mutable
+            // JSON bodies. Damage is refused when that scope is actually read.
+            const sum = (table: keyof Rows) => db.prepare(`SELECT count(*) AS entries,coalesce(sum(bytes),0) AS bytes FROM ${table} WHERE profile=?`).get(key)!;
+            const receipts = sum('shell_display_receipts'), actions = sum('shell_display_actions'), history = sum('shell_display_publications');
+            const reserve = db.prepare("SELECT coalesce(sum(tombstoneBytes),0) AS bytes FROM shell_display_publications WHERE profile=?").get(key)!;
+            return { entries: Number(receipts.entries) + Number(actions.entries), bytes: Number(receipts.bytes) + Number(actions.bytes), historyBytes: Number(history.bytes), tombstoneBytes: Number(reserve.bytes) };
+          },
           receipt, latest, publication,
           async after(scope, sequence, limit) { return (await publications(scope)).filter(row => row.publication.sequence > sequence).slice(0, limit); },
           async snapshot(scope, highWater, after, limit) { const rows = (await publications(scope)).filter(row => row.publication.sequence <= highWater); return rows.filter(row => row.publication.sequence > after && !rows.some(next => next.publication.surfaceId === row.publication.surfaceId && next.publication.sequence > row.publication.sequence)).slice(0, limit); },

@@ -37,7 +37,7 @@ reverifies the stored release signature, resources and experience, then uses the
 ordinary selection transaction to advance the current sequence. Artifact content
 retains its verified release envelope for this purpose.
 
-Display storage schema 6 retains publication receipts independently of history and indexes publication scope outside the JSON body, so malformed bodies cannot poison unrelated conversations.
+Display storage schema 7 retains publication receipts independently of history and indexes publication/receipt scope, receipt sequence and capacity accounting outside the JSON body, so malformed bodies cannot poison unrelated conversations.
 `insertPublication` writes history, the original receipt/input digest, the surface
 pointer and the global sequence in one transaction. Publication, latest,
 snapshot and delta reads check scope, sequence, surface pointer, event digest and

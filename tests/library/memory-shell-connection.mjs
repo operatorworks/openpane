@@ -45,7 +45,7 @@ export function memoryConnection(state, { fault = () => {}, dropOutbox = false }
           return null;
         }
         const row = publication(scope, pointer.sequence);
-        if (row.publication.surfaceId !== surface || pointer.surfaceId !== surface || scopeKey(pointer.scope) !== scopeKey(scope)) throw new Error('Stored surface identity changed');
+        if (row.publication.surfaceId !== surface || pointer.surfaceId !== surface || scopeKey(pointer.scope) !== scopeKey(scope) || all(scope).some(next => next.publication.surfaceId === surface && next.publication.sequence > pointer.sequence)) throw new Error('Stored surface identity changed');
         return row;
       };
       const live = scope => [...new Set(all(scope).map(row => row.publication.surfaceId))].map(id => latest(scope, id));
