@@ -252,6 +252,9 @@ test('offline CLI restore uses exclusive ownership and retains journal outside r
   assert.deepEqual(await readFile(join(f.directory, 'ui-action-admissions.json')), journal);
   // A retry of the completed restore must not advance a second time.
   assert.deepEqual(await restoreUiOffline(input), restored);
+  const { execFile } = await import('node:child_process'), { promisify } = await import('node:util');
+  const { stdout } = await promisify(execFile)(process.execPath, ['apps/host/dist/main.js', 'ui', '--data-dir', f.directory, 'maintenance', 'restore', '--snapshot', snapshot, '--restore-id', input.restoreId], { cwd: new URL('../../', import.meta.url).pathname });
+  assert.deepEqual(JSON.parse(stdout), restored);
 });
 
 test('exported service conformance runs against retained authority and the SQLite adapter', async t => {

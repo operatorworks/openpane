@@ -105,6 +105,8 @@ export async function action(options: ShellServerOptions, request: ShellActionRe
   const result = await conversation.submit(reserved.action.command, { withAdmission: admit => read(async (tx, row) => {
     await options.authorization.authorize(identity, 'action', scope);
     await check(tx, row, request, options.clock.now());
+    const retained = await options.actionJournal.action(options.profile, identity.actionId);
+    if (!retained || canonicalJson(retained.action.command) !== canonicalJson(reserved.action!.command)) throw new ShellRefusal('conflict', 'Retained action admission changed');
     const current = await tx.display.action(scope, identity.actionId);
     if (!current || current.recoveryEpoch !== identity.recoveryEpoch || canonicalJson(current.command) !== canonicalJson(reserved.action!.command)) throw new ShellRefusal('conflict', 'Action reservation changed');
     return admit();

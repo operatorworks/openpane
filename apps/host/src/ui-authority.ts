@@ -127,6 +127,9 @@ export function openUiAuthority(directory: string, installationId: string, purpo
     const actions = new Set<string>(), controls = new Set<string>();
     for (const row of rows) {
       record(row, ['control', 'action', 'semanticDigest']);
+      record(row.action, ['operationIdentity', 'recoveryEpoch', 'scope', 'actionId', 'surfaceId', 'componentId', 'revision', 'actor', 'digest', 'command', 'result', 'bytes', 'createdAt']);
+      count(row.action.recoveryEpoch); count(row.action.bytes); count(row.action.createdAt); identifier(row.action.operationIdentity.operationId, 128);
+      if (!row.action.recoveryEpoch || row.action.result !== null) throw new Error('Invalid retained action reservation');
       record(row.control, ['scope', 'surfaceId', 'publicationId', 'componentId', 'surfaceRevision']);
       identifier(row.control.publicationId, 200); identifier(row.control.surfaceId, 200); identifier(row.control.componentId, 200); count(row.control.surfaceRevision);
       identifier(row.action.actionId, 200); identifier(row.action.actor, 200); hex(row.semanticDigest, 64); hex(row.action.digest, 64);

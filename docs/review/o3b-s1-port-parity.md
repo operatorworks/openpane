@@ -17,7 +17,8 @@ generation, display sequence and outbox position remain independent.
 | DisplayDatabase save/receipt/history | Publication CAS includes head, history, receipt and surface pointer atomically |
 | DisplayDatabase capacity | Metadata/history/tombstone accounting, combined with selection metadata |
 | DisplayPages snapshot/issued | Transactional leases retain issued continuation positions, scope and independent epoch fences |
-| DisplayActions reserve/bind/rate | Action identity and control uniqueness, original command and operation identity, receipt bind and rate query |
+| DisplayActions reserve/bind/rate | UI projection, receipt bind and rate query; retained action/control-to-command ownership is external to UI SQL |
+| External authority admission journal | Durable action-ID and exact published-control uniqueness before dispatch, independent of UI restore and compaction |
 | UiStore native placement and relay | Frozen transition slots, exact binding report and document incarnation |
 
 Source review found and corrected omissions in the provisional contract:
@@ -39,3 +40,13 @@ The existing host remains the only runtime coordinator until S4 migrates all
 callers. These ports do not establish service semantics, SQL recovery, online
 adoption, native activation or H5 durable restore acceptance. Those require the
 subsequent units and their fault/integration tests.
+
+The maintainer's action-restore decision moves effect-admission ownership to
+`ShellActionJournalPort`. Its immutable binding includes scope, publication,
+surface/component/revision, original action/request/command and trusted actor/body
+digests. Active-owner exclusion encloses journal writes, UI transactions and
+final conversation reservation; authority transitions use that same exclusion.
+UI SQL remains the display/result projection, and authoritative conversation
+receipts reconcile the original command. Unresolved retries do not dispatch.
+Journal retention and runner-neutral qualification are documented in the action
+restore decision and package README. Local caller migration remains outstanding.

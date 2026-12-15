@@ -1,4 +1,4 @@
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { restoreUiOffline } from './ui-maintenance.js';
 import { parseArgs } from 'node:util';
 import { join, resolve } from 'node:path';
@@ -25,7 +25,7 @@ async function stdin(maxBytes = UI_FRAME_BYTES): Promise<unknown> {
   try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))); }
   catch { throw new UiRefusal('invalid-input', 'UI stdin must contain valid UTF-8 JSON'); }
 }
-export async function runUiCli(args: readonly string[]): Promise<void> {
+export async function runUiCli(args: readonly string[], entry: string): Promise<void> {
   const { values, positionals } = uiInput(() => parseArgs({ args: [...args], allowPositionals: true, options: {
     'data-dir': { type: 'string' }, snapshot: { type: 'string' }, 'restore-id': { type: 'string' }, 'request-id': { type: 'string' }, 'expected-revision': { type: 'string' },
     'expected-recovery-generation': { type: 'string' }, 'expected-epoch': { type: 'string' }, directory: { type: 'string' }, stdin: { type: 'boolean' },
@@ -54,7 +54,7 @@ export async function runUiCli(args: readonly string[]): Promise<void> {
   if (!allowed || Object.keys(values).some(key => key !== 'data-dir' && !allowed.includes(key))) throw new UiRefusal('invalid-input', 'Unsupported UI command or flag');
   if (commandName === 'maintenance restore') {
     if (!!values.snapshot === !!values.builtin || !values['restore-id']) throw new UiRefusal('invalid-input', 'Provide --restore-id and exactly one of --snapshot or --builtin');
-    const result = await restoreUiOffline({ directory: resolve(values['data-dir']), assetsDirectory: fileURLToPath(new URL('../../desktop/web-dist-browser/', import.meta.url)),
+    const result = await restoreUiOffline({ directory: resolve(values['data-dir']), assetsDirectory: fileURLToPath(new URL('../../desktop/web-dist-browser/', pathToFileURL(entry))),
       snapshot: values.snapshot ? resolve(values.snapshot) : null, restoreId: values['restore-id'] });
     process.stdout.write(JSON.stringify(result) + '\n'); return;
   }
