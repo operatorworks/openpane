@@ -79,15 +79,18 @@ unsafe or invalid journals fail closed, including during maintenance.
 
 Before dispatch the service durably reserves the original control/action/command
 binding. SQL failure after that point intentionally leaves a retained uncertain
-admission. Retrying never dispatches another command, including with the original
+admission. An uncertain retry never dispatches another command, including with the original
 ID: it queries the authoritative receipt by the retained original command ID.
 A missing receipt returns `in-flight` naming the original action ID. A receipt
-returns the original result (`prior` for a fresh action ID). The retained row
-itself is immutable; receipts remain authoritative in the conversation store.
+returns the original result (`prior` for a fresh action ID). The control/action/command binding
+is immutable; receipts remain authoritative in the conversation store. A definite
+pre-admission rejection durably records retry permission outside UI SQL. Only
+the original identity/body can atomically consume that permission, making it
+uncertain again before submit. Missing receipts never grant permission.
 Same action ID with changed identity/body/actor conflicts. Changed input or actor
 for a previously admitted control conflicts. Current visibility/scope/publication
-and recovery/request epoch checks remain in force; stale requests are not
-re-stamped. The conversation adapter still owns terminal/run admission fences.
+and recovery epoch checks remain in force; exact retained action replay/status
+precede ordinary request-epoch expiry. Requests are never re-stamped. The conversation adapter still owns terminal/run admission fences.
 
 Rows have no expiry and are never removed by UI reset, restore, receipt or
 selection compaction. The reference journal has a 64 MiB file capacity; new

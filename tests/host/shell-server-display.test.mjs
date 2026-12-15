@@ -96,5 +96,5 @@ for(const variant of ['rejection','terminal','compaction','invalid-id','oversize
  await f.service.action(request,conversation);
  if(variant==='rejection'){blocked=false;assert.equal((await f.service.action(request,conversation)).action.kind,'receipt');assert.equal(sends,1);}
  if(variant==='terminal'){receipt={...receipt,state:{kind:'completed'}};assert.equal((await f.service.action(request,conversation)).receipt.outcome.kind,'committed');}
- if(variant==='compaction'){await f.service.compact({profile:f.profile,expectedRecoveryEpoch:1,expectedRequestEpoch:1,abandonWaits:true});assert.equal((await f.service.action(request,conversation)).action.kind,'receipt');await f.service.status(request.identity);assert.equal(sends,1);}
+ if(variant==='compaction'){await f.service.compact({profile:f.profile,expectedRecoveryEpoch:1,expectedRequestEpoch:1,abandonWaits:true});assert.equal((await f.service.action(request,conversation)).action.kind,'receipt');await f.service.status(request.identity);await assert.rejects(f.service.action({...request,value:'changed'},conversation),e=>e.reason==='conflict');assert.equal(sends,1);}
 });

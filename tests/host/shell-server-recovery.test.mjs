@@ -299,10 +299,15 @@ test('FIX1 completed restore A survives intervening restore B', async t => {
  await live.service.publishDisplay({identity:{...f.identity(before),operationId:`${(await live.service.readUiState(f.profile)).requestEpoch}:${randomUUID()}`},scope,expectedRevision:0,operations:[create()]});
  const again=await f.restore(a,'restore-a'); assert.equal((await again.service.context(f.profile)).revision.recoveryEpoch,before.revision.recoveryEpoch);
  assert.ok(await again.service.latestDisplay(f.profile,scope,'survey'));
+ const changed=join(f.directory,'changed-after-b.sqlite');await f.close();await copyFile(f.path,changed);await f.open();
+ await assert.rejects(f.restore(changed,'restore-a'), /different target bytes/);
+ const preserved=await f.open();assert.equal((await preserved.service.context(f.profile)).revision.recoveryEpoch,before.revision.recoveryEpoch);
+ assert.ok(await preserved.service.latestDisplay(f.profile,scope,'survey'));
 });
 for(const damage of ['corrupt','unsupported']) test(`FIX1 offline restore over ${damage} incumbent`, async t=>{
  const f=await fixture(t), snapshot=join(f.directory,'good.sqlite'); await f.close(); await copyFile(f.path,snapshot);
  if(damage==='corrupt') await writeFile(f.path,'CORRUPTED BYTES'); else {const db=new DatabaseSync(f.path);db.exec('PRAGMA user_version=999');db.close();}
+ for (const suffix of ['-journal', '-wal', '-shm']) await writeFile(f.path + suffix, 'stale sidecar', {mode:0o600});
  const live=await f.restore(snapshot,'restore-good'); assert.equal((await live.service.context(f.profile)).revision.recoveryEpoch,2);
 });
 test('FIX1 first initialization resumes from its durable marker', async t=>{
