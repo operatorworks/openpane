@@ -122,3 +122,24 @@ test('FIX1 startup fallback settles old operation and prune tolerates corrupt ro
  shell=await openUiShell(input); const status=await shell.service.status(identity);assert.equal(status.receipt.outcome.kind,'committed');assert.equal(status.delivery.participants[0].visual.kind,'superseded');
  await shell.service.prune({identity:{...identity,operationId:`1:${randomUUID()}`},keep:0});
 });
+
+test('FIX2 installed executable change advances signed selection and retains experience', async t => {
+ const { generateKeyPairSync, sign } = await import('node:crypto');
+ const { artifactHash, artifactSigningBytes, sha256 } = await import('@openpane/shell');
+ const { candidate } = await import('../support/shell-server.mjs');
+ const pair=generateKeyPairSync('ed25519'), releaseKey={publicKey:pair.publicKey.export({type:'spki',format:'der'}).subarray(-32).toString('hex'),sign:bytes=>sign(null,bytes,pair.privateKey).toString('hex')};
+ const first=candidate(releaseKey), second=structuredClone(first), bytes=new TextEncoder().encode('export default 43;');
+ second.resources[0].bytes=bytes;second.release.artifact.assets[0].bytes=bytes.length;second.release.artifact.assets[0].sha256=sha256(bytes);
+ second.release.artifactHash=artifactHash(second.release.artifact);second.shellArtifactHash=second.release.artifactHash;second.release.signature=releaseKey.sign(artifactSigningBytes(second.release.artifact));
+ const directory=await mkdtemp(join(tmpdir(),'installed-build-'));
+ const input={directory,installationId:'fixture',fixed:{candidate:first,releasePublicKey:releaseKey.publicKey},authorization:{async authorize(){},async actionActor(){return 'owner';}}};
+ let shell=await openUiShell(input);t.after(async()=>{await shell.close();await rm(directory,{recursive:true,force:true});});
+ const bundle=experienceBundle({id:'installed-build'}), state=await shell.service.readUiState(shell.profile);
+ const selected=await shell.service.select({identity:{...shell.profile,recoveryEpoch:1,operationId:`1:${randomUUID()}`},expectedSequence:0,candidate:{...first,experience:bundle,experienceHash:bundle.digest}});
+ await shell.close();shell=await openUiShell({...input,fixed:{...input.fixed,candidate:second}});
+ const current=await shell.service.context(shell.profile);
+ assert.equal(current.revision.shellArtifactHash,second.shellArtifactHash);
+ assert.equal(current.revision.experienceHash,bundle.digest);
+ assert.equal(current.revision.sequence,selected.context.revision.sequence+1);assert.equal(current.revision.recoveryEpoch,state.context.revision.recoveryEpoch);
+ await shell.close();shell=await openUiShell({...input,fixed:{...input.fixed,candidate:second}});assert.deepEqual(await shell.service.context(shell.profile),current);
+});
