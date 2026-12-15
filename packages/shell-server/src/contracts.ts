@@ -72,7 +72,7 @@ export interface ShellService {
   reservePlacement(request: ShellPlacementRequest & { readonly target: NativePlacementTarget }): Promise<ShellOperationResult>;
   idlePlacement(request: ShellPlacementRequest): Promise<ShellOperationResult>;
   failPlacement(request: ShellPlacementRequest & { readonly reason: string }): Promise<ShellOperationResult>;
-  relay(request: { readonly main: ShellPresenceRequest; readonly children: readonly ShellPresenceRequest[]; readonly departed: readonly string[] }): Promise<{ readonly context: ShellContext; readonly deliveries: readonly ApplyReceipt[] }>;
+  relay(request: { readonly main: Pick<ShellPresenceRequest, 'profile' | 'documentId' | 'incarnation'>; readonly children: readonly ShellPresenceRequest[]; readonly departed: readonly string[] }): Promise<{ readonly context: ShellContext; readonly deliveries: readonly ApplyReceipt[] }>;
   publishDisplay(request: ShellDisplayRequest): Promise<DisplayReceipt>;
   displayStatus(identity: UiOperationIdentity, scope: ConversationScope): Promise<DisplayReceipt>;
   readDisplay(profile: UiProfileIdentity, recoveryEpoch: number, subscription: DisplaySubscription): Promise<DisplayPage>;

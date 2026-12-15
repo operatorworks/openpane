@@ -172,8 +172,8 @@ export async function createShellService(options: ShellServerOptions): Promise<S
     failPlacement: request => write(request.context.revision, 'placement', (tx, row) => placement(tx, row, request, options.clock.now(), { kind: 'failed', reason: request.reason })),
     relay: request => write(request.main.profile, 'relay', async (tx, row) => {
       const main = await tx.presence.get(request.main.documentId);
-      if (!main || main.context.role !== 'main' || !main.nativePlacement || main.incarnation !== request.main.incarnation) throw new ShellRefusal('denied', 'Unregistered native main');
-      await present(tx, row, request.main);
+      if (!livePresence(main, options.clock.now()) || main.context.role !== 'main' || !main.nativePlacement || main.incarnation !== request.main.incarnation) throw new ShellRefusal('denied', 'Unregistered native main');
+      await tx.presence.put({ ...main, seenAt: options.clock.now() });
       for (const id of request.departed) {
         const child = await tx.presence.get(id);
         if (child && child.context.brokerInstance !== main.context.brokerInstance) throw new ShellRefusal('denied', 'Foreign child departure');

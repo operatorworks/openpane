@@ -1,8 +1,11 @@
+import { isVerifiedExperience } from '@openpane/shell';
+import type { VerifiedExperience } from '@openpane/shell';
+import type { ShellUiClientSnapshot as UiClientSnapshot } from '@openpane/shell';
 import { UiActionsContext, VisualContext, ExperienceBootstrapContext, ExperienceCommittedContext, type ExperienceBootstrap, type VisualSelection } from './experience-state.js';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ThemeScope } from '../primitives/desktop.js';
-import { canonicalJson, homePaneOrder, type UiClientSnapshot } from '@openpane/core';
+import { canonicalJson, homePaneOrder, } from '@openpane/core';
 import type { UiTransport } from './ui-connection.js';
 import './experience.css';
 import { homeLayout } from '../shell/home-layout.js';
@@ -199,14 +202,21 @@ function validateDestination(root: HTMLElement, visual: VisualSelection, destina
     essentialControls(root); validateHome(root, visual);
   } finally { for (const restore of undo.reverse()) restore(); restoreFrame(); }
 }
-export type ExperienceStager = (state: UiClientSnapshot, signal: AbortSignal) => Promise<HTMLLinkElement | null>;
+export interface VerifiedExperienceResources {
+  readonly experience: VerifiedExperience;
+  readonly stylesheet: HTMLStyleElement | null;
+  readonly assetUrls: ReadonlyMap<string, string>;
+  dispose(): void;
+}
+export type ExperienceStager = (state: UiClientSnapshot, signal: AbortSignal) => Promise<VerifiedExperienceResources | null>;
 export function ExperienceScope({ children, connection, stageExperience }: { readonly children: ReactNode; readonly connection: UiTransport; readonly stageExperience: ExperienceStager }) {
   const stager = useRef(stageExperience);
   useLayoutEffect(() => { stager.current = stageExperience; }, [stageExperience]);
   const subscribe = useCallback((listener: () => void) => connection.subscribe(listener), [connection]);
   const getSnapshot = useCallback(() => connection.getSnapshot(), [connection]);
   const transport = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  const installedStylesheet = useRef<HTMLLinkElement | null>(null);
+  const installedStylesheet = useRef<HTMLStyleElement | null>(null);
+  const installedResources = useRef<VerifiedExperienceResources | null>(null);
   const stylesheetLifetime = useRef<object | null>(null);
   const [installedAppearance, setInstalledAppearance] = useState<InstalledAppearance | null>(null);
   const validatedVisual = useRef<VisualSelection | null>(null);
@@ -245,7 +255,7 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
   useLayoutEffect(() => {
     if (appearanceOwner.current === connection) return;
     appearanceOwner.current = connection;
-    installedStylesheet.current?.remove(); installedStylesheet.current = null;
+    installedResources.current?.dispose(); installedResources.current = null; installedStylesheet.current?.remove(); installedStylesheet.current = null;
     validatedVisual.current = null; failedDelivery.current = null;
     deferredReadability.current = null;
     if (readabilityFrame.current !== null) cancelAnimationFrame(readabilityFrame.current);
@@ -265,7 +275,7 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
     };
     document.addEventListener('visibilitychange', visibility); window.addEventListener('keydown', recover, { capture: true });
     return () => { restoreAttempt.current = null; if (readabilityFrame.current !== null) cancelAnimationFrame(readabilityFrame.current); readabilityFrame.current = null; document.removeEventListener('visibilitychange', visibility); window.removeEventListener('keydown', recover, { capture: true }); const remaining = (connectionSubscribers.get(connection) ?? 1) - 1; if (remaining) connectionSubscribers.set(connection, remaining); else connectionSubscribers.delete(connection); queueMicrotask(() => {
-      if (stylesheetLifetime.current === lifetime) { installedStylesheet.current?.remove(); installedStylesheet.current = null; }
+      if (stylesheetLifetime.current === lifetime) { installedResources.current?.dispose(); installedResources.current = null; installedStylesheet.current?.remove(); installedStylesheet.current = null; }
       if (!connectionSubscribers.has(connection)) connection.close();
     }); };
   }, [connection, restore]);
@@ -276,7 +286,7 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
   }, [state, transport.diagnostic]);
   useEffect(() => {
     if ((!state && !transport.localBuiltin) || !visible || !transport.localBuiltin && failedDelivery.current === deliveryKey) return;
-    const abort = new AbortController(); let link: HTMLLinkElement | null = null;
+    const abort = new AbortController(); let link: HTMLStyleElement | null = null; let resources: VerifiedExperienceResources | null = null;
     const mounted = mountedVisual.current;
     const prior = () => validatedVisual.current === mounted ? mounted : null;
     const candidate = transport.localBuiltin ? null : state?.bundle ?? null;
@@ -288,11 +298,15 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
       if (abort.signal.aborted) return;
       try {
         setPhase('staging');
-        if (!transport.localBuiltin && state) link = await stager.current(state, abort.signal);
+        if (!transport.localBuiltin && state) {
+          resources = await stager.current(state, abort.signal);
+          if (state.bundle && (!resources || !isVerifiedExperience(resources.experience) || resources.experience.bundle.digest !== state.bundle.digest || canonicalJson(resources.experience.bundle.manifest) !== canonicalJson(state.bundle.manifest))) throw new Error('Verified experience resources are required');
+          link = resources?.stylesheet ?? null;
+        }
         if (candidate?.manifest.stylesheet && !link) throw new Error('Experience stylesheet was not staged');
-        if (abort.signal.aborted) { link?.remove(); return; }
+        if (abort.signal.aborted) { resources?.dispose(); link?.remove(); return; }
         // Resource loaders must return a stylesheet whose rules are inspectable.
-        if (link && (!link.isConnected || !link.sheet || link.rel !== 'stylesheet')) throw new Error('Experience stylesheet is not attached and loaded');
+        if (link && (!link.isConnected || !link.sheet || !(link instanceof HTMLStyleElement))) throw new Error('Experience stylesheet is not attached and loaded');
         if (link) void link.sheet!.cssRules;
         if (abort.signal.aborted) return;
         const root = content.current;
@@ -300,7 +314,7 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
         const deadline = performance.now() + 5000;
         while (!root.querySelector('[data-openpane-essential]') && (!candidate || performance.now() < deadline) && !abort.signal.aborted) await visibleFrame();
         if (abort.signal.aborted) return;
-        if (!transport.localBuiltin && failedDelivery.current === deliveryKey) { link?.remove(); return; }
+        if (!transport.localBuiltin && failedDelivery.current === deliveryKey) { resources?.dispose(); link?.remove(); return; }
         if ((candidate || structure(mounted) !== structure(candidate)) && composing.current) {
           setPhase('composition-deferred'); setNotice(transport.localBuiltin ? 'Restore waiting for text input to finish' : 'Appearance waiting for text input to finish');
           while (composing.current && !abort.signal.aborted) {
@@ -309,7 +323,7 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
           }
         }
         if (abort.signal.aborted) return;
-        if (!transport.localBuiltin && failedDelivery.current === deliveryKey) { link?.remove(); return; }
+        if (!transport.localBuiltin && failedDelivery.current === deliveryKey) { resources?.dispose(); link?.remove(); return; }
         setPhase('validating');
         const restoreFrame = captureFrame(content.current); restoreCandidateFrame = restoreFrame;
         if (link) link.media = 'all';
@@ -325,7 +339,7 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
         deferredReadability.current = null;
         if (readabilityFrame.current !== null) cancelAnimationFrame(readabilityFrame.current);
         readabilityFrame.current = null;
-        installedStylesheet.current?.remove(); installedStylesheet.current = link; link = null;
+        installedResources.current?.dispose(); installedResources.current = resources; resources = null; installedStylesheet.current?.remove(); installedStylesheet.current = link; link = null;
         validatedVisual.current = candidate; committed = true;
         failedDelivery.current = null;
         if (!initialized.current) { initialized.current = true; setBootstrap({ kind: 'settled', initial: candidate ? 'experience' : 'builtin' }); }
@@ -338,7 +352,7 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
         await connection.rendered(state, transport.localBuiltin, transport.deliveryContext).catch(() => { if (!abort.signal.aborted && validatedVisual.current === candidate) setNotice('Appearance is visible locally; waiting for host confirmation.'); });
       } catch (error) {
         if (abort.signal.aborted) return;
-        link?.remove();
+        resources?.dispose(); link?.remove();
         if (!transport.localBuiltin && failedDelivery.current === deliveryKey) return;
         if (!deferredReadability.current) {
           flushSync(() => {
@@ -354,7 +368,7 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
         if (state) await connection.failed(state, message, transport.deliveryContext).catch(() => {});
       }
     })();
-    return () => { abort.abort(); link?.remove(); if (!committed && !deferredReadability.current) { setVisual(prior()); queueMicrotask(() => { if (document.activeElement === candidateFocus || document.activeElement === document.body) restoreCandidateFrame?.(true); }); } };
+    return () => { abort.abort(); resources?.dispose(); link?.remove(); if (!committed && !deferredReadability.current) { setVisual(prior()); queueMicrotask(() => { if (document.activeElement === candidateFocus || document.activeElement === document.body) restoreCandidateFrame?.(true); }); } };
   }, [connection, transport.deliveryContext, state?.selection.deliveryGeneration, state?.selection.revision, state?.bundle?.digest, transport.localBuiltin, visible, deliveryKey]);
   useEffect(() => {
     const root = content.current;
@@ -377,7 +391,7 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
           deferredReadability.current = null;
           if (readabilityFrame.current !== null) cancelAnimationFrame(readabilityFrame.current);
           readabilityFrame.current = null;
-          installedStylesheet.current?.remove(); installedStylesheet.current = null;
+          installedResources.current?.dispose(); installedResources.current = null; installedStylesheet.current?.remove(); installedStylesheet.current = null;
           flushSync(() => { setInstalledAppearance(null); setVisual(null); setPhase('failed'); setNotice(message); });
           restoreFrame();
           void visibleFrame().then(() => {

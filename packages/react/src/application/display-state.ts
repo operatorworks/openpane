@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { parseWindowContext, sameScope } from '@openpane/core';
-import type { ConversationScope, DisplayPublication } from '@openpane/core';
+import type { ConversationScope, DisplayPublication, UiProfileIdentity } from '@openpane/core';
 import type { UiTransport } from './ui-connection.js';
 import { NO_DISPLAY } from './display-client.js';
 import type { DisplayView } from './display-client.js';
@@ -18,7 +18,7 @@ function scopedDisplayView(view: DisplayView, scope: ConversationScope): Display
   }
   return view;
 }
-export function useDisplayView(scope: ConversationScope, source?: { readonly owner?: object; readonly explicit?: boolean; readonly readable: boolean; readonly read?: (signal: AbortSignal) => Promise<readonly DisplayPublication[]> }): { readonly view: DisplayView; readonly refresh: () => void; readonly documentIncarnation: string | null } {
+export function useDisplayView(scope: ConversationScope, source?: { readonly owner?: object; readonly explicit?: boolean; readonly readable: boolean; readonly read?: (signal: AbortSignal) => Promise<readonly DisplayPublication[]> }): { readonly view: DisplayView; readonly refresh: () => void; readonly documentIncarnation: string | null; readonly authority: (UiProfileIdentity & { readonly recoveryEpoch: number; readonly requestEpoch: number }) | null } {
   const ambient = useContext(DisplayTransportContext);
   const transport = source?.explicit ? null : ambient;
   const owner = source?.owner ?? source?.read;
@@ -49,10 +49,12 @@ export function useDisplayView(scope: ConversationScope, source?: { readonly own
   const live = useSyncExternalStore(subscribe, () => transport?.getSnapshot().displayView ?? NO_DISPLAY, () => NO_DISPLAY);
   const view = !readable ? NO_DISPLAY : transport ? live : snapshot.owner === owner ? snapshot.view : NO_DISPLAY;
   const context = useSyncExternalStore(subscribe, () => transport?.getSnapshot().deliveryContext ?? null, () => null);
+  const state = useSyncExternalStore(subscribe, () => transport?.getSnapshot().state ?? null, () => null);
   const window = useMemo(() => context ? parseWindowContext(JSON.parse(context)) : null, [context]);
   return {
     view: scopedDisplayView(view, scope),
     refresh: () => { if (transport) transport.refreshDisplay(); else setRefresh(value => value + 1); },
+    authority: state ? { installationId: state.context.revision.installationId, profileId: state.context.revision.profileId, recoveryEpoch: state.context.revision.recoveryEpoch, requestEpoch: state.requestEpoch } : null,
     documentIncarnation: window?.hostId === scope.hostId ? window.documentIncarnation : null,
   };
 }

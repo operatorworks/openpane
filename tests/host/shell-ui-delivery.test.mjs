@@ -22,7 +22,7 @@ test('signed UI context derives authority and rejects unsigned projection overri
 });
 test('signed snapshot rejects conflicting appearance, generation and unknown identity fields', async t => {
   const f = await fixture(t);
-  const value = { version: 1, change: 0, selection: f.selection, bundle: null, envelope: null, fault: null, transitions: [], display: null, context: f.context };
+  const value = { version: 1, requestEpoch: 1, recoveryGeneration: 1, change: 0, selection: f.selection, bundle: null, envelope: null, fault: null, transitions: [], display: null, context: f.context };
   assert.deepEqual(parseShellUiClientSnapshot(value, f.verify), value);
   assert.throws(() => parseShellUiClientSnapshot({ ...value, recoveryEpoch: 2 }, f.verify));
   assert.throws(() => parseShellUiClientSnapshot({ ...value, selection: { ...f.selection, deliveryGeneration: 99 } }, f.verify));

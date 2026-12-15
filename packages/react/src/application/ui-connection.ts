@@ -1,6 +1,8 @@
+import { parseShellUiContext, parseShellUiClientSnapshot } from '@openpane/shell';
+import type { ShellUiClientSnapshot as UiClientSnapshot, ShellUiContext as UiContextV1, ShellContextVerifier, ShellContext } from '@openpane/shell';
 import { PlacementSuperseded } from './placement-port.js';
-import { parseUiClientSnapshot, parseDisplayReply, parseUiContext, parseApplyReceipt, canonicalJson } from '@openpane/core';
-import type { ConversationScope, DeliveryEnvelope, NativePlacementTarget, PlacementTransition, UiClientSnapshot, UiContextV1, WindowContext } from '@openpane/core';
+import { parseApplyReceipt, canonicalJson } from '@openpane/core';
+import type { ConversationScope, DeliveryEnvelope, NativePlacementTarget, PlacementTransition, WindowContext } from '@openpane/core';
 import { count, record } from '@openpane/core/decode';
 import { parseUiRecovery, tryParseUiRecovery, reserveRecovery, scopedSupersedes, sameRecoveryOriginator, UI_RECOVERY_KEY, NATIVE_BINDING_REFUSED } from './ui-recovery.js';
 import type { UiRecovery, RecoveryOriginator, UiRecoveryHost } from './ui-recovery.js';
@@ -9,7 +11,7 @@ import type { DisplayView } from './display-client.js';
 
 const recoveryStorageKey = (host: UiRecoveryHost): string => `${UI_RECOVERY_KEY}:${JSON.stringify([host.hostId, host.profileId])}`;
 
-export const sameDelivery = (a: UiClientSnapshot, b: UiClientSnapshot): boolean => a.selection.deliveryGeneration === b.selection.deliveryGeneration && a.selection.revision === b.selection.revision && a.bundle?.digest === b.bundle?.digest;
+export const sameDelivery = (a: UiClientSnapshot, b: UiClientSnapshot): boolean => a.context.revision.recoveryEpoch === b.context.revision.recoveryEpoch && a.selection.deliveryGeneration === b.selection.deliveryGeneration && a.selection.revision === b.selection.revision && a.bundle?.digest === b.bundle?.digest;
 export const sameFailureDelivery = (failed: UiClientSnapshot, current: UiClientSnapshot): boolean =>
   sameDelivery(failed, current) && (!failed.envelope || !current.envelope || failed.envelope.requestId === current.envelope.requestId);
 
@@ -34,7 +36,7 @@ type RecoveryAction = {
   request: { readonly kind: 'context' } | { readonly kind: 'reserved'; readonly requestId: string };
 };
 export type RecoveryResult = { readonly recorded: false } | { readonly recorded: true; readonly host: UiRecoveryHost; readonly basis: 'receipt' | 'superseded' | 'pending' };
-type RecoveryReceipt = { readonly recovery: Extract<UiRecovery, { readonly kind: 'reserved' }>; readonly receipt: ReturnType<typeof parseApplyReceipt> };
+type RecoveryReceipt = { readonly recovery: Extract<UiRecovery, { readonly kind: 'reserved' }>; readonly context: ShellContext; readonly receipt: ReturnType<typeof parseApplyReceipt> };
 type RecoveryCompletion =
   | { readonly kind: 'receipt' | 'retired-receipt'; readonly originator: RecoveryOriginator }
   | { readonly kind: 'retired' | 'cancelled' | 'superseded' };
@@ -96,14 +98,14 @@ export class UiConnection {
   private recoveryContextRevision = 0;
   private readonly recoveryContextInvalidations = new Map<string, number>();
   private readonly recoveryContextRevisions = new WeakMap<UiContextV1, number>();
-  private recoveryFloor: (UiRecoveryHost & { readonly generation: number; readonly recoveryGeneration: number }) | null = null;
+  private recoveryFloor: (UiRecoveryHost & { readonly recoveryEpoch: number; readonly generation: number; readonly recoveryGeneration: number }) | null = null;
   private restorationRequests = 0;
   private pendingReceipt: RecoveryReceipt | null = null;
   private nativeFallback: RecoveryAction | null = null;
   private recoveryRequest: { readonly action: RecoveryAction; readonly promise: Promise<RecoveryResult> } | null = null;
   private recoveryCompletion: { readonly recovery: Extract<UiRecovery, { readonly kind: 'reserved' }>; readonly promise: Promise<RecoveryCompletion> } | null = null;
   constructor(private readonly request: (request: unknown, signal: AbortSignal) => Promise<unknown>, private readonly relay: NativeUiRelayPort = noChildUiRelay,
-    private readonly identify?: (context: UiContextV1) => Promise<WindowContext>, private readonly nativePlacement = false, private readonly recoveryStorage: UiRecoveryStorage = browserUiRecoveryStorage, private readonly presenceStorage: UiPresenceStorage = browserUiRecoveryStorage) {
+    private readonly identify?: (context: UiContextV1) => Promise<WindowContext>, private readonly nativePlacement = false, private readonly recoveryStorage: UiRecoveryStorage = browserUiRecoveryStorage, private readonly presenceStorage: UiPresenceStorage = browserUiRecoveryStorage, private readonly verification: () => Promise<ShellContextVerifier> = async () => { throw new Error('Trusted UI verifier is unavailable'); }) {
     try {
       const cached = this.recoveryStorage.getItem(UI_RECOVERY_KEY);
       if (cached) {
@@ -150,7 +152,7 @@ export class UiConnection {
   private cacheRecoveryContext(context: UiContextV1): UiContextV1 {
     const saved = this.lastContext;
     const retained = saved && saved.hostId === context.hostId && saved.profileId === context.profileId && this.recoveryContextIsCurrent(saved)
-      && saved.revision >= context.revision && saved.selection.deliveryGeneration >= context.selection.deliveryGeneration && saved.recoveryGeneration >= context.recoveryGeneration ? saved : context;
+      && saved.context.revision.recoveryEpoch >= context.context.revision.recoveryEpoch && saved.revision >= context.revision && saved.selection.deliveryGeneration >= context.selection.deliveryGeneration && saved.recoveryGeneration >= context.recoveryGeneration ? saved : context;
     this.lastContext = retained; return retained;
   }
   private recoveryContextIsCurrent(context: UiContextV1): boolean {
@@ -165,10 +167,11 @@ export class UiConnection {
   }
   private requireRecoveryAuthority(host: UiRecoveryHost): void {
     if (!this.boundTo(host)) throw wrongHost();
+    if ('request' in host && this.context && (host as Extract<UiRecovery, { kind: 'reserved' }>).request.authority.revision.recoveryEpoch !== this.context.context.revision.recoveryEpoch) throw new UiServiceError('expired', 'Recovery belongs to a retired authority');
   }
   private async readHostContext(): Promise<UiContextV1> {
     const revision = this.recoveryContextRevision;
-    return this.rememberRecoveryContext(parseUiContext(await this.post({ op: 'context' })), revision);
+    return this.rememberRecoveryContext(parseShellUiContext(await this.post({ op: 'context' }), await this.verification()), revision);
   }
   private async readLoop(): Promise<void> {
     let delay = 300;
@@ -210,20 +213,20 @@ export class UiConnection {
         if (this.recovery && this.recovery.kind !== 'needs-context' && this.recoveryBelongsTo(this.context) && !this.snapshot.localBuiltin) this.update({ localBuiltin: true });
         if (this.pendingReceiptFor(this.context) || this.recovery?.kind === 'reserved' && this.recoveryBelongsTo(this.context)) await this.finishRecovery(this.context);
         const subscription = this.displayClient.subscription();
-        const state = parseUiClientSnapshot(await this.post({ op: 'state', context: this.window, presenceSequence: await this.nextPresenceSequence(),
+        const state = parseShellUiClientSnapshot(await this.post({ op: 'state', authority: this.context.context, context: this.window, presenceSequence: await this.nextPresenceSequence(),
           ...(this.nativePlacement && this.relay.liveChildren ? { liveChildren: await this.relay.liveChildren(this.window) } : {}),
-          visible: document.visibilityState === 'visible', nativePlacement: this.nativePlacement, display: subscription, after: this.snapshot.state?.change ?? null, waitMs: this.displayClient.needsPaging() || this.relayPaging ? 50 : 2000 }), value => parseDisplayReply(value, subscription));
-        if (this.context) {
-          const saved = this.lastContext;
-          const previous = saved && saved.hostId === this.context.hostId && saved.profileId === this.context.profileId
-            && saved.revision >= this.context.revision && saved.selection.deliveryGeneration >= this.context.selection.deliveryGeneration ? saved : this.context;
-          if (state.selection.revision >= previous.revision && state.selection.deliveryGeneration >= previous.selection.deliveryGeneration) {
-            const latest = { ...previous, recoveryGeneration: Math.max(previous.recoveryGeneration, this.context.recoveryGeneration), revision: state.selection.revision, selection: state.selection };
-            const revision = this.recoveryContextRevisions.get(previous);
-            if (revision === undefined) throw new Error('UI context has no recovery provenance');
-            this.lastContext = this.rememberRecoveryContext(latest, revision);
-          }
+          visible: document.visibilityState === 'visible', nativePlacement: this.nativePlacement, display: subscription, after: this.snapshot.state?.change ?? null, waitMs: this.displayClient.needsPaging() || this.relayPaging ? 50 : 2000 }), await this.verification());
+        const previousEpoch = this.context.context.revision.recoveryEpoch;
+        if (state.context.revision.recoveryEpoch < previousEpoch) throw new UiServiceError('expired', 'Stale UI snapshot');
+        if (state.context.revision.recoveryEpoch > previousEpoch) {
+          this.paintAttempt++; this.painted = null; this.confirmed = null; this.failure = null; this.pendingReceipt = null; this.recoveryFloor = null; this.nativeFallback = null;
+          this.saveRecovery(null);
+          this.update({ validatedVisual: { kind: 'none' }, confirmedGeneration: null });
         }
+        const latest = { ...this.context, context: state.context, requestEpoch: state.requestEpoch, recoveryGeneration: state.recoveryGeneration,
+          revision: state.selection.revision, selection: state.selection };
+        this.context = this.rememberRecoveryContext(latest, this.recoveryContextRevision);
+        this.lastContext = this.context;
         if (!this.recovery && !this.nativeFallback && this.restorationRequests === 0 && (state.selection.selected.kind === 'builtin' || this.recoveryFloor !== null && state.selection.deliveryGeneration >= this.recoveryFloor.generation)) this.update({ localBuiltin: false });
         const recoveryNotice = this.nativeFallback ? this.nativeFallback.notice ?? 'Saving builtin appearance selection…' : !this.recoveryBelongsTo(this.context) ? null : this.recovery?.kind === 'conflicted' ? this.recovery.reason : this.recovery?.kind === 'needs-context' ? 'Builtin appearance is local. Retry restore when connected to save it.' : null;
         this.displayClient.accept(state.display);
@@ -252,7 +255,7 @@ export class UiConnection {
   async reservePlacement(transition: PlacementTransition, target: NativePlacementTarget): Promise<void> {
     if (!this.window) throw new Error('UI source is not registered');
     const owner = this.window, context = this.snapshot.deliveryContext;
-    const result = record(await this.post({ op: 'placement-reserve', session: owner.documentIncarnation, envelope: transition.envelope, transitionId: transition.slot.transitionId, target }), ['receipt', 'outcome']);
+    const result = record(await this.post({ op: 'placement-reserve', authority: this.snapshot.state?.context, session: owner.documentIncarnation, envelope: transition.envelope, transitionId: transition.slot.transitionId, target }), ['receipt', 'outcome', 'context']);
     const state = this.snapshot.state;
     const current = this.window === owner && this.snapshot.deliveryContext === context && state !== null && state.selection.deliveryGeneration === transition.envelope.deliveryGeneration && state.selection.revision === transition.envelope.selectionRevision && (state.bundle?.digest ?? null) === transition.envelope.digest;
     if (result.outcome === 'superseded') {
@@ -263,13 +266,13 @@ export class UiConnection {
   }
   async idlePlacement(transition: PlacementTransition): Promise<void> {
     if (!this.window) throw new Error('UI source is not registered');
-    await this.post({ op: 'placement-idle', session: this.window.documentIncarnation, envelope: transition.envelope, transitionId: transition.slot.transitionId });
+    await this.post({ op: 'placement-idle', authority: this.snapshot.state?.context, session: this.window.documentIncarnation, envelope: transition.envelope, transitionId: transition.slot.transitionId });
     const state = this.snapshot.state;
     if (state && state.selection.deliveryGeneration === transition.envelope.deliveryGeneration && state.selection.revision === transition.envelope.selectionRevision && (state.bundle?.digest ?? null) === transition.envelope.digest) this.update({ state: { ...state, transitions: state.transitions.filter(item => item.slot.transitionId !== transition.slot.transitionId) } });
   }
   async failPlacement(transition: PlacementTransition, reason: string): Promise<void> {
     if (!this.window) throw new Error('UI source is not registered');
-    await this.post({ op: 'placement-failed', session: this.window.documentIncarnation, envelope: transition.envelope, transitionId: transition.slot.transitionId, reason: reason.slice(0, 500) || 'Appearance failed' });
+    await this.post({ op: 'placement-failed', authority: this.snapshot.state?.context, session: this.window.documentIncarnation, envelope: transition.envelope, transitionId: transition.slot.transitionId, reason: reason.slice(0, 500) || 'Appearance failed' });
     const state = this.snapshot.state;
     if (state && state.selection.deliveryGeneration === transition.envelope.deliveryGeneration && state.selection.revision === transition.envelope.selectionRevision && (state.bundle?.digest ?? null) === transition.envelope.digest) this.update({ state: { ...state, transitions: state.transitions.filter(item => item.slot.transitionId !== transition.slot.transitionId) } });
   }
@@ -288,13 +291,13 @@ export class UiConnection {
     const owner = this.window, attempt = this.paintAttempt;
     const key = JSON.stringify([owner, state.selection, state.bundle?.digest, state.envelope?.requestId]);
     if (this.confirmed === key) return;
-    await this.post({ op: 'paint', session: this.window.documentIncarnation, deliveryGeneration: state.selection.deliveryGeneration,
+    await this.post({ op: 'paint', authority: state.context, session: this.window.documentIncarnation, deliveryGeneration: state.selection.deliveryGeneration,
       selectionRevision: state.selection.revision, digest: state.bundle?.digest ?? null });
     const current = () => this.painted !== null && this.paintAttempt === attempt && this.window === owner && this.snapshot.state !== null && sameDelivery(this.snapshot.state, state)
       && (matchesValidatedDelivery(this.snapshot.validatedVisual, state, this.snapshot.deliveryContext)
         || this.snapshot.localBuiltin && state.selection.selected.kind === 'builtin' && this.snapshot.validatedVisual.kind === 'local-builtin');
     if (!current()) return;
-    if (state.envelope) await this.ack(state.envelope, { kind: 'rendered' });
+    if (state.envelope) await this.ack(state.envelope, { kind: 'rendered' }, state.context);
     if (!current()) return;
     this.confirmed = key; this.update({ confirmedGeneration: state.selection.deliveryGeneration });
   }
@@ -319,12 +322,12 @@ export class UiConnection {
     }
     if (!current()) return;
     const envelope = this.snapshot.state?.envelope;
-    if (envelope) await this.ack(envelope, { kind: 'failed', reason: failure.reason });
+    if (envelope) await this.ack(envelope, { kind: 'failed', reason: failure.reason }, state.context);
     if (this.failure === failure) this.failure = null;
   }
-  private async ack(envelope: DeliveryEnvelope, result: { readonly kind: 'rendered' } | { readonly kind: 'failed'; readonly reason: string }): Promise<void> {
+  private async ack(envelope: DeliveryEnvelope, result: { readonly kind: 'rendered' } | { readonly kind: 'failed'; readonly reason: string }, authority: ShellContext): Promise<void> {
     if (!this.window) return;
-    await this.post({ op: 'ack', session: this.window.documentIncarnation, envelope, result });
+    await this.post({ op: 'ack', authority, session: this.window.documentIncarnation, envelope, result });
   }
   private archiveRecovery(value: UiRecovery | null, raw: string | null): void {
     if (value && value.kind !== 'needs-context' && raw !== null) this.recoveryStorage.setItem(recoveryStorageKey(value), raw);
@@ -599,10 +602,10 @@ export class UiConnection {
             if (this.recovery !== recovery) return this.retiredRecovery(recovery);
             this.requireRecoveryAuthority(recovery);
             if (!recovery.submitted) { recovery = { ...recovery, submitted: true }; this.saveRecovery(recovery); }
-            return this.post({ ...recovery.request, expectedContext: { hostId: recovery.hostId, profileId: recovery.profileId } }).then(value => {
-              const result = record(value, ['receipt', 'outcome']), receipt = parseApplyReceipt(result.receipt);
+            return this.post({ ...recovery.request, expectedContext: { hostId: recovery.hostId, profileId: recovery.profileId } }).then(async value => {
+              const result = record(value, ['receipt', 'outcome', 'context']), receipt = parseApplyReceipt(result.receipt);
               if (receipt.requestId !== recovery.request.requestId || receipt.digest !== null) throw new Error('Invalid builtin recovery receipt');
-              const received = { recovery, receipt }; this.pendingReceipt = received; return received;
+              const received = { recovery, receipt, context: (await this.verification())(result.context) }; this.pendingReceipt = received; return received;
             });
           },
         });
@@ -612,8 +615,8 @@ export class UiConnection {
       const { receipt } = committed;
       await this.recovered(recovery.originator, receipt.deliveryGeneration, { hostId: recovery.hostId, profileId: recovery.profileId });
       const checked = this.selectRecovery(recovery), ownsRecovery = checked && this.recovery === recovery;
-      const advance = (context: UiContextV1 | null): UiContextV1 | null => context && context.hostId === recovery.hostId && context.profileId === recovery.profileId
-        ? this.rememberRecoveryContext({ ...context, recoveryGeneration: Math.max(context.recoveryGeneration, recovery.request.expectedRecoveryGeneration + 1),
+      const advance = (context: UiContextV1 | null): UiContextV1 | null => context && context.hostId === recovery.hostId && context.profileId === recovery.profileId && context.context.revision.recoveryEpoch === committed!.context.revision.recoveryEpoch
+        ? this.rememberRecoveryContext({ ...context, context: committed!.context, recoveryGeneration: Math.max(context.recoveryGeneration, recovery.request.expectedRecoveryGeneration + 1),
           ...(context.revision > receipt.selectionRevision || context.selection.deliveryGeneration > receipt.deliveryGeneration ? {} : { revision: receipt.selectionRevision,
             selection: { ...context.selection, revision: receipt.selectionRevision, deliveryGeneration: receipt.deliveryGeneration, selected: { kind: 'builtin' } as const } }) }, this.recoveryContextRevision) : context;
       if (ownsRecovery) {
@@ -621,7 +624,7 @@ export class UiConnection {
       } else this.invalidateRecoveryContext(recovery);
       if (this.boundTo(recovery)) {
         const previous = this.recoveryFloor?.hostId === recovery.hostId && this.recoveryFloor.profileId === recovery.profileId ? this.recoveryFloor : null;
-        this.recoveryFloor = { hostId: recovery.hostId, profileId: recovery.profileId, generation: Math.max(previous?.generation ?? 0, receipt.deliveryGeneration),
+        this.recoveryFloor = { hostId: recovery.hostId, profileId: recovery.profileId, recoveryEpoch: committed.context.revision.recoveryEpoch, generation: Math.max(previous?.generation ?? 0, receipt.deliveryGeneration),
           recoveryGeneration: Math.max(previous?.recoveryGeneration ?? 0, recovery.request.expectedRecoveryGeneration + 1) };
       }
       if (this.pendingReceipt === committed) this.pendingReceipt = null;

@@ -1,4 +1,5 @@
-import { UiStore } from './ui-store.js';
+import { UiService } from './ui-service.js';
+import { fixedShellCandidate, openUiShell } from './ui-shell.js';
 import { startUiControl } from './ui-control.js';
 import { UiRefusal } from './ui-protocol.js';
 import { uiEndpoint } from './ui-endpoint.js';
@@ -109,7 +110,7 @@ export async function startBrowserHost(options: BrowserHostOptions) {
   let feeds: FeedRegistry | undefined;
   const providers = createServerExtensions(options.operationDeadlineMs === undefined ? {} : { operationDeadlineMs: options.operationDeadlineMs });
   let control: Awaited<ReturnType<typeof startControl>> | undefined;
-  let uiStore: UiStore | undefined;
+  let uiStore: UiService | undefined;
   let uiControl: Awaited<ReturnType<typeof startUiControl>> | undefined;
   let uiFault: string | null = null;
   let refresh: RefreshController | undefined;
@@ -143,7 +144,7 @@ export async function startBrowserHost(options: BrowserHostOptions) {
           }),
         ]);
         const results = [...drainResults, ...stopped];
-        try { uiStore?.close(); } catch (reason) { results.push({ status: 'rejected', reason }); }
+        try { await uiStore?.close(); } catch (reason) { results.push({ status: 'rejected', reason }); }
         if (!drainFailed && stopped.at(-1)?.status === 'fulfilled') {
           database.database.close();
           owner.close();
@@ -302,11 +303,16 @@ export async function startBrowserHost(options: BrowserHostOptions) {
       }
     }
     const hostId = database.hostId;
-    try { uiStore = new UiStore(join(owner.directory, 'ui.sqlite'), hostId, after => {
+    try { uiStore = new UiService(await openUiShell({ directory: owner.directory, installationId: hostId, fixed: fixedShellCandidate(browser.files), authorization: {
+      async authorize(_profile, _operation, scope) {
+        if (closing) throw new UiRefusal('unavailable', 'UI service is shutting down');
+        if (scope && (scope.hostId !== hostId || !host?.installation(scope))) throw new UiRefusal('forbidden-scope', 'Conversation is unavailable');
+      }, async actionActor() { return 'trusted-owner'; },
+    } }), after => {
       if (!host) throw new Error('Conversation catalog unavailable');
       const scopes = host.listConversations(hostId, after, 50, { everySegment: true });
       return { items: scopes.map(scope => ({ scope, label: scope.conversationId })), after: scopes.length === 50 ? scopes.at(-1)?.conversationId ?? null : null };
-    }, scope => host?.installation(scope) != null); }
+    }); }
     catch { uiFault = 'UI database unavailable; repair ui.sqlite without deleting conversation data. Builtin appearance remains available.'; }
     const readyHost = startup.kind === 'recorded'
       ? openRecordedHost({ path: join(owner.directory, 'host.sqlite'), backendPath: join(owner.directory, 'recorded.jsonl'),
@@ -348,7 +354,7 @@ export async function startBrowserHost(options: BrowserHostOptions) {
         finally { observability.record({ operation: 'ui', client: 'local-ui', outcome, startTime, statusCode: null }); }
       });
     } catch {
-      uiStore?.close(); uiStore = undefined;
+      await uiStore?.close(); uiStore = undefined;
       uiFault = 'UI control socket unavailable; repair ui.sock without deleting conversation data. Builtin appearance remains available.';
     }
     const api = createApi({ host, compatibility, feeds: registry, providers, agentSelection, isClosing, ui: () => uiStore,
@@ -358,7 +364,7 @@ export async function startBrowserHost(options: BrowserHostOptions) {
     const uiHandler = uiEndpoint(uiStore ?? null, uiFault, observability, isClosing);
     const setupHandler = piSetup && options.setupCapability ? piSetupEndpoint(piSetup, options.setupCapability, () => closing) : null;
     http.on('request', (request, response) => {
-      if (request.url === '/api/ui/v1' || request.url?.startsWith('/ui-assets/')) { void uiHandler(request, response).catch(() => response.destroy()); return; }
+      if (request.url === '/api/ui/v1' || request.url === '/ui-bootstrap' || request.url?.startsWith('/ui-bundles/') || request.url?.startsWith('/ui-assets/')) { void uiHandler(request, response).catch(() => response.destroy()); return; }
       if (request.url === '/setup/pi' && setupHandler) {
         void setupHandler(request, response).catch(() => response.destroy());
         return;

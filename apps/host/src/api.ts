@@ -1,5 +1,6 @@
+import { ShellRefusal } from '@openpane/shell-server';
 import { UiRefusal } from './ui-protocol.js';
-import type { UiStore } from './ui-store.js';
+import type { UiService } from './ui-service.js';
 import { frontendToolsFor } from '@openpane/host/frontend-tools';
 import { ContinuationRefused, imageFailure, providerUnavailableReasons } from '@openpane/host';
 import type { ConversationScope } from '@openpane/core';
@@ -25,7 +26,7 @@ export function createApi(options: {
   readonly agentSelection: ApiAgentSelection;
   readonly providers?: ProviderCreationOperations & { catalog(): readonly ProviderStatus[]; statusOf(installation: ProviderInstallation): ProviderStatus | undefined };
   readonly isClosing: () => boolean;
-  readonly ui?: () => UiStore | undefined;
+  readonly ui?: () => UiService | undefined;
   readonly extensions?: {
     describe(): readonly ExtensionDescriptor[];
     call(request: ExtensionCallRequest): Promise<ExtensionCallValue>;
@@ -158,8 +159,9 @@ export function createApi(options: {
         const ui = options.ui?.();
         if (!ui) throw new ServiceError('unavailable', 'Display actions are unavailable');
         try {
-          return await ui.displayAction(request, actor.id, (id, beforeAdmission) => host.conversation(request.scope, { ...actor, id }, { withAdmission: async admit => { beforeAdmission(); return admit(); } }));
+          return await ui.displayAction(request, { receipt: id => host.conversation(request.scope, actor).receipt(id), submit: (command, admission) => host.conversation(request.scope, actor, admission).submit(command) });
         } catch (error) {
+          if (error instanceof ShellRefusal) throw new ServiceError(error.reason === 'denied' ? 'forbidden' : error.reason === 'busy' || error.reason === 'limit' ? 'unavailable' : 'invalid', error.message);
           if (!(error instanceof UiRefusal)) throw error;
           const kind = error.code === 'forbidden-scope' ? 'forbidden'
             : error.code === 'capacity' || error.code === 'unavailable' ? 'unavailable' : 'invalid';

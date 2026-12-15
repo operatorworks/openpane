@@ -1,4 +1,4 @@
-import { A2UI_IDENTIFIER_PATTERN, a2uiCommandId, a2uiLimits } from '@openpane/core/a2ui';
+import { a2uiCommandId } from '@openpane/core/a2ui';
 import { parseOutputList, parseOutputRead } from './output-service.js';
 import { parseOutputId } from '@openpane/core/output';
 import type { OutputId, OutputListing, OutputRead } from '@openpane/core/output';
@@ -134,19 +134,9 @@ function actionRequestId(value: unknown): string {
   if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/.test(id)) throw new Error('Invalid display action request ID');
   return id;
 }
-export interface A2uiActionRequest {
-  readonly scope: ConversationScope;
-  readonly windowId: string;
-  readonly subscriptionId: string;
-  readonly surfaceId: string;
-  readonly componentId: string;
-  readonly revision: number;
-  readonly requestId: string;
-  readonly value?: string;
-}
-export type A2uiActionResult = SubmitResult
-  | { readonly kind: 'not-admitted' | 'in-flight'; readonly requestId: string }
-  | { readonly kind: 'prior'; readonly requestId: string; readonly result: SubmitResult };
+export type { A2uiActionRequest, A2uiActionResult } from '@openpane/core';
+import type { A2uiActionRequest, A2uiActionResult } from '@openpane/core';
+import { parseA2uiActionRequest } from '@openpane/core';
 export type ServiceRequest =
   | { readonly op: 'output-list'; readonly scope: ConversationScope }
   | { readonly op: 'output-read'; readonly scope: ConversationScope; readonly outputId: OutputId }
@@ -323,16 +313,8 @@ export function parseServiceRequest(value: unknown): ServiceRequest {
       return { op: 'continuation', scope: parseScope(input.scope), action: input.action };
     case 'create': exact(input, ['op', 'scope', 'agentId']); return { op: 'create', scope: parseScope(input.scope), agentId: identifier(input.agentId) };
     case 'a2ui-action': {
-      const hasValue = Object.hasOwn(input, 'value');
-      exact(input, ['op', 'scope', 'windowId', 'subscriptionId', 'surfaceId', 'componentId', 'revision', 'requestId', ...(hasValue ? ['value'] : [])]);
-      const revision = count(input.revision), surfaceId = identifier(input.surfaceId),
-        componentId = identifier(input.componentId), requestId = actionRequestId(input.requestId);
-      if (!revision || ![surfaceId, componentId].every(id => A2UI_IDENTIFIER_PATTERN.test(id))) throw new Error('Invalid display action identity');
-      const value = input.value;
-      if (hasValue && (typeof value !== 'string' || utf8Bytes(value) > a2uiLimits.text)) throw new Error('Invalid display action value');
-      return { op: input.op, scope: parseScope(input.scope), revision, requestId, componentId, surfaceId,
-        windowId: identifier(input.windowId, 200), subscriptionId: identifier(input.subscriptionId, 128),
-        ...(typeof value === 'string' ? { value } : {}) };
+      const { op: _op, ...action } = input;
+      return { op: 'a2ui-action', ...parseA2uiActionRequest(action) };
     }
     case 'submit': {
       exact(input, ['op', 'command']);

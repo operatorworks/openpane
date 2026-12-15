@@ -1,6 +1,9 @@
+import { parseShellUiClientSnapshot } from '@openpane/shell';
+import type { ShellContext, ShellContextVerifier } from '@openpane/shell';
+import type { ShellUiClientSnapshot as UiClientSnapshot } from '@openpane/shell';
 import { validatedDelivery, matchesValidatedDelivery, sameDelivery, sameFailureDelivery } from './ui-connection.js';
-import { parseDelivery, parseUiClientSnapshot, parseUiSelection, parseWindowContext, parseDisplaySubscription, parseDisplayReply, sameScope } from '@openpane/core';
-import type { ConversationScope, DisplaySubscription, DeliveryEnvelope, UiClientSnapshot, WindowContext } from '@openpane/core';
+import { parseDelivery, parseUiSelection, parseWindowContext, parseDisplaySubscription, parseDisplayReply, sameScope } from '@openpane/core';
+import type { ConversationScope, DisplaySubscription, DeliveryEnvelope, WindowContext } from '@openpane/core';
 import { count, hex, identifier, record } from '@openpane/core/decode';
 import type { NativeUiRelayPort, UiConnectionSnapshot, UiTransport } from './ui-connection.js';
 import { DisplayClient, displayPageNeedsFollowUp, NO_DISPLAY } from './display-client.js';
@@ -20,22 +23,23 @@ function nativeChildren(value: unknown, main: WindowContext): readonly { readonl
     return { context, display, visible: child.visible, presenceSequence: count(child.presenceSequence), placement: placement === null || bindingRevision === null ? null : { nativeTransitionId: identifier(placement.nativeTransitionId, 200), bindingRevision } };
   });
 }
-function paintedReport(value: unknown): {
+function paintedReport(value: unknown, verify: ShellContextVerifier): {
+  readonly authority: ShellContext;
   readonly kind: 'rendered' | 'failed'; readonly deliveryGeneration: number; readonly selectionRevision: number; readonly digest: string | null;
   readonly envelope: DeliveryEnvelope | null; readonly reason: string | null;
 } {
-  const input = record(value, ['kind', 'deliveryGeneration', 'selectionRevision', 'digest', 'envelope', 'reason']);
+  const input = record(value, ['authority', 'kind', 'deliveryGeneration', 'selectionRevision', 'digest', 'envelope', 'reason']);
   if (input.kind !== 'rendered' && input.kind !== 'failed') throw new Error('Invalid child appearance report');
   if (input.kind === 'rendered' && input.reason !== null) throw new Error('Unexpected child paint failure');
   const envelope = input.envelope === null ? null : parseDelivery(input.envelope);
   const deliveryGeneration = count(input.deliveryGeneration), selectionRevision = count(input.selectionRevision), digest = input.digest === null ? null : hex(input.digest, 64);
   if (envelope && (envelope.deliveryGeneration !== deliveryGeneration || envelope.selectionRevision !== selectionRevision || envelope.digest !== digest)) throw new Error('Child report envelope mismatch');
-  return { kind: input.kind, deliveryGeneration, selectionRevision, digest, envelope, reason: input.reason === null ? null : identifier(input.reason, 500) };
+  return { authority: verify(input.authority), kind: input.kind, deliveryGeneration, selectionRevision, digest, envelope, reason: input.reason === null ? null : identifier(input.reason, 500) };
 }
 
 export class NativeMainUiRelay implements NativeUiRelayPort {
   private previousChildren = new Set<string>();
-  constructor(private readonly port: DesktopWindowPort) {}
+  constructor(private readonly port: DesktopWindowPort, private readonly verification: () => Promise<ShellContextVerifier> = async () => { throw new Error('Trusted UI verifier is unavailable'); }) {}
   async liveChildren(main: WindowContext): Promise<readonly string[]> {
     const drained = record(await this.port.request({ kind: 'drain-ui' }), ['children', 'reports', 'localBuiltin']);
     return nativeChildren(drained.children, main).map(child => child.context.documentIncarnation);
@@ -45,7 +49,7 @@ export class NativeMainUiRelay implements NativeUiRelayPort {
     const children = nativeChildren(drained.children, main);
     const live = new Set(children.map(child => child.context.documentIncarnation));
     const departed = [...this.previousChildren].filter(id => !live.has(id));
-    const reply = record(await post({ op: 'relay', main, children, departed }), ['selection', 'children']);
+    const reply = record(await post({ op: 'relay', authority: snapshot.context, main, children, departed }), ['context', 'selection', 'children']);
     const selection = parseUiSelection(reply.selection);
     if (!Array.isArray(reply.children) || reply.children.length !== children.length) throw new Error('Invalid scoped UI relay state');
     const scoped = reply.children.map(value => {
@@ -65,16 +69,16 @@ export class NativeMainUiRelay implements NativeUiRelayPort {
     for (const value of drained.reports) {
       const entry = record(value, ['id', 'context', 'report']), id = identifier(entry.id, 200);
       let context: WindowContext, report: ReturnType<typeof paintedReport>;
-      try { context = parseWindowContext(entry.context); report = paintedReport(entry.report); }
+      try { context = parseWindowContext(entry.context); report = paintedReport(entry.report, await this.verification()); }
       catch { await this.port.request({ kind: 'confirm-ui', ids: [id] }); continue; }
       if (!live.has(context.documentIncarnation)) { await this.port.request({ kind: 'confirm-ui', ids: [id] }); continue; }
       // Old generations are explicitly retired, never counted as a paint of the current delivery.
-      if (report.deliveryGeneration !== snapshot.selection.deliveryGeneration) { await this.port.request({ kind: 'confirm-ui', ids: [id] }); continue; }
+      if (report.authority.revision.recoveryEpoch !== snapshot.context.revision.recoveryEpoch || report.deliveryGeneration !== snapshot.selection.deliveryGeneration) { await this.port.request({ kind: 'confirm-ui', ids: [id] }); continue; }
       if (!children.some(child => child.context.documentIncarnation === context.documentIncarnation && child.visible)) continue;
       try {
-      if (report.kind === 'rendered') await post({ op: 'paint', session: context.documentIncarnation,
+      if (report.kind === 'rendered') await post({ op: 'paint', authority: report.authority, session: context.documentIncarnation,
         deliveryGeneration: report.deliveryGeneration, selectionRevision: report.selectionRevision, digest: report.digest });
-      if (report.envelope) await post({ op: 'ack', session: context.documentIncarnation, envelope: report.envelope,
+      if (report.envelope) await post({ op: 'ack', authority: report.authority, session: context.documentIncarnation, envelope: report.envelope,
         result: report.kind === 'rendered' ? { kind: 'rendered' } : { kind: 'failed', reason: report.reason ?? 'Appearance failed' } });
       } catch (error) {
         // Compaction may retire a receipt without changing its delivery generation.
@@ -109,7 +113,7 @@ export class ChildUiConnection implements UiTransport {
   private painted: { readonly state: UiClientSnapshot; readonly context: string | null; readonly localBuiltin: boolean } | null = null;
   private restoring: { readonly status: 'pending' | 'failed'; readonly context: string | null; readonly baselineGeneration: number | null } | null = null;
   private failure: { readonly state: UiClientSnapshot; readonly context: string | null; readonly reason: string } | null = null;
-  constructor(private readonly port: DesktopWindowPort) {
+  constructor(private readonly port: DesktopWindowPort, private readonly verification: () => Promise<ShellContextVerifier> = async () => { throw new Error('Trusted UI verifier is unavailable'); }) {
     if (port.context.role !== 'chat') throw new Error('A chat UI cache requires a registered child context');
   }
   getSnapshot = (): UiConnectionSnapshot => this.snapshot;
@@ -159,7 +163,7 @@ export class ChildUiConnection implements UiTransport {
             deliveryContext = JSON.stringify(context);
             profileChanged = this.displayClient.profile(context.profileId, context.hostId);
           }
-          const state = value.state === null ? null : parseUiClientSnapshot(value.state, display => parseDisplayReply(display, this.displayClient.subscription()));
+          const state = value.state === null ? null : parseShellUiClientSnapshot(value.state, await this.verification());
           const advanced = this.displayClient.accept(state?.display ?? null);
           const matches = (saved: { readonly state: UiClientSnapshot; readonly context: string | null }) => this.current(saved.state, saved.context, { state, deliveryContext });
           if (this.failure && (this.failure.context !== deliveryContext || !state || !sameFailureDelivery(this.failure.state, state))) this.failure = null;
@@ -185,7 +189,7 @@ export class ChildUiConnection implements UiTransport {
   };
   private async report(state: UiClientSnapshot, reason: string | null): Promise<void> {
     if (this.snapshot.localBuiltin && state.selection.selected.kind !== 'builtin') return;
-    await this.port.request({ kind: 'report-ui', report: { kind: reason === null ? 'rendered' : 'failed', deliveryGeneration: state.selection.deliveryGeneration,
+    await this.port.request({ kind: 'report-ui', report: { authority: state.context, kind: reason === null ? 'rendered' : 'failed', deliveryGeneration: state.selection.deliveryGeneration,
       selectionRevision: state.selection.revision, digest: state.bundle?.digest ?? null, envelope: state.envelope, reason } });
   }
   private current(state: UiClientSnapshot, context: string | null, incoming: Pick<UiConnectionSnapshot, 'state' | 'deliveryContext'> = this.snapshot): boolean {

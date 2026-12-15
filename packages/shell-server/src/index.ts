@@ -5,3 +5,5 @@ export * from './errors.js';
 export { createShellService } from './service.js';
 export { decodeUiArgv } from './argv.js';
 export type { ShellArgvIntent } from './argv.js';
+
+export { receiptStatus } from './delivery.js';

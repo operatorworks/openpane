@@ -1,6 +1,8 @@
+import { parseShellUiContext } from '@openpane/shell';
+import { localUiVerification } from './ui-verification.js';
 import { createConversationSource, type ConversationSource, type ConversationCapabilities } from '@openpane/react/source';
 import { DisplayClient } from '@openpane/react/application/display-client';
-import { parseDisplayReply, parseUiContext } from '@openpane/core';
+import { parseDisplayReply } from '@openpane/core';
 import type { ConversationScope, DisplayPublication } from '@openpane/core';
 import { requestLocalUi } from './ui-request.js';
 import type { ServiceConnection } from '@openpane/contracts/service';
@@ -15,14 +17,14 @@ export function localConversationSource(connection: ServiceConnection, requestUi
 }
 
 async function readDisplay(requestUi: typeof requestLocalUi, scope: ConversationScope, signal: AbortSignal): Promise<readonly DisplayPublication[]> {
-  const context = parseUiContext(await requestUi({ op: 'context' }, signal));
+  const context = parseShellUiContext(await requestUi({ op: 'context' }, signal), await localUiVerification());
   if (context.hostId !== scope.hostId) throw new Error('Display source host mismatch');
   const client = new DisplayClient(); client.profile(context.profileId, context.hostId); client.select(scope);
   for (let page = 0; page < 128; page++) {
     signal.throwIfAborted();
     const subscription = client.subscription();
     if (!subscription) throw new Error('Display subscription is unavailable');
-    const raw = await requestUi({ op: 'display-list', subscription }, signal);
+    const raw = await requestUi({ op: 'display-list', authority: context.context, subscription }, signal);
     const decoded = parseDisplayReply({ kind: 'page', page: raw }, subscription);
     const accepted = client.accept(decoded);
     const view = client.getSnapshot();

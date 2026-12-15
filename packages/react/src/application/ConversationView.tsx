@@ -137,8 +137,8 @@ function ConversationViewContent({ composerId: suppliedComposerId, contentPalett
   const displayWindowId = display.documentIncarnation;
   const dispatchSurfaceAction: DispatchSurfaceAction | undefined = connected && actions.capabilities.displayAction.kind === 'available'
     ? session ? session.action.kind === 'available' ? session.action.value : undefined
-      : !displaySession && displayWindowId && displaySubscription
-        ? action => actions.a2uiAction({ ...action, windowId: displayWindowId, subscriptionId: displaySubscription }) : undefined
+      : !displaySession && displayWindowId && displaySubscription && display.authority
+        ? action => actions.a2uiAction({ ...action, identity: { installationId: display.authority!.installationId, profileId: display.authority!.profileId, recoveryEpoch: display.authority!.recoveryEpoch, operationId: `${display.authority!.requestEpoch}:${action.requestId}`, scope: active.scope, surfaceId: action.surfaceId, surfaceRevision: action.revision, actionId: action.requestId }, windowId: displayWindowId, subscriptionId: displaySubscription }) : undefined
     : undefined;
   const live = presentation.live;
   const run = live ? view.document.domain.currentRun : null;
