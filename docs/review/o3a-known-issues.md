@@ -112,3 +112,59 @@ Lead full npm run verify at 76a5ebef: exit 0; 5,361 tests, 5,341 passed, 0 faile
 WebCrypto and Service Worker disabled before the module loaded. No A2UI
 renderer or AG-UI fork code changed, so their separate screenshot/fork gates
 were not required for this work package.
+
+## Accepted minor maintainability findings (pass-2)
+
+The maintainability pass (pass-2, reviewed at `cb979a80`, three seats: Opus, Sol,
+and agy) reported two important findings and a set of minor ones. The important
+finding about the duplicated shell package inventory was fixed in `91d624b9`:
+`scripts/lib/shell-package-inventory.mjs` is now the single declaration used by
+the build and by both the archive allowlist and the required list, the required
+list now includes `licenses/acorn-LICENSE` and every shipped native crate file,
+and the build rejects undeclared bundled inputs. The duplicated platform
+qualification table was also consolidated into this document. The Sol finding
+that the iOS verifier could exceed four Metro workers was rejected: Metro's
+`loadConfig` applies the `maxWorkers` argument after the config file, and
+`apps/ios/native/metro.config.cjs` does not set `maxWorkers`. The minor findings
+below are accepted as known issues and left for later work:
+
+9. **Acknowledgement and action identity parsing is duplicated.**
+   `parseAcknowledgement` in `packages/shell/src/identity.ts` re-decodes the same
+   signed revision and content fields that `parseUiRevision` decodes, and
+   `assertCurrentAcknowledgement` compares them field by field. The
+   acknowledgement `visual`/`placement` unions are restated instead of coming
+   from core's `UiAcknowledgement` type. `parseActionIdentity` and
+   `assertCurrentOperation` rebuild a sub-object with `Object.fromEntries` to
+   reuse `parseOperationIdentity`, and `assertCurrentOperation` ignores unknown
+   extra properties while `assertCurrentAcknowledgement` parses strictly.
+10. **Keychain slots are decided twice.** `APP_KEYCHAIN_SLOTS` lists the allowed
+    application keychain slots, but `validateKeychainSlot` checks the literal
+    `'shell.preferences'`. `validateKeychainWrite` also widens the narrowed slot
+    back to `string`.
+11. **Public format functions re-parse on every entry.** One trusted-loader
+    `executable()` call parses the same artifact four times and the revision
+    twice, and no type marks a value as already parsed.
+12. **`UiRevisionV1.contractVersions` is typed too loosely.** It is
+    `Readonly<Record<string, number>>`, while the codec accepts only
+    `{ core: 1, shell: 1, bridge: 1 }`.
+13. **`revisionSigningBytes` requires a placeholder signature.** It validates
+    through `parseUiRevision`, which requires the 128-hex signature field and
+    then discards it, so signers must supply a placeholder such as
+    `'0'.repeat(128)` before computing the bytes to sign. This is an API
+    ergonomics issue for future signers, not a verification gap.
+14. **Stylesheet validation is split across overlapping layers.** A hand-written
+    character scanner (`validateStringTokens`) runs before the
+    PostCSS/postcss-value-parser pass, so several downstream checks for escaped
+    names and comments are unreachable. The rules are correct but harder to
+    maintain when CSS URL handling changes.
+15. **`createTrustedLoader` does not validate its policy up front.** Malformed
+    hex keys, empty installation/profile identifiers or a non-function
+    `parseExperienceBundle` are accepted at construction and fail only when a
+    method that uses that field is called.
+16. **`@import` of a declared non-CSS asset passes.** A stylesheet can
+    `@import` a declared JSON asset; verification accepts it and the browser
+    drops the import because of the served MIME type.
+17. **The simulated Darwin drain tests cannot detect procfs access on Darwin.**
+    Their throwing mock is caught by the production fallback and is never
+    asserted, so the tests would stay green if the drain started scanning
+    `/proc` on Darwin.
