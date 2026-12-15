@@ -7,8 +7,8 @@ test('a new unconfirmed delivery cannot place an ordinary creation with the prev
     const scope = { hostId: 'host', conversationId: 'new-chat' }, context = { role: 'main', version: 1, label: 'main', brokerInstance: 'broker', documentIncarnation: 'main', viewId: 'catalog', reservation: null, liveRelay: true };
     const runtime = new globalThis.WindowRuntime(context), calls = [];
     const presentation = chats => ({ chats, chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } });
-    const delivered = (generation, chats) => ({ selection: { deliveryGeneration: generation, revision: generation, selected: { kind: 'bundle', digest: 'a'.repeat(64) } }, bundle: { digest: 'a'.repeat(64), manifest: { presentation: presentation(chats) } }, transitions: [] });
-    let ui = { state: delivered(1, 'separate'), localBuiltin: false, deliveryContext: globalThis.windowContext('main-context'), confirmedGeneration: 1,
+    const delivered = async (generation, chats) => (await globalThis.signedFixtureState({ selection: { deliveryGeneration: generation, revision: generation, selected: { kind: 'bundle', digest: 'a'.repeat(64) } }, bundle: { digest: 'a'.repeat(64), manifest: { presentation: presentation(chats) } }, transitions: [] }));
+    let ui = { state: (await delivered(1, 'separate')), localBuiltin: false, deliveryContext: globalThis.windowContext('main-context'), confirmedGeneration: 1,
       validatedVisual: { kind: 'delivery', context: globalThis.windowContext('main-context'), generation: 1, revision: 1, digest: 'a'.repeat(64) } };
     runtime.ui.getSnapshot = () => ui; runtime.recoveryWake = async () => {}; runtime.drive = async () => {};
     runtime.controller.getSnapshot = () => ({ host: { kind: 'ready', metadata: { hostId: 'host' } }, active: null, lastPlacement: null });
@@ -20,7 +20,7 @@ test('a new unconfirmed delivery cannot place an ordinary creation with the prev
       throw new Error(command.kind);
     };
     runtime.uiChanged();
-    ui = { ...ui, state: delivered(2, 'inline') }; runtime.uiChanged();
+    ui = { ...ui, state: (await delivered(2, 'inline')) }; runtime.uiChanged();
     const placed = await runtime.coordinator.acquire({ scope, creation: true, agentId: 'agent', agentLabel: 'Agent', carryFrom: null, initialDraft: null },
       { storage: { viewId: 'catalog' }, holds: () => false, async quiesce() { throw new Error('Source must not quiesce'); }, async release() { throw new Error('Source must not release'); } }).catch(globalThis.captureSupersession);
     return { calls, placed };
@@ -217,8 +217,8 @@ for (const failure of ['superseded', 'transport']) test(`failed host tracking ca
     const envelope = { requestId: '1:11111111-1111-4111-8111-111111111111', deliveryGeneration: 1, selectionRevision: 1, digest: null }, transition = { envelope, slot: { transitionId: 'tracking-slot', target: null } };
     const ui = new globalThis.UiConnection();
     ui.window = { role: 'main', hostId: 'host', profileId: 'profile', viewId: 'main-view', brokerInstance: 'broker', label: 'main', documentIncarnation: 'main' };
-    ui.snapshot = { ...ui.getSnapshot(), state: { selection: { deliveryGeneration: 1, revision: 1 }, bundle: null }, localBuiltin: false, deliveryContext: 'main' };
-    ui.post = async () => { if (failure === 'transport') throw new Error('Tracking reply unavailable'); current = false; return { receipt: null, outcome: 'superseded' }; };
+    ui.snapshot = { ...ui.getSnapshot(), state: await globalThis.signedFixtureState({ selection: { deliveryGeneration: 1, revision: 1 }, bundle: null }), localBuiltin: false, deliveryContext: 'main' };
+    ui.post = async () => { if (failure === 'transport') throw new Error('Tracking reply unavailable'); current = false; return { context: ui.snapshot.state.context, receipt: null, outcome: 'superseded' }; };
     const coordinator = new globalThis.WindowCoordinator({ context: { role: 'main', liveRelay: true }, async request(command) {
       if (command.kind === 'lookup') return { kind: 'absent' };
       if (command.kind === 'reserve') { reserved = true; return { scope, viewId: command.viewId, label: 'tracking-child', transitionId: 'tracking-move', creationAgentId: null, phase: 'requested', bindingRevision: null, writerGeneration: null }; }
@@ -295,19 +295,19 @@ test('automatic first-draft preparation checks its guard inside the write transa
 
 for (const replacement of ['delivery', 'document']) test(`a superseded old placement cannot revoke a newer ${replacement} confirmation`, async t => {
   const page = await fixture(t), result = await page.evaluate(async replacement => {
-    const makeState = generation => ({ version: 1, change: generation, selection: { revision: generation, deliveryGeneration: generation, selected: { kind: 'builtin' }, previousHealthy: { kind: 'builtin' } }, bundle: null, envelope: null, transitions: [], fault: null, display: null });
-    const ui = new globalThis.UiConnection(), first = makeState(1); let release;
+    const makeState = async generation => (await globalThis.signedFixtureState({ version: 1, change: generation, selection: { revision: generation, deliveryGeneration: generation, selected: { kind: 'builtin' }, previousHealthy: { kind: 'builtin' } }, bundle: null, envelope: null, transitions: [], fault: null, display: null }));
+    const ui = new globalThis.UiConnection(), first = (await makeState(1)); let release;
     const held = new Promise(resolve => { release = resolve; });
     ui.window = { role: 'main', hostId: 'host', profileId: 'profile', viewId: 'main-view', brokerInstance: 'broker', label: 'main', documentIncarnation: 'first' };
     ui.snapshot = { ...ui.getSnapshot(), state: first, localBuiltin: false, deliveryContext: 'first-document' };
     ui.post = async request => request.op === 'placement-reserve' ? held : {};
     await ui.rendered(first);
     const old = ui.reservePlacement({ envelope: { requestId: '1:22222222-2222-4222-8222-222222222222', deliveryGeneration: 1, selectionRevision: 1, digest: null }, slot: { transitionId: 'old-slot', target: null } }, { scope: { hostId: 'host', conversationId: 'chat' }, viewId: 'chat-view', label: 'chat', nativeTransitionId: 'move', bindingRevision: 1 });
-    const next = replacement === 'delivery' ? makeState(2) : first;
+    const next = replacement === 'delivery' ? (await makeState(2)) : first;
     if (replacement === 'document') ui.window = { role: 'main', hostId: 'host', profileId: 'profile', viewId: 'main-view', brokerInstance: 'broker', label: 'main', documentIncarnation: 'second' };
     ui.snapshot = { ...ui.getSnapshot(), state: next, deliveryContext: replacement === 'document' ? 'second-document' : 'first-document' };
     await ui.rendered(next);
-    release({ receipt: null, outcome: 'superseded' }); await old.catch(() => {});
+    release({ context: next.context, receipt: null, outcome: 'superseded' }); await old.catch(() => {});
     const confirmed = ui.getSnapshot().confirmedGeneration; await ui.rendered(next);
     const afterRepaint = ui.getSnapshot().confirmedGeneration; ui.close(); return { confirmed, afterRepaint, expected: next.selection.deliveryGeneration };
   }, replacement);
@@ -316,10 +316,10 @@ for (const replacement of ['delivery', 'document']) test(`a superseded old place
 
 test('supersession of the current delivery clears its cached confirmation key for a new paint', async t => {
   const page = await fixture(t), result = await page.evaluate(async () => {
-    const state = { version: 1, change: 1, selection: { revision: 1, deliveryGeneration: 1, selected: { kind: 'builtin' }, previousHealthy: { kind: 'builtin' } }, bundle: null, envelope: null, transitions: [], fault: null, display: null };
+    const state = await globalThis.signedFixtureState({ version: 1, change: 1, selection: { revision: 1, deliveryGeneration: 1, selected: { kind: 'builtin' }, previousHealthy: { kind: 'builtin' } }, bundle: null, envelope: null, transitions: [], fault: null, display: null });
     const ui = new globalThis.UiConnection(); let paints = 0;
     ui.window = { role: 'main', hostId: 'host', profileId: 'profile', viewId: 'main-view', brokerInstance: 'broker', label: 'main', documentIncarnation: 'main' }; ui.snapshot = { ...ui.getSnapshot(), state, localBuiltin: false, deliveryContext: 'main' };
-    ui.post = async request => { if (request.op === 'paint') paints++; return request.op === 'placement-reserve' ? { receipt: null, outcome: 'superseded' } : {}; };
+    ui.post = async request => { if (request.op === 'paint') paints++; return request.op === 'placement-reserve' ? { context: state.context, receipt: null, outcome: 'superseded' } : {}; };
     await ui.rendered(state);
     await ui.reservePlacement({ envelope: { requestId: '1:33333333-3333-4333-8333-333333333333', deliveryGeneration: 1, selectionRevision: 1, digest: null }, slot: { transitionId: 'same-slot', target: null } }, { scope: { hostId: 'host', conversationId: 'chat' }, viewId: 'chat-view', label: 'chat', nativeTransitionId: 'move', bindingRevision: 1 }).catch(() => {});
     const invalidated = ui.getSnapshot().confirmedGeneration; await ui.rendered(state); const confirmed = ui.getSnapshot().confirmedGeneration;
@@ -331,7 +331,7 @@ test('supersession of the current delivery clears its cached confirmation key fo
 for (const withReceipt of [false, true]) test(`a pre-rejection paint reply cannot confirm the same snapshot after re-rendering it (receipt ${withReceipt})`, async t => {
   const page = await fixture(t), result = await page.evaluate(async withReceipt => {
     const envelope = withReceipt ? { requestId: '1:44444444-4444-4444-8444-444444444444', deliveryGeneration: 0, selectionRevision: 0, digest: null } : null;
-    const state = { version: 1, change: 1, selection: { revision: 0, deliveryGeneration: 0, selected: { kind: 'builtin' }, previousHealthy: { kind: 'builtin' } }, bundle: null, envelope, transitions: [], fault: null, display: null };
+    const state = await globalThis.signedFixtureState({ version: 1, change: 1, selection: { revision: 0, deliveryGeneration: 0, selected: { kind: 'builtin' }, previousHealthy: { kind: 'builtin' } }, bundle: null, envelope, transitions: [], fault: null, display: null });
     const ui = new globalThis.UiConnection(), acknowledgements = []; let release, entered, paints = 0;
     const held = new Promise(resolve => { release = resolve; }), reporting = new Promise(resolve => { entered = resolve; });
     ui.window = { role: 'main', hostId: 'host', profileId: 'profile', viewId: 'main-view', brokerInstance: 'broker', label: 'main', documentIncarnation: 'main' }; ui.snapshot = { ...ui.getSnapshot(), state, localBuiltin: false, deliveryContext: 'main' };
@@ -1014,7 +1014,7 @@ test('catalog navigation cancels an older appearance handoff before it can reope
   const page = await fixture(t), result = await page.evaluate(async () => {
     const prior = { hostId: 'host', conversationId: 'old-policy-target' }, selected = { hostId: 'host', conversationId: 'catalog-selection' }, opens = [];
     const digest = 'a'.repeat(64), presentation = { chats: 'separate', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } };
-    const state = { selection: { deliveryGeneration: 1, revision: 1, selected: { kind: 'bundle', digest } }, bundle: { digest, manifest: { presentation } }, transitions: [{ slot: { target: { scope: prior } } }] };
+    const state = await globalThis.signedFixtureState({ selection: { deliveryGeneration: 1, revision: 1, selected: { kind: 'bundle', digest } }, bundle: { digest, manifest: { presentation } }, transitions: [{ slot: { target: { scope: prior } } }] });
     const ui = { getSnapshot: () => ({ state, localBuiltin: false, deliveryContext: globalThis.windowContext('main-context'), confirmedGeneration: 1, validatedVisual: { kind: 'delivery', context: globalThis.windowContext('main-context'), generation: 1, revision: 1, digest } }) };
     const port = { async request(command) { if (command.kind === 'pending-intents') return []; throw new Error(command.kind); } };
     const pending = { kind: 'pending', scope: prior, reason: 'Old chat opening' }, latest = { kind: 'inline', scope: selected };
@@ -1145,7 +1145,7 @@ test('confirming a separate appearance still attempts its retained source after 
     f.behavior.continuation = async input => input.scope.conversationId === childScope.conversationId ? { ...none, successor: { kind: 'confirmed', scope: targetScope } } : none;
     await f.app.start(); starting = false; const original = f.app.getSnapshot().active; await original.store.setDraft('Retained main policy draft');
     const digest = 'a'.repeat(64), transition = { envelope: { requestId: '1:appearance', deliveryGeneration: 2, selectionRevision: 2, digest }, slot: { transitionId: 'appearance-slot', target: null } };
-    const state = { selection: { deliveryGeneration: 2, revision: 2, selected: { kind: 'bundle', digest } }, bundle: { digest, manifest: { presentation: { chats: 'separate', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } } } }, transitions: [transition] };
+    const state = await globalThis.signedFixtureState({ selection: { deliveryGeneration: 2, revision: 2, selected: { kind: 'bundle', digest } }, bundle: { digest, manifest: { presentation: { chats: 'separate', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } } } }, transitions: [transition] });
     let confirmed = false; const failed = [], idled = [], ui = Object.create(globalThis.UiConnection.prototype);
     ui.getSnapshot = () => ({ state, localBuiltin: false, deliveryContext: globalThis.windowContext('main-context'), confirmedGeneration: confirmed ? 2 : 1, validatedVisual: { kind: 'delivery', context: globalThis.windowContext('main-context'), generation: 2, revision: 2, digest } });
     ui.failPlacement = async (item, reason) => { failed.push({ transition: item.slot.transitionId, reason }); };

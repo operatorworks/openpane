@@ -6,7 +6,8 @@ import { parseExperienceBundle } from '@openpane/shell/experience';
 export function signedUiFixture(hostId = 'host', profileId = 'profile') {
   const selection = generateKeyPairSync('ed25519'), release = generateKeyPairSync('ed25519');
   const publicKey = key => key.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex');
-  const loader = createTrustedLoader({ installationId: hostId, profileId, selectionPublicKey: publicKey(selection.publicKey), releasePublicKey: publicKey(release.publicKey), parseExperienceBundle });
+  const bootstrap = { installationId: hostId, profileId, selectionPublicKey: publicKey(selection.publicKey), releasePublicKey: publicKey(release.publicKey) };
+  const loader = createTrustedLoader({ ...bootstrap, parseExperienceBundle });
   const snapshot = (value, epoch = 1) => {
     const revision = { version: 1, installationId: hostId, profileId, recoveryEpoch: epoch, sequence: value.selection.revision,
       shellArtifactHash: 'a'.repeat(64), experienceHash: value.selection.selected.kind === 'builtin' ? null : value.selection.selected.digest,
@@ -16,5 +17,5 @@ export function signedUiFixture(hostId = 'host', profileId = 'profile') {
     return { ...rendering, context: { revision, cursor: { deliveryGeneration: value.selection.deliveryGeneration, position: value.selection.deliveryGeneration + 1 } },
       requestEpoch: 1, recoveryGeneration: 1, wakeToken: { instance: 'signed-fixture', counter: change } };
   };
-  return { snapshot, verify: value => loader.context(value), verification: async () => value => loader.context(value) };
+  return { bootstrap, snapshot, verify: value => loader.context(value), verification: async () => value => loader.context(value) };
 }
