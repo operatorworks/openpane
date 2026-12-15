@@ -66,8 +66,12 @@
     }
   },
   "devDependencies": {
+    "@a2ui/web_core": "file:vendor/a2ui/f30d0c1bf36cdb69e6ed3ed412c17737b7b8575f/a2ui-web_core-0.17.0.tgz",
     "@fontsource/inter": "5.3.1",
+    "@noble/curves": "2.0.1",
+    "@noble/hashes": "2.0.1",
     "@types/node": "24.19.2",
+    "acorn": "8.19.0",
     "ajv": "8.20.0",
     "axe-core": "4.14.0",
     "esbuild": "0.28.2",
@@ -80,7 +84,6 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "7.0.2",
-    "typescript-api": "npm:typescript@5.9.3",
-    "@a2ui/web_core": "file:vendor/a2ui/f30d0c1bf36cdb69e6ed3ed412c17737b7b8575f/a2ui-web_core-0.17.0.tgz"
+    "typescript-api": "npm:typescript@5.9.3"
   }
 }

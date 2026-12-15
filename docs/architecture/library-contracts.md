@@ -129,3 +129,23 @@ distinct from shell-owned `WindowPort.openWindow`, whose implementation is O3.
 The runtime validates that its native context and injected port identify the same
 document. `onReload`/runtime `reload` and preference `fileExport` let the embedding
 app own document navigation and native download policy.
+
+## Signed formats and native source (O3a)
+
+Shell now emits portable runtime codecs as well as the original type owner.
+`packages/shell/README.md` freezes the descriptor/selection domains, canonical
+bytes, signature encoding, mandatory versions and asset capacities. The trusted
+loader verifies separate release and selection authorities, exact profile/epoch
+and content identities before exposing resources or branded experiences.
+Recovery/context/feed and operation/action/ACK tests exercise missing/stale
+epochs and higher-epoch reset. This closes the format-codec slice of H5;
+external-authority database restore/durable cohort conformance stays O3b/C2a.
+
+The reference desktop app consumes `openpane-shell-native` from the shell
+package's native source. Existing window reservations, labels and origin-based
+storage moved together. App keychain/provider setup and local supervision stay
+in the desktop app. Portable Unix storage tests run both in the checkout and
+from unpacked npm archives. The Mac loader origin/module/CSP/IPC and native
+runtime smoke remains unqualified, so H5/O4 publication is still blocked.
+No custom-protocol loader, server storage coordinator or new runtime transport
+is claimed by this extraction.

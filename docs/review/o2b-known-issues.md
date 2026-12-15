@@ -68,12 +68,12 @@ Capability checks were previously spread across individual call sites. Resolved 
 | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Unit A: `window-runtime.ts`, `ui-connection.ts` and the a2ui/theme/store subtrees were only partly reviewed at the effort level used. | Audited in follow-up: fixed background `refreshCatalog()` `list`-capability guard in `window-runtime.ts` (`c2f0c518`) and publication scope checks in `DisplayClient.accept()` (`acd5c807`); no additional capability/SSR/disposal defects found in `ui-connection.ts`, `a2ui/`, `theme.tsx` or `store/`. |
 | Unit A: no targeted tests were run by the reviewer; its finding rests on static inspection.                                           | Resolved in `c2f0c518`: reproduced and covered with targeted regression tests in `tests/application/source-capability-gate.test.mjs`, plus full `npm run verify`.                            |
-| Unit C: Darwin behaviour of `drainKilledGroup` and `killOwnedGroup` was only read, not run (no macOS host).                           | Still open — deferred to platform qualification in O3a (requires macOS host).                                                                                                                |
-| Unit C: `apps/ios` (Metro resolution of `@openpane/react/theme`, prepare script inventories) was checked by reading only.             | Still open — deferred to O3a (iOS Metro/Hermes qualification).                                                                                                                               |
+| Unit C: Darwin behaviour of `drainKilledGroup` and `killOwnedGroup` was only read, not run (no macOS host).                           | O3a: 45 Linux/process tests pass, including 3 simulated-Darwin cases; actual Darwin runtime remains open (see O3a status below).                                                                                                                |
+| Unit C: `apps/ios` (Metro resolution of `@openpane/react/theme`, prepare script inventories) was checked by reading only.             | O3a: actual Metro production bundling/resolution checked on Linux; Hermes and simulator runtime remain open (see O3a status below).                                                                                                                               |
 | Unit C: reviewer ran `tests/host/ui-pup.test.mjs` on Linux at this head: 39 tests, 39 pass.                                           | Informational, not a gap (now 42 tests, 42 pass after adding guardian regression tests in `503915be`).                                                                                       |
 | Unit C: static checks with no finding (public export specifiers, one ServiceError class, single Zod realm).                           | Informational, not a gap.                                                                                                                                                                    |
 
-Tauri runtime checks remain deferred to O3a.
+Tauri runtime: see the O3a platform qualification status below.
 
 ## Suggested structural follow-up
 
@@ -97,7 +97,7 @@ The correctness review cap (3 rounds on this follow-up) is reached after pass 1c
 
 Verification at `9db56299`: full `npm run verify` exit 0, 5286 tests, 5266 passed, 0 failed, 20 pre-existing skips; packed-library proof run exit 0 with 4 screenshots; lead probes for the FIX5, FIX6 and FIX7 findings all show the fixed behavior; stylesheet isolation probes show host elements unstyled and OpenPane-owned elements styled.
 
-Still open, deferred to O3a platform qualification: Darwin drain runtime behaviour, iOS Metro/Hermes, Tauri runtime.
+O3a Linux checks and remaining Darwin, Hermes and Tauri runtime gates are recorded below.
 
 ### Maintainability pass 2 (reviewed at `c78e2224`)
 
@@ -130,4 +130,47 @@ These are structural or duplication findings from the maintainability pass. None
 | minor | Opus | `packages/react/src` | Identity and scope checks are repeated across layers on the standard path. |
 | minor | agy | `packages/react/src/application/continuation-session.ts` | `ContinuationOwner.connection` is declared but unused. |
 
-Still open, deferred to O3a platform qualification: Darwin drain runtime behaviour, iOS Metro/Hermes, Tauri runtime.
+O3a Linux checks and remaining Darwin, Hermes and Tauri runtime gates are recorded below.
+
+
+## O3a platform qualification status
+
+These are Linux aarch64 results, not Mac/iOS runtime evidence. No platform
+success is inferred from a simulated branch or a failed native build.
+
+| Item | Done on Linux | Remaining hardware/toolchain and qualification |
+| --- | --- | --- |
+| Darwin `drainKilledGroup` / `killOwnedGroup` | Existing Linux process suite plus three simulated-Darwin tests: 45/45 pass. Simulation checks group probes, ESRCH versus EPERM, bounded/cancelled drains, owned-group fallback signal and departure. All simulated signals/spawns are mocked. | A real Mac running Node 24.22.3/npm 11.19.1. Build with `npm run build`, then `node --test tests/host/ui-pup.test.mjs tests/host/ui-pup-darwin.test.mjs`. The former runs real guardian/launcher process groups on Darwin; the latter remains a simulation even on Mac. Record actual Darwin results, especially cancellation, killed guardian and surviving helpers. |
+| iOS Metro/Hermes | Native npm lock installed with `npm ci --prefix apps/ios/native --ignore-scripts --no-audit --no-fund`. Real Metro 0.84.6 production iOS bundle built; public `@openpane/react/theme`, core tokens and native primitives resolved. `node scripts/verify-ios-javascript.cjs` repeats the resolution check after workspace build. Hermes podspec normalization ran twice successfully (idempotent). Packaged `linux64-bin/hermesc` is x86-64 and returns exec-format error on aarch64, so compiler/runtime was not exercised. | A Mac with Xcode and an installed iOS Simulator runtime, CocoaPods 1.16.2, Node 24.22.3/npm 11.19.1 (React Native 0.86.0/native lock). Run `npm run ios:prepare`, `npm run ios:run -- SIMULATOR_UDID`, `npm run ios:verify -- SIMULATOR_UDID`. This qualifies embedded Hermes compilation and offline simulator relaunch. The prior reference used Xcode 26.2/iOS 26.3.1; record actual versions for this candidate as described in `docs/qualification/ios-app.md`. No new simulator result exists. |
+| Extracted native crate / Tauri | Rust 1.99.0, Cargo 1.99.0. Default-feature `cargo check --locked` and `cargo test --locked -j4` pass, 40 tests, both in checkout and unpacked shell archive. Window/storage source now belongs to the crate; reference app imports it. Desktop-feature crate and reference app `cargo check` and `cargo test` were attempted at four jobs: missing GLib/GObject development pkg-config metadata prevents compilation. No system packages were installed. Browser production build and archive Chromium verification pass separately. | A Mac with Xcode command-line tools, Rust >=1.90, the pinned Tauri 2.12.5 closure, Node 24.22.3/npm 11.19.1. From unpacked npm source run `cargo check --locked --manifest-path native/Cargo.toml --features desktop -j4` and `cargo test --locked --manifest-path native/Cargo.toml --features desktop -j4`. In the reference checkout run `cargo check --locked --manifest-path apps/desktop/src-tauri/Cargo.toml -j4`, `cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml -j4`, then `npm run desktop:bundle`. Launch and exercise production scoped windows, reservations, draft transfer, close/reopen and stable-origin storage per `docs/qualification/desktop-macos.md`. A Linux Tauri build would additionally need provisioned GTK3/GLib/WebKitGTK development libraries; the app also retains Apple framework dependencies. |
+
+The O3a early Mac loader smoke is **not qualified**. Portable loader helpers
+verify separate release/selection signatures and the closed byte inventory;
+the packed browser check disables WebCrypto and Service Worker before import.
+That is not an actual non-secure overlay delivery run or a Mac custom-protocol
+loader test. No wildcard remote IPC permission or launcher URL relaxation was
+added to bypass qualification. The native app still uses its existing loading
+path; a manifest-backed custom-protocol adapter/activation harness is not
+implemented by this source extraction. O4 native publication remains blocked.
+
+For the early Mac loader gate, the Mac candidate must integrate that trusted
+adapter/harness and record its exact runnable command before qualification.
+There is currently no command that proves this missing integration. Required
+observations: verified bundled module and digest-checked assets with correct
+MIME/CSP; same app-owned IndexedDB origin across two signed revisions; rejected
+foreign navigation/iframe/window/IPC; recovery reachable after a bad candidate;
+scoped reservations and drafts retained. Actual notify/share/app-owned keychain
+roundtrip and OS denial handling need the corresponding native bridge adapters,
+which the portable bridge validators do not claim to implement. The existing
+`experience-probe` fixture can supplement reference smoke (`cargo build
+--manifest-path apps/desktop/src-tauri/Cargo.toml --features experience-probe
+--bin experience-probe`, then `node tests/desktop/experience-probe/run.mjs`),
+but its synthetic broker is not evidence for production editor or signed-loader
+behavior. H5 format tests pass; O3b/C2a durable restore/cohort tests and the
+Mac loader gate remain open before O4 publication.
+
+O3a full `npm run verify`: exit 0; 5,343 tests, 5,323 passed, zero failed,
+20 pre-existing skips. The packed shell verification ran in Chromium with
+WebCrypto and Service Worker disabled before the module loaded. No A2UI
+renderer or AG-UI fork code changed, so their separate screenshot/fork gates
+were not required for this work package.

@@ -4,7 +4,7 @@ import type {
   UiRevisionIdentity,
 } from '@openpane/core';
 
-/** Type foundation only; O3 defines codecs, signature domains and verification. */
+/** Signed selection; builtin appearance is represented by experienceHash: null. */
 export interface UiRevisionV1 extends UiProfileIdentity, UiRevisionIdentity, UiContentIdentity {
   readonly version: 1;
   readonly contractVersions: Readonly<Record<string, number>>;

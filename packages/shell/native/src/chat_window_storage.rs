@@ -15,9 +15,7 @@ const INLINE_PHASE_GROWTH: usize = b"inline-ready".len() - b"assigned".len();
 
 pub fn random_id() -> Result<String, &'static str> {
     let mut bytes = [0; 16];
-    security_framework::random::SecRandom::default()
-        .copy_bytes(&mut bytes)
-        .map_err(|_| "native-random-unavailable")?;
+    getrandom::fill(&mut bytes).map_err(|_| "native-random-unavailable")?;
     Ok(bytes.iter().map(|value| format!("{value:02x}")).collect())
 }
 #[derive(Clone, Deserialize, Serialize)]

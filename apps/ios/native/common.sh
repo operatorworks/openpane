@@ -4,7 +4,7 @@ ios_native_root="$(CDPATH='' cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly ios_native_root
 # One build/input inventory for preparation and source evidence.
 ios_workspace_paths=(packages/core packages/shell packages/contracts packages/protocol packages/sdk packages/react packages/ui-primitives)
-ios_build_scripts=(scripts/check-toolchain.mjs scripts/build-react-package.mjs scripts/lib/library-boundaries.mjs scripts/lib/react-bundled-dependencies.mjs scripts/lib/react-styles.mjs)
+ios_build_scripts=(scripts/check-toolchain.mjs scripts/build-react-package.mjs scripts/build-shell-package.mjs scripts/lib/library-boundaries.mjs scripts/lib/react-bundled-dependencies.mjs scripts/lib/react-styles.mjs)
 readonly ios_workspace_paths ios_build_scripts
 readonly ios_product="$ios_native_root/.work/build/Build/Products/Release-iphonesimulator/OpenPane.app"
 

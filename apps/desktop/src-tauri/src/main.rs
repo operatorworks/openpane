@@ -1,9 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use openpane_shell_native::chat_windows;
 use tauri::Manager;
-mod chat_window_records;
-mod chat_window_storage;
-mod chat_windows;
 mod keychain;
 mod native;
 mod provider_setup;
