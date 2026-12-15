@@ -1,0 +1,84 @@
+import type { ApplyReceipt, ClientCommand, ConversationScope, DisplayPage, DisplayPublication, DisplayReceipt, DisplaySubscription, Json, NativePlacementTarget, Receipt, SubmitResult, UiActionIdentity, UiAcknowledgement, UiOperationIdentity, UiOperationReceipt, UiProfileIdentity, WindowContext } from '@openpane/core';
+import type { AuthorityEpochPort, CancellationSignal, ShellContext, ShellFeedEvent, ShellObservation } from '@openpane/shell';
+import type { ShellStore, ShellTransaction, ShellVerifiedCandidate } from './storage.js';
+
+export interface ShellOperationResult {
+  readonly receipt: UiOperationReceipt;
+  readonly requestDigest: string;
+  readonly context: ShellContext;
+  readonly delivery: ApplyReceipt | null;
+  readonly removed: readonly string[];
+}
+export interface ShellSelectionRequest { readonly identity: UiOperationIdentity; readonly expectedSequence: number; readonly candidate: ShellVerifiedCandidate }
+export interface ShellRefreshRequest { readonly identity: UiOperationIdentity; readonly expectedSequence: number }
+export interface ShellRestoreRequest extends ShellRefreshRequest { readonly expectedBuiltinRecoveryGeneration: number }
+export interface ShellPruneRequest { readonly identity: UiOperationIdentity; readonly keep: number }
+export interface ShellPresenceRequest { readonly profile: UiProfileIdentity; readonly recoveryEpoch: number; readonly documentId: string; readonly incarnation: string; readonly presenceSequence: number; readonly context: WindowContext; readonly visible: boolean; readonly nativePlacement: boolean }
+export interface ShellPaintRequest { readonly context: ShellContext; readonly documentId: string; readonly incarnation: string }
+export interface ShellPlacementRequest { readonly context: ShellContext; readonly documentId: string; readonly incarnation: string; readonly operationId: string; readonly transitionId: string }
+export interface ShellDisplayRequest { readonly identity: UiOperationIdentity; readonly scope: ConversationScope; readonly expectedRevision: number; readonly operations: readonly import('@openpane/core/a2ui').A2uiMessage[] }
+export interface ShellActionRequest { readonly identity: UiActionIdentity; readonly componentId: string; readonly value: Json; readonly documentId: string; readonly incarnation: string; readonly subscriptionId: string }
+export interface ShellConversationPort {
+  receipt(commandId: string): Promise<Receipt | null>;
+  submit(command: ClientCommand, admission: { readonly withAdmission: <T>(admit: () => T) => Promise<T> }): Promise<SubmitResult>;
+}
+export interface ShellService {
+  context(profile: UiProfileIdentity): Promise<ShellContext>;
+  select(request: ShellSelectionRequest): Promise<ShellOperationResult>;
+  status(identity: UiOperationIdentity): Promise<ShellOperationResult>;
+  refresh(request: ShellRefreshRequest): Promise<ShellOperationResult>;
+  restoreBuiltin(request: ShellRestoreRequest): Promise<ShellOperationResult>;
+  acknowledge(ack: UiAcknowledgement): Promise<ShellOperationResult>;
+  watch(request: ShellObservation, signal: CancellationSignal): AsyncIterable<ShellFeedEvent>;
+  prune(request: ShellPruneRequest): Promise<ShellOperationResult>;
+  readExperienceBundle(profile: UiProfileIdentity, digest: string): Promise<import('@openpane/core').ExperienceBundle>;
+  present(request: ShellPresenceRequest): Promise<void>;
+  recordPaint(request: ShellPaintRequest): Promise<void>;
+  reservePlacement(request: ShellPlacementRequest & { readonly target: NativePlacementTarget }): Promise<ShellOperationResult>;
+  idlePlacement(request: ShellPlacementRequest): Promise<ShellOperationResult>;
+  failPlacement(request: ShellPlacementRequest & { readonly reason: string }): Promise<ShellOperationResult>;
+  relay(request: { readonly main: ShellPresenceRequest; readonly children: readonly ShellPresenceRequest[]; readonly departed: readonly string[] }): Promise<{ readonly context: ShellContext; readonly deliveries: readonly ApplyReceipt[] }>;
+  publishDisplay(request: ShellDisplayRequest): Promise<DisplayReceipt>;
+  displayStatus(identity: UiOperationIdentity, scope: ConversationScope): Promise<DisplayReceipt>;
+  readDisplay(profile: UiProfileIdentity, recoveryEpoch: number, subscription: DisplaySubscription): Promise<DisplayPage>;
+  latestDisplay(profile: UiProfileIdentity, scope: ConversationScope, surfaceId: string): Promise<DisplayPublication | null>;
+  action(request: ShellActionRequest, conversation: ShellConversationPort): Promise<ShellOperationResult>;
+  compact(request: { readonly profile: UiProfileIdentity; readonly expectedRequestEpoch: number; readonly abandonWaits: boolean }): Promise<{ readonly requestEpoch: number }>;
+}
+/** Admission precedes the connection lock and encloses authority observation and commit. */
+export interface ShellAdmissionPort { run<T>(profile: UiProfileIdentity, callback: () => Promise<T>): Promise<T> }
+export interface ShellRecoveryMarker {
+  readonly profile: UiProfileIdentity;
+  readonly targetRecoveryEpoch: number;
+  readonly restoreId: string;
+  readonly targetSnapshotDigest: string;
+  readonly stagedTargetReference: string;
+  readonly phase: 'initializing' | 'recovering';
+}
+export interface ShellRecoveryAdmissionPort {
+  pending(profile: UiProfileIdentity): Promise<ShellRecoveryMarker | null>;
+  reconcile<T>(profile: UiProfileIdentity, run: (input: { readonly marker: ShellRecoveryMarker; readonly tx: ShellTransaction }) => Promise<T>): Promise<T>;
+}
+export interface ShellRecoveryController { reconcileRecovery(profile: UiProfileIdentity): Promise<ShellContext> }
+export interface ShellServer { readonly service: ShellService; readonly recovery: ShellRecoveryController; close(): Promise<void> }
+export interface SelectionSigningPort { sign(bytes: Uint8Array): string; readonly publicKey: string }
+export interface ShellSourcePort { read(reference: string, maximumBytes: number, signal?: CancellationSignal): Promise<Uint8Array> }
+export interface ShellBuildPort { build(reference: string, signal?: CancellationSignal): Promise<ShellVerifiedCandidate> }
+export interface ShellAuthorizationPort { authorize(profile: UiProfileIdentity, operation: string, scope?: ConversationScope): Promise<void> }
+export interface ShellClock { now(): number }
+export interface ShellLimits { readonly operations: number; readonly contentBytes: number; readonly contents: number; readonly cohort: number; readonly outbox: number; readonly presence: number; readonly pins: number }
+export interface ShellServerOptions {
+  readonly profile: UiProfileIdentity;
+  readonly store: ShellStore;
+  readonly authority: AuthorityEpochPort;
+  readonly admission: ShellAdmissionPort;
+  readonly recoveryAdmission: ShellRecoveryAdmissionPort;
+  readonly signer: SelectionSigningPort;
+  readonly build: ShellBuildPort;
+  readonly source: ShellSourcePort;
+  readonly authorization: ShellAuthorizationPort;
+  readonly clock: ShellClock;
+  readonly limits: ShellLimits;
+  readonly builtin: ShellVerifiedCandidate;
+  readonly verifyContext: (context: ShellContext) => ShellContext;
+}

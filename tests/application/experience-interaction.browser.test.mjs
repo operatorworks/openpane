@@ -4,7 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fixture, connected, customRuntime, draft, wait, root } from './browser-support.mjs';
-import { createExperienceBundle, readExperienceDirectory, sha256 } from '../../apps/host/build/tsc/experience-bundle.js';
+import { readExperienceDirectory } from '../../apps/host/build/tsc/experience-bundle.js';
+import { sha256 } from '@openpane/shell';
+import { createExperienceBundle } from '@openpane/shell/experience';
 import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
 import { experienceBundle, applyExperience, waitExperience } from './experience-test-support.mjs';
 

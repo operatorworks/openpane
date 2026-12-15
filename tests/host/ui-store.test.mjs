@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { UiStore } from '../../apps/host/build/tsc/ui-store.js';
-import { createExperienceBundle } from '../../apps/host/build/tsc/experience-bundle.js';
+import { createExperienceBundle } from '@openpane/shell/experience';
 const bundle = id => createExperienceBundle({ schemaVersion: 2, id, label: id, theme: { density: 'comfortable', mode: 'system', light: {}, dark: {} },
   presentation: { home: { kind: 'stack', panes: ['conversations', 'conversation'] }, transcript: 'bubbles', navigation: 'rail', chats: 'inline', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } }, stylesheet: null, assets: [] }, null, []);
 async function fixture(t, { checkScope } = {}) {
@@ -421,7 +421,7 @@ test('an expired main presence cannot complete an idle placement as rendered', a
 
 test('unsupported selected and healthy bundles recover once and allow a fresh v2 write without resetting UI data', async t => {
   const { canonicalJson } = await import('@openpane/core');
-  const { sha256 } = await import('../../apps/host/build/tsc/experience-bundle.js');
+  const { sha256 } = await import('@openpane/shell');
   for (const mode of ['selected', 'healthy', 'builtin']) {
     const f = await fixture(t), valid = bundle(`valid-${mode}`);
     await f.store.execute({ op: 'apply', requestId: f.id(), expectedRevision: 0, bundle: valid });

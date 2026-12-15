@@ -3,7 +3,7 @@ import type { UiStore } from './ui-store.js';
 import { parseUiRequest, UI_FRAME_BYTES, UiRefusal } from './ui-protocol.js';
 import { uiFailure } from './ui-control.js';
 import { json, readJson } from './framing.js';
-import { scopeExperienceCss } from './experience-bundle.js';
+import { scopeExperienceCss } from '@openpane/shell/experience';
 import { CSP } from './static-assets.js';
 import type { HostObservability } from './observability.js';
 
@@ -25,7 +25,7 @@ export function uiEndpoint(store: UiStore | null, fault: string | null, observab
         const asset = bundle.manifest.assets.find(asset => asset.name === name);
         if (!asset) throw new UiRefusal('not-found', 'Undeclared UI asset');
         const artwork = bundle.assets.find(asset => asset.name === name);
-        const bytes = asset.mimeType === 'text/css' ? Buffer.from(scopeExperienceCss(bundle.stylesheet ?? '', bundle.digest, new Set(bundle.assets.map(asset => asset.name))))
+        const bytes = asset.mimeType === 'text/css' ? Buffer.from(scopeExperienceCss(bundle.stylesheet ?? '', bundle.digest, new Set(bundle.assets.map(asset => asset.name)), name => `/ui-assets/${bundle.digest}/${name}`))
           : artwork ? Buffer.from(artwork.base64, 'base64') : null;
         if (!bytes) throw new UiRefusal('not-found', 'Missing UI asset');
         response.writeHead(200, { 'content-length': bytes.length, 'content-type': asset.mimeType, 'cache-control': asset.mimeType === 'text/css' ? 'private, no-cache' : 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', 'content-security-policy': CSP });

@@ -10,7 +10,8 @@ import { build } from 'esbuild';
 import { stopChild } from './process.mjs';
 import { fixture } from '../../application/browser-support.mjs';
 import { requestUi } from '../../../apps/host/build/tsc/ui-control.js';
-import { createExperienceBundle, sha256 } from '../../../apps/host/build/tsc/experience-bundle.js';
+import { sha256 } from '@openpane/shell';
+import { createExperienceBundle } from '@openpane/shell/experience';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url)), cleanups = [];
 const evidence = await mkdtemp(join(tmpdir(), 'openpane-native-home-'));
@@ -61,7 +62,7 @@ try {
   child = spawn(join(app, 'Contents/MacOS/experience-probe'), [url], { stdio: ['ignore', 'ignore', 'pipe'] }); child.stderr.on('data', bytes => { stderr += bytes; });
   result = await Promise.race([reported, new Promise(resolve => { timeout = setTimeout(() => resolve({ passed: false, error: 'Native Home probe timed out' }), 90000); }), once(child, 'exit').then(([code, signal]) => ({ passed: false, error: `Native probe exited before reporting: ${code}/${signal}` }))]);
   artifacts = { componentScript: sha256(javascript), componentStyles: sha256(css), nativeExecutable: sha256(await readFile(join(app, 'Contents/MacOS/experience-probe'))),
-    uiControl: sha256(await readFile(join(root, 'apps/host/build/tsc/ui-control.js'))), bundleValidator: sha256(await readFile(join(root, 'apps/host/build/tsc/experience-bundle.js'))) };
+    uiControl: sha256(await readFile(join(root, 'apps/host/build/tsc/ui-control.js'))), bundleValidator: sha256(await readFile(join(root, 'packages/shell/dist/experience.js'))) };
 } catch (error) {
   result = { passed: false, error: String(error) };
 } finally {

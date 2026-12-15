@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { UiStore } from '../../apps/host/build/tsc/ui-store.js';
-import { createExperienceBundle } from '../../apps/host/build/tsc/experience-bundle.js';
+import { createExperienceBundle } from '@openpane/shell/experience';
 import { MainUiConnection, WindowRuntime } from './reference-ports.mjs';
 import { UI_RECOVERY_KEY, reserveRecovery, NATIVE_BINDING_REFUSED } from '@openpane/react/application/ui-recovery';
 import { UiConnection } from './reference-ports.mjs';

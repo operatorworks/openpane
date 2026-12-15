@@ -121,7 +121,7 @@ for (const field of ['assets', 'participants']) test(`visual protocol rejects sp
 
 test('experience and A2UI discovery expose separate bounded authoring domains', async () => {
   const { parseUiRequest } = await import('../../apps/host/build/tsc/ui-protocol.js');
-  const { createExperienceBundle } = await import('../../apps/host/build/tsc/experience-bundle.js');
+  const { createExperienceBundle } = await import('@openpane/shell/experience');
   const { create } = await import('../a2ui/transport-fixture.mjs');
   const bundle = createExperienceBundle(experience(), null, []);
   const apply = { op: 'apply', requestId: '1:11111111-1111-4111-8111-111111111111', expectedRevision: 0, bundle };

@@ -154,7 +154,7 @@ test('signed descriptor preserves asset order and pins the library digest', () =
   assert.throws(() => verifyShellRelease({ ...signed, signature: '0'.repeat(128) }, releaseKey.hex));
 });
 test('only trusted parsing and matching signed digest construct immutable VerifiedExperience', async () => {
-  const { createExperienceBundle, parseExperienceBundle } = await import('../../../apps/host/build/tsc/experience-bundle.js');
+  const { createExperienceBundle, parseExperienceBundle } = await import('@openpane/shell/experience');
   const manifest = { schemaVersion: 2, id: 'example', label: 'Example', theme: { density: 'comfortable', mode: 'system', light: {}, dark: {} },
     presentation: { home: { kind: 'stack', panes: ['conversations', 'conversation'] }, transcript: 'bubbles', navigation: 'rail', chats: 'inline', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } }, stylesheet: null, assets: [] };
   const bundle = createExperienceBundle(manifest, null, []), selected = revision({ experienceHash: bundle.digest });

@@ -1,4 +1,4 @@
-import { parseExperienceBundle } from './experience-bundle.js';
+import { parseExperienceBundle } from '@openpane/shell/experience';
 import type { DeliveryEnvelope, ExperienceBundle, WindowContext, NativePlacementTarget, DisplaySubscription } from '@openpane/core';
 import { parseWindowContext, parseDelivery, parseNativePlacementTarget, parseDisplaySubscription, sameScope } from '@openpane/core';
 import { count, identifier, record } from '@openpane/core/decode';

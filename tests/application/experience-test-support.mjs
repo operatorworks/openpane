@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { createExperienceBundle, sha256 } from '../../apps/host/build/tsc/experience-bundle.js';
+import { sha256 } from '@openpane/shell';
+import { createExperienceBundle } from '@openpane/shell/experience';
 import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
 import { wait } from './browser-support.mjs';
 

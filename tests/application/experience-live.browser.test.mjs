@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import { rename } from 'node:fs/promises';
 import { fixture, connected, draft, root, wait } from './browser-support.mjs';
 import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
-import { createExperienceBundle, readExperienceDirectory, sha256 } from '../../apps/host/build/tsc/experience-bundle.js';
+import { readExperienceDirectory } from '../../apps/host/build/tsc/experience-bundle.js';
+import { sha256 } from '@openpane/shell';
+import { createExperienceBundle } from '@openpane/shell/experience';
 import { experienceBundle, waitExperience as completed } from './experience-test-support.mjs';
 function experience(color, textCss = '') {
   return experienceBundle({ id: 'live-test', label: 'Live test', css: `[data-openpane-part="composer"] { border: 2px solid ${color}; }${textCss}`,

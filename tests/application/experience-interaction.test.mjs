@@ -281,7 +281,7 @@ for (const seat of ['main', 'child']) test(`${seat} retries a readability failur
 });
 
 test('late readability rejection concludes unreserved placement without changing an already rendered document', async t => {
-  const { createExperienceBundle } = await import('../../apps/host/build/tsc/experience-bundle.js');
+  const { createExperienceBundle } = await import('@openpane/shell/experience');
   const { randomUUID } = await import('node:crypto');
   const previous = globalThis.document; globalThis.document = new EventTarget();
   const directory = await mkdtemp(join(tmpdir(), 'late-placement-failure-')), store = new UiStore(join(directory, 'ui.sqlite'), 'host');

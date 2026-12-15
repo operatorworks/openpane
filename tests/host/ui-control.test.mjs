@@ -35,7 +35,7 @@ test('installed UI chunks include runtime CSS validation without importing host 
   assert.equal(targets.code, 0, targets.stderr); assert.ok(Array.isArray(JSON.parse(targets.stdout).items));
   const source = join(directory, 'source'); await mkdir(source);
   const { writeFile } = await import('node:fs/promises');
-  const { sha256 } = await import('../../apps/host/build/tsc/experience-bundle.js');
+  const { sha256 } = await import('@openpane/shell');
   const css = '[data-openpane-part="button"] { color: #123456; }';
   await writeFile(join(source, 'style.css'), css);
   await writeFile(join(source, 'experience.json'), JSON.stringify({ schemaVersion: 2, id: 'installed', label: 'Installed CLI', theme: { density: 'comfortable', mode: 'system', light: {}, dark: {} },
