@@ -68,12 +68,12 @@ Capability checks were previously spread across individual call sites. Resolved 
 | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Unit A: `window-runtime.ts`, `ui-connection.ts` and the a2ui/theme/store subtrees were only partly reviewed at the effort level used. | Audited in follow-up: fixed background `refreshCatalog()` `list`-capability guard in `window-runtime.ts` (`c2f0c518`) and publication scope checks in `DisplayClient.accept()` (`acd5c807`); no additional capability/SSR/disposal defects found in `ui-connection.ts`, `a2ui/`, `theme.tsx` or `store/`. |
 | Unit A: no targeted tests were run by the reviewer; its finding rests on static inspection.                                           | Resolved in `c2f0c518`: reproduced and covered with targeted regression tests in `tests/application/source-capability-gate.test.mjs`, plus full `npm run verify`.                            |
-| Unit C: Darwin behaviour of `drainKilledGroup` and `killOwnedGroup` was only read, not run (no macOS host).                           | Still open — deferred to platform qualification in O3a (requires macOS host).                                                                                                                |
-| Unit C: `apps/ios` (Metro resolution of `@openpane/react/theme`, prepare script inventories) was checked by reading only.             | Still open — deferred to O3a (iOS Metro/Hermes qualification).                                                                                                                               |
+| Unit C: Darwin behaviour of `drainKilledGroup` and `killOwnedGroup` was only read, not run (no macOS host).                           | O3a: 45 Linux/process tests pass, including 3 simulated-Darwin cases; actual Darwin runtime remains open (see O3a status below).                                                                                                                |
+| Unit C: `apps/ios` (Metro resolution of `@openpane/react/theme`, prepare script inventories) was checked by reading only.             | O3a: actual Metro production bundling/resolution checked on Linux; Hermes and simulator runtime remain open (see O3a status below).                                                                                                                               |
 | Unit C: reviewer ran `tests/host/ui-pup.test.mjs` on Linux at this head: 39 tests, 39 pass.                                           | Informational, not a gap (now 42 tests, 42 pass after adding guardian regression tests in `503915be`).                                                                                       |
 | Unit C: static checks with no finding (public export specifiers, one ServiceError class, single Zod realm).                           | Informational, not a gap.                                                                                                                                                                    |
 
-Tauri runtime checks remain deferred to O3a.
+Tauri runtime: see the O3a platform qualification status below.
 
 ## Suggested structural follow-up
 
@@ -97,7 +97,7 @@ The correctness review cap (3 rounds on this follow-up) is reached after pass 1c
 
 Verification at `9db56299`: full `npm run verify` exit 0, 5286 tests, 5266 passed, 0 failed, 20 pre-existing skips; packed-library proof run exit 0 with 4 screenshots; lead probes for the FIX5, FIX6 and FIX7 findings all show the fixed behavior; stylesheet isolation probes show host elements unstyled and OpenPane-owned elements styled.
 
-Still open, deferred to O3a platform qualification: Darwin drain runtime behaviour, iOS Metro/Hermes, Tauri runtime.
+O3a Linux checks and remaining Darwin, Hermes and Tauri runtime gates are recorded below.
 
 ### Maintainability pass 2 (reviewed at `c78e2224`)
 
@@ -130,4 +130,7 @@ These are structural or duplication findings from the maintainability pass. None
 | minor | Opus | `packages/react/src` | Identity and scope checks are repeated across layers on the standard path. |
 | minor | agy | `packages/react/src/application/continuation-session.ts` | `ContinuationOwner.connection` is declared but unused. |
 
-Still open, deferred to O3a platform qualification: Darwin drain runtime behaviour, iOS Metro/Hermes, Tauri runtime.
+## O3a platform qualification status
+
+See [O3a known issues](o3a-known-issues.md#platform-qualification-still-open-needs-hardware-not-reachable-from-linux)
+for Linux results and the remaining Darwin, Hermes, Tauri and loader qualification gates.
