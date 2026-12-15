@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createServer } from 'node:http';
+import { SocketAddress } from 'node:net';
 import { once } from 'node:events';
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -31,8 +32,9 @@ test('real reference page fetches the signed closed module and inventory; check 
   });
   let browser;
   try {
-    server.listen(0, '127.0.0.1'); await once(server, 'listening');
-    const origin = `http://127.0.0.1:${server.address().port}`;
+    server.listen(0, new SocketAddress({ family: 'ipv4' }).address); await once(server, 'listening');
+    const address = server.address();
+    const origin = `http://${address.address}:${address.port}`;
     browser = await chromium.launch({ headless: true });
     const page = await browser.newPage();
     await page.goto(origin + '/browser.html');
