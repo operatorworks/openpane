@@ -1,5 +1,5 @@
 import { canonicalJson } from '@openpane/core';
-import { artifactHash, parseShellArtifact, sha256 } from '@openpane/shell';
+import { artifactHash, parseShellArtifact, sha256, verifyShellRelease } from '@openpane/shell';
 import { parseExperienceBundle } from '@openpane/shell/experience';
 import type { ShellServerOptions } from './contracts.js';
 import type { ShellProfileRow, ShellTransaction, ShellVerifiedCandidate } from './storage.js';
@@ -36,7 +36,8 @@ export async function validateStartupContent(tx: ShellTransaction, row: ShellPro
         } else if (hash === reference.shellArtifactHash) {
           if (content.kind !== 'executable') return false;
           const artifact = parseShellArtifact(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(content.bytes)));
-          if (artifactHash(artifact) !== hash || canonicalJson(content.dependencies) !== canonicalJson(artifact.assets.map(asset => asset.sha256))) return false;
+          const release = verifyShellRelease(content.release, options.releasePublicKey);
+          if (release.artifactHash !== hash || canonicalJson(release.artifact) !== canonicalJson(artifact) || artifactHash(artifact) !== hash || canonicalJson(content.dependencies) !== canonicalJson(artifact.assets.map(asset => asset.sha256))) return false;
         } else if (content.kind !== 'executable' || sha256(content.bytes) !== hash || content.dependencies.length !== 0) return false;
       } catch { return false; }
       for (const dependency of content.dependencies) if (typeof dependency !== 'string' || !await visit(dependency)) return false;

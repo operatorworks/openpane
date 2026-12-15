@@ -92,10 +92,15 @@ export async function select(tx: ShellTransaction, row: ShellProfileRow, options
   if (older.length) await updateDelivery(tx, updated, older.map(item => ({ ...item, participant: { ...item.participant,
     visual: item.participant.visual.kind === 'pending' ? { kind: 'superseded' as const } : item.participant.visual,
     placement: item.participant.placement.kind === 'pending' ? { kind: 'failed' as const, transitionId: item.participant.placement.transitionId, reason: 'Newer delivery superseded placement' } : item.participant.placement } })));
+  // Builtin has an unconditional retention root. Superseded reserved
+  // delivery pins carry no additional protection and must not accumulate.
+  if (reserved) for (const pin of await tx.pins.list(options.limits.pins + 65)) {
+    if (pin.kind === 'pending' && pin.owner.endsWith(':builtin')) await tx.pins.release(pin.owner, pin.hash);
+  }
   const pins = await tx.pins.list(options.limits.pins + 65);
   const owner = (documentId: string) => digest([documentId]) + ':' + (context.revision.experienceHash ?? 'builtin');
   const additionalPins = sessions.filter(session => !pins.some(pin => pin.owner === owner(session.documentId) && pin.hash === context.revision.shellArtifactHash)).length;
-  if (!reserved && pins.length + additionalPins > options.limits.pins) throw new ShellRefusal('limit', 'Delivery pin capacity reached');
+  if (pins.length + additionalPins > options.limits.pins + (reserved ? 64 : 0)) throw new ShellRefusal('limit', 'Delivery pin capacity reached');
   for (const session of sessions) await tx.pins.put({ owner: owner(session.documentId), hash: context.revision.shellArtifactHash,
     kind: 'pending', recoveryEpoch: revision.recoveryEpoch, generation: context.cursor.deliveryGeneration,
     dependencies: [context.revision.shellArtifactHash, ...(context.revision.experienceHash ? [context.revision.experienceHash] : [])], seenAt: options.clock.now() });

@@ -1,3 +1,4 @@
+import { SHELL_LIMITS } from '@openpane/shell';
 import type { ShellPruneRequest, ShellServerOptions, ShellOperationResult } from './contracts.js';
 import type { ShellProfileRow, ShellTransaction } from './storage.js';
 import { ShellRefusal, ShellUnavailable } from './errors.js';
@@ -24,7 +25,7 @@ export async function prune(tx: ShellTransaction, row: ShellProfileRow, options:
   const queue = [...protectedHashes];
   let damagedProtectedRoot = false;
   for (let index = 0; index < queue.length; index++) {
-    if (queue.length > options.limits.contents + options.limits.pins) throw new ShellRefusal('limit', 'Dependency graph exceeds limit');
+    if (queue.length > options.limits.contents + options.limits.pins + SHELL_LIMITS.assets + 1) throw new ShellRefusal('limit', 'Dependency graph exceeds limit');
     let content;
     try { content = await tx.content.get(queue[index]!); }
     catch (error) {
@@ -34,8 +35,8 @@ export async function prune(tx: ShellTransaction, row: ShellProfileRow, options:
     }
     for (const hash of content?.dependencies ?? []) if (!protectedHashes.has(hash)) { protectedHashes.add(hash); queue.push(hash); }
   }
-  const candidates = await tx.content.listUnreferenced([], options.limits.contents + 1);
-  if (candidates.length > options.limits.contents) throw new ShellRefusal('limit', 'Content enumeration exceeds limit');
+  const candidates = await tx.content.listUnreferenced([], options.limits.contents + SHELL_LIMITS.assets + 2);
+  if (candidates.length > options.limits.contents + SHELL_LIMITS.assets + 1) throw new ShellRefusal('limit', 'Content enumeration exceeds limit');
   const removed = damagedProtectedRoot ? [] : candidates.filter(content => content.kind === 'experience').slice(request.keep).filter(content => !protectedHashes.has(content.hash)).map(content => content.hash);
   const result: ShellOperationResult = { receipt: { identity: request.identity, sequence: row.context.revision.sequence, outcome: { kind: 'committed' } }, requestDigest, context: row.context, delivery: null, action: null, removed };
   const reservedBytes = bytes(result);
