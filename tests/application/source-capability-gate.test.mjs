@@ -746,3 +746,74 @@ test('open restores inline placement when admission is revoked while the destina
   f.capabilities.open = { kind: 'available', value: true };
   assert.equal((await f.app.open(target)).kind, 'inline');
 });
+
+for (const acquired of [false, true]) for (const previousRoute of [null, scope]) test(`open revoked during catalog navigation restores ${previousRoute ? 'previous' : 'empty'} route and ${acquired ? 'acquired' : 'owned'} placement`, async t => {
+  const entered = deferred(), release = deferred(), target = { ...scope, conversationId: 'target' };
+  const f = mutableFixture({ placement: { async acquire(request, owner) {
+    return acquired && request.scope.conversationId === 'target'
+      ? { kind: 'inline', view: { kind: 'acquired', storage: await f.storage.reopen('destination', () => {}) } }
+      : { kind: 'inline', view: { kind: 'owned', viewId: owner.storage.viewId } };
+  } } });
+  t.after(async () => { release.resolve(); await f.app.dispose(); });
+  f.storage.catalogViewId = 'original-view';
+  f.views.set('original-view/host', { ...empty(), route: previousRoute });
+  await f.app.start();
+  const calls = [];
+  f.behavior.continuation = async input => { calls.push(input.scope); return { predecessor: null, carried: null, closure: null, successor: null }; };
+  f.behavior.observation = async input => { calls.push(input.scope); return { kind: 'not-applicable' }; };
+  f.behavior.navigation = async (_host, selected) => { if (selected.conversationId === 'target') { entered.resolve(); await release.promise; } };
+  const opening = f.app.open(target); await entered.promise;
+  const callsBeforeRefusal = calls.length;
+  f.capabilities.open = { kind: 'denied', reason: 'Opening denied' }; release.resolve();
+  assert.deepEqual(await opening, { kind: 'refused', reason: 'Opening denied' });
+  assert.deepEqual(f.views.get('original-view/host').route, previousRoute);
+  assert.deepEqual(f.app.getSnapshot().saved.route, previousRoute);
+  assert.deepEqual(f.app.getSnapshot().active?.scope ?? null, acquired ? null : previousRoute);
+  assert.equal(f.views.get('destination/host')?.route ?? null, null);
+  assert.equal(f.feeds.filter(feed => feed.scope.conversationId === 'target').length, 0);
+  assert.equal(calls.slice(callsBeforeRefusal).filter(selected => selected.conversationId === 'target').length, 0);
+  f.capabilities.open = { kind: 'available', value: true };
+  assert.equal((await f.app.open(target)).kind, 'inline');
+});
+
+for (const captured of [false, true]) test(`disposal drains ${captured ? 'captured' : 'plain'} pre-dispatch cancellation cleanup after submitting publication`, async t => {
+  const cleanup = deferred(), release = deferred(), f = gateFixture();
+  const offer = { platform: 'desktop', tools: [{ activationId: 'original', definition: { name: 'fixture__echo', description: 'Original' } }] };
+  let saved, closed = false, disposed = false, disposing, notifications = 0;
+  const store = createConversationStore({ scope, port: f.gate.openPort(scope, f.call.signal), projection: transcriptProjection,
+    drafts: { load: async () => null, loadImage: async () => null, save: async next => {
+      assert.equal(closed, false);
+      if (saved?.outbox.length && !next.outbox.length) { cleanup.resolve(); await release.promise; }
+      saved = next;
+    } }, createCommandId: () => 'command',
+    frontend: captured ? { capture: () => ({ ownerId: 'owner', offer, commit: () => true, release() {} }), canRetry: () => true,
+      rejected: id => store.frontendJournal.unavailable(id) } : undefined });
+  t.after(async () => { release.resolve(); await store.dispose(); });
+  await store.ready;
+  store.subscribe(() => {
+    if (++notifications !== 2) return;
+    f.call.abort();
+    queueMicrotask(() => { disposing = store.dispose().then(() => { disposed = true; closed = true; }); });
+  });
+  const rejected = assert.rejects(store.send('Message'), { name: 'AbortError' });
+  await cleanup.promise; await turn();
+  assert.equal(f.submissions(), 0);
+  assert.equal(disposed, false);
+  assert.equal(saved.outbox.length, 1);
+  release.resolve(); await rejected; await disposing;
+  assert.equal(disposed, true); assert.deepEqual(saved.outbox, []);
+  if (captured) assert.equal(saved.frontendSends[0].state, 'unavailable-pending');
+});
+
+for (const api of ['adapter', 'session']) for (const prior of [false, true]) for (const mismatch of ['scope', 'command', 'none']) test(`${api} ${prior ? 'prior' : 'direct'} display action validates receipt ${mismatch}`, async () => {
+  const requestId = 'current-request', priorId = 'prior-request';
+  const receipt = { scope: mismatch === 'scope' ? { ...scope, conversationId: 'another-chat' } : scope,
+    clientCommandId: mismatch === 'command' ? 'foreign-command' : `a2ui:${prior ? priorId : requestId}`, state: { kind: 'completed' } };
+  const result = { kind: 'receipt', receipt }, value = prior ? { kind: 'prior', requestId: priorId, result } : result;
+  const source = createConversationSource({ connection: { a2uiAction: async () => value }, authority: { id: 'fixture' }, capabilities: allAvailable(), readDisplay: async () => [] });
+  const action = api === 'adapter'
+    ? source.displayAction({ scope, authority: source.authority }, { requestId }, new AbortController().signal)
+    : source.session(source.authority).a2uiAction({ scope, requestId });
+  if (mismatch !== 'none') await assert.rejects(action, /Receipt identity mismatch/);
+  else assert.deepEqual(await action, api === 'adapter' ? { kind: 'available', value } : value);
+});

@@ -109,7 +109,7 @@ export interface ConversationStore<P> {
 }
 export interface StoreOptions<E, P> {
   readonly scope: ConversationScope;
-  readonly port: ConversationPort<E, P> & Partial<Pick<ConversationSourcePort, 'admit'>>;
+  readonly port: ConversationPort<E, P> & Partial<Pick<ConversationSourcePort, 'admit' | 'dispatch'>>;
   readonly projection: Projection<E, P>;
   readonly drafts: DraftStoragePort;
   readonly createCommandId: () => string;

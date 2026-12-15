@@ -814,7 +814,22 @@ export function createApplicationController(deps: {
       requireHost(owner);
       const store = borrow.store;
       owner.gate.require('open');
+      const catalog = persistNavigation ? owner.catalog?.storage : null;
+      const navigation = owner.navigation;
+      const writesNavigation = catalog?.saveNavigation && !(navigation?.storage === catalog && sameScope(navigation.scope, scope));
+      const previousRoute = writesNavigation ? (navigation?.storage === catalog ? navigation.scope : (await current(owner, catalog.readView(scope.hostId))).route) : null;
       if (persistNavigation) await saveNavigation(owner, scope);
+      try { owner.gate.require('open'); }
+      catch (cause) {
+        if (cause instanceof ConversationUnavailable && cause.feature === 'open' && catalog && owner.navigation !== navigation) {
+          try {
+            const saved = await current(owner, catalog.readView(scope.hostId));
+            await current(owner, catalog.saveView(scope.hostId, { ...saved, route: previousRoute }));
+            owner.navigation = previousRoute ? { storage: catalog, scope: previousRoute } : null;
+          } catch (restoration) { failStorage(owner, catalog, restoration); throw restoration; }
+        }
+        throw cause;
+      }
       const previous = owner.activeOwner;
       if (previous?.target.store === store) {
         const active: OpenConversation = { ...previous.target, agent };

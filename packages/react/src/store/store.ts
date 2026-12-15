@@ -204,8 +204,9 @@ export function createConversationStore<E, P>(options: StoreOptions<E, P>): Conv
       if (entry.command.version === 2 && !options.frontend?.canRetry(entry.command)) throw new Error('Original captured tools are unavailable. Release or reconnect before continuing.');
       requireOpen();
       dispatched = true;
-      prepared();
-      const result = await port.submit(entry.command).catch(error => {
+      const pending = port.dispatch ? port.dispatch(entry.command, prepared) : port.submit(entry.command);
+      if (!port.dispatch) prepared();
+      const result = await pending.catch(error => {
         if (error instanceof CommandNotDispatched) {
           dispatched = false;
           if (error.originalError !== undefined) { cancelledBeforeDispatch = true; throw error.originalError; }

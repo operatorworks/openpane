@@ -24,6 +24,8 @@ export class CommandNotDispatched extends ConversationUnavailable {
 export interface ConversationSourcePort extends ConversationPort<TranscriptEvent, Transcript> {
   /** Local admission before the one store creates an outbox/capture entry. */
   admit(body: CommandBody): void;
+  /** Reports the backend dispatch boundary; refusal leaves the preparation owned by the caller. */
+  dispatch?(command: ClientCommand, dispatched: () => void): Promise<SubmitResult>;
 }
 export type CommandFor<K extends CommandBody['kind']> = ClientCommand & { readonly body: Extract<CommandBody, { readonly kind: K }> };
 export interface ConversationPage { readonly entries: readonly ConversationCatalogEntry[]; readonly after: string | null }
@@ -59,6 +61,11 @@ function checkSignal(signal: CancellationSignal): void { if (signal.aborted) thr
 function validateReceipt(receipt: Receipt | null, scope: ConversationScope, id: string): Receipt | null {
   if (receipt && (!sameScope(receipt.scope, scope) || receipt.clientCommandId !== id)) throw new Error('Receipt identity mismatch');
   return receipt;
+}
+function validateDisplayAction(value: A2uiActionResult, scope: ConversationScope, requestId: string): A2uiActionResult {
+  const submitted = value.kind === 'prior' ? value.result : value;
+  if (submitted.kind === 'receipt') validateReceipt(submitted.receipt, scope, a2uiCommandId(value.kind === 'prior' ? value.requestId : requestId));
+  return value;
 }
 function validateDisplayPublications(publications: readonly DisplayPublication[], scope: ConversationScope): readonly DisplayPublication[] {
   if (publications.some(publication => !sameScope(publication.scope, scope))) throw new Error('Display scope mismatch');
@@ -146,22 +153,26 @@ export function createSourceSessionGate(source: ConversationSource, options: {
       checkState(feature ? [feature] : [], signal);
       port.admit?.(body);
     };
+    async function dispatch(command: ClientCommand, dispatched: () => void = () => {}): Promise<SubmitResult> {
+      if (!sameScope(command.scope, scope)) throw new Error('Command scope mismatch');
+      const feature = commandFeature(command.body.kind);
+      try { checkState(feature ? [feature] : [], signal); }
+      catch (error) {
+        if (error instanceof ConversationUnavailable) throw new CommandNotDispatched(error.feature, error.message);
+        throw new CommandNotDispatched(feature ?? 'send', error instanceof Error ? error.message : 'Command cancelled', error);
+      }
+      // Once dispatched, cancellation cannot hide the admitted command outcome.
+      const pending = port.submit(command);
+      dispatched();
+      const result = await pending;
+      if (result.kind === 'receipt') validateReceipt(result.receipt, scope, command.clientCommandId);
+      return result;
+    }
     return {
       scope,
       admit,
-      submit: async command => {
-        if (!sameScope(command.scope, scope)) throw new Error('Command scope mismatch');
-        const feature = commandFeature(command.body.kind);
-        try { checkState(feature ? [feature] : [], signal); }
-        catch (error) {
-          if (error instanceof ConversationUnavailable) throw new CommandNotDispatched(error.feature, error.message);
-          throw new CommandNotDispatched(feature ?? 'send', error instanceof Error ? error.message : 'Command cancelled', error);
-        }
-        // Once dispatched, cancellation cannot hide the admitted command outcome.
-        const result = await port.submit(command);
-        if (result.kind === 'receipt') validateReceipt(result.receipt, scope, command.clientCommandId);
-        return result;
-      },
+      submit: command => dispatch(command),
+      dispatch,
       receipt: id => gateAsync(['status'], async () => validateReceipt(await port.receipt(id), scope, id), { signal, abortable: true }),
       watch: (request, receive) => {
         checkState(['observe'], signal);
@@ -220,11 +231,7 @@ export function createSourceSessionGate(source: ConversationSource, options: {
     return gateAsync(['displayAction'], async () => {
       const result = await source.displayAction({ scope, authority: source.authority }, action, activeSignal);
       if (result.kind !== 'available') throw new ConversationUnavailable('displayAction', result.reason);
-      const value = result.value;
-      const submitted = value.kind === 'prior' ? value.result : value;
-      const requestId = value.kind === 'prior' ? value.requestId : action.requestId;
-      if (submitted.kind === 'receipt') validateReceipt(submitted.receipt, scope, a2uiCommandId(requestId));
-      return value;
+      return validateDisplayAction(result.value, scope, action.requestId);
     }, { signal: activeSignal, abortable: true });
   }
   async function readTranscriptSnapshot(expectedScope: ConversationScope, signal?: CancellationSignal): Promise<Transcript> {
@@ -460,7 +467,7 @@ export function createConversationSource(input: {
   }
   async function displayAction(target: ConversationTarget, action: Omit<A2uiActionRequest, 'scope'>, signal: CancellationSignal): Promise<CapabilityResult<A2uiActionResult>> {
     check(target, signal); const request = { ...action, scope: Object.freeze(parseScope(target.scope)) };
-    return enabledAsync('displayAction', () => wait(signal, () => connection.a2uiAction(request)));
+    return enabledAsync('displayAction', () => wait(signal, async () => validateDisplayAction(await connection.a2uiAction(request), request.scope, request.requestId)));
   }
   return {
     authority, capabilities,
