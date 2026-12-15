@@ -73,6 +73,7 @@ for (const strict of [false, true]) for (const missingStylesheet of [false, true
 });
 
 test('Restore failures stay visible through rendering and only the latest attempt can update them', async t => {
+  const recoveryState = signedUiFixture().snapshot({ version:1,change:1,selection:{revision:1,deliveryGeneration:1,selected:{kind:'builtin'},previousHealthy:{kind:'builtin'}},bundle:null,envelope:null,transitions:[],fault:null,display:null });
   const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
     import React from 'react'; import { createRoot } from 'react-dom/client';
     import {ExperienceScope} from './tests/application/reference-application.jsx';
@@ -80,7 +81,7 @@ test('Restore failures stay visible through rendering and only the latest attemp
     let snapshot = {deliveryContext:null,state:null,diagnostic:null,localBuiltin:true,confirmedGeneration:null,displayView:{kind:'none'}};
     const listeners = new Set(); globalThis.calls = 0;
     const connection = {getSnapshot:()=>snapshot,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},start(){},close(){},selectScope(){},refreshDisplay(){},async restore(){const call=++globalThis.calls;if(call===4) await new Promise((_resolve,reject)=>{globalThis.release=()=>reject(new Error('Late attempt 4'));});if(call<=2)throw new Error('Restore failed attempt '+call);},async rendered(){},async failed(){}};
-    globalThis.publish = () => {snapshot = {...snapshot,state:{version:1,change:1,selection:{revision:1,deliveryGeneration:1,selected:{kind:'builtin'},previousHealthy:{kind:'builtin'}},bundle:null,envelope:null,transitions:[],fault:null,display:null}};for(const fn of listeners)fn();};
+    globalThis.publish = () => {snapshot = {...snapshot,state:${JSON.stringify(recoveryState)}};for(const fn of listeners)fn();};
     function Actions(){const actions=useUiActions();return <button onClick={()=>void actions.restore()}>Restore through context</button>;}
     createRoot(document.getElementById('root')).render(<ExperienceScope connection={connection}><button data-openpane-essential="new-chat">New chat</button><Actions/></ExperienceScope>);
   ` }, bundle: true, write: false, outfile: 'restore-failure.js', jsx: 'automatic' });

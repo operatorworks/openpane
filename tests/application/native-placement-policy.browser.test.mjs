@@ -9,7 +9,7 @@ test('a new unconfirmed delivery cannot place an ordinary creation with the prev
     const presentation = chats => ({ chats, chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } });
     const delivered = async (generation, chats) => (await globalThis.signedFixtureState({ selection: { deliveryGeneration: generation, revision: generation, selected: { kind: 'bundle', digest: 'a'.repeat(64) } }, bundle: { digest: 'a'.repeat(64), manifest: { presentation: presentation(chats) } }, transitions: [] }));
     let ui = { state: (await delivered(1, 'separate')), localBuiltin: false, deliveryContext: globalThis.windowContext('main-context'), confirmedGeneration: 1,
-      validatedVisual: { kind: 'delivery', context: globalThis.windowContext('main-context'), generation: 1, revision: 1, digest: 'a'.repeat(64) } };
+      validatedVisual: { kind: 'delivery', recoveryEpoch: 1, shellArtifactHash: 'a'.repeat(64), context: globalThis.windowContext('main-context'), generation: 1, revision: 1, digest: 'a'.repeat(64) } };
     runtime.ui.getSnapshot = () => ui; runtime.recoveryWake = async () => {}; runtime.drive = async () => {};
     runtime.controller.getSnapshot = () => ({ host: { kind: 'ready', metadata: { hostId: 'host' } }, active: null, lastPlacement: null });
     runtime.port.request = async command => {
@@ -1015,12 +1015,12 @@ test('catalog navigation cancels an older appearance handoff before it can reope
     const prior = { hostId: 'host', conversationId: 'old-policy-target' }, selected = { hostId: 'host', conversationId: 'catalog-selection' }, opens = [];
     const digest = 'a'.repeat(64), presentation = { chats: 'separate', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } };
     const state = await globalThis.signedFixtureState({ selection: { deliveryGeneration: 1, revision: 1, selected: { kind: 'bundle', digest } }, bundle: { digest, manifest: { presentation } }, transitions: [{ slot: { target: { scope: prior } } }] });
-    const ui = { getSnapshot: () => ({ state, localBuiltin: false, deliveryContext: globalThis.windowContext('main-context'), confirmedGeneration: 1, validatedVisual: { kind: 'delivery', context: globalThis.windowContext('main-context'), generation: 1, revision: 1, digest } }) };
+    const ui = { getSnapshot: () => ({ state, localBuiltin: false, deliveryContext: globalThis.windowContext('main-context'), confirmedGeneration: 1, validatedVisual: { kind: 'delivery', recoveryEpoch: 1, shellArtifactHash: 'a'.repeat(64), context: globalThis.windowContext('main-context'), generation: 1, revision: 1, digest } }) };
     const port = { async request(command) { if (command.kind === 'pending-intents') return []; throw new Error(command.kind); } };
     const pending = { kind: 'pending', scope: prior, reason: 'Old chat opening' }, latest = { kind: 'inline', scope: selected };
     const coordinator = new globalThis.WindowCoordinator(null);
     const main = Object.assign(new globalThis.WindowRuntime({ role: 'main', version: 1, label: 'main', brokerInstance: 'broker', documentIncarnation: 'main', viewId: 'catalog', reservation: null, liveRelay: true }), { context: { role: 'main', liveRelay: true }, port, coordinator, ui, processing: true, closed: false, catalogDirty: false, recoveryDirty: false,
-      policyScope: prior, policyAppliedScope: prior, policyDelivery: JSON.stringify([globalThis.windowContext('main-context'), 1, 1, digest]), lastPlacement: pending, snapshot: { placementNotice: null }, listeners: new Set(),
+      policyScope: prior, policyAppliedScope: prior, policyDelivery: JSON.stringify([globalThis.windowContext('main-context'), 1, 'a'.repeat(64), 1, 1, digest]), lastPlacement: pending, snapshot: { placementNotice: null }, listeners: new Set(),
       controller: { getSnapshot: () => ({ busy: false, host: { kind: 'ready', metadata: { hostId: 'host' } }, active: null, saved: { pendingCreation: null }, lastPlacement: latest }), pendingPlacements: () => [],
         async openReserved(scope) { opens.push(scope); return { kind: 'detached', scope, label: 'unwanted-reopen' }; }, async refreshCatalog() {} }
     });
@@ -1147,7 +1147,7 @@ test('confirming a separate appearance still attempts its retained source after 
     const digest = 'a'.repeat(64), transition = { envelope: { requestId: '1:appearance', deliveryGeneration: 2, selectionRevision: 2, digest }, slot: { transitionId: 'appearance-slot', target: null } };
     const state = await globalThis.signedFixtureState({ selection: { deliveryGeneration: 2, revision: 2, selected: { kind: 'bundle', digest } }, bundle: { digest, manifest: { presentation: { chats: 'separate', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } } } }, transitions: [transition] });
     let confirmed = false; const failed = [], idled = [], ui = Object.create(globalThis.UiConnection.prototype);
-    ui.getSnapshot = () => ({ state, localBuiltin: false, deliveryContext: globalThis.windowContext('main-context'), confirmedGeneration: confirmed ? 2 : 1, validatedVisual: { kind: 'delivery', context: globalThis.windowContext('main-context'), generation: 2, revision: 2, digest } });
+    ui.getSnapshot = () => ({ state, localBuiltin: false, deliveryContext: globalThis.windowContext('main-context'), confirmedGeneration: confirmed ? 2 : 1, validatedVisual: { kind: 'delivery', recoveryEpoch: 1, shellArtifactHash: 'a'.repeat(64), context: globalThis.windowContext('main-context'), generation: 2, revision: 2, digest } });
     ui.failPlacement = async (item, reason) => { failed.push({ transition: item.slot.transitionId, reason }); };
     ui.idlePlacement = async item => { idled.push(item.slot.transitionId); };
     const runtime = Object.assign(new globalThis.WindowRuntime({ role: 'main', version: 1, label: 'main', brokerInstance: 'broker', documentIncarnation: 'main', viewId: 'catalog', reservation: null, liveRelay: true }), { controller: f.app, coordinator, port, ui, processing: true });
@@ -1688,8 +1688,8 @@ test('settling failed opening A preserves the confirmed policy placement of reta
     const original = f.app.getSnapshot().active; await original.store.setDraft('Retained B exact draft');
     coordinator.setPresentation({ chats: 'separate', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } });
     await f.app.createReserved(a, 'default'); const pending = f.app.getSnapshot().lastPlacement;
-    const digest = 'a'.repeat(64), delivery = JSON.stringify([globalThis.windowContext('main-context'), 2, 2, digest]);
-    const ui = { getSnapshot: () => ({ state: { selection: { deliveryGeneration: 2, revision: 2, selected: { kind: 'bundle', digest } }, bundle: { digest }, transitions: [] }, localBuiltin: false, deliveryContext: globalThis.windowContext('main-context'), confirmedGeneration: 2, validatedVisual: { kind: 'delivery', context: globalThis.windowContext('main-context'), generation: 2, revision: 2, digest } }) };
+    const digest = 'a'.repeat(64), delivery = JSON.stringify([globalThis.windowContext('main-context'), 1, 'a'.repeat(64), 2, 2, digest]);
+    const ui = { getSnapshot: () => ({ state: { context: { revision: { recoveryEpoch: 1, shellArtifactHash: 'a'.repeat(64) } }, selection: { deliveryGeneration: 2, revision: 2, selected: { kind: 'bundle', digest } }, bundle: { digest }, transitions: [] }, localBuiltin: false, deliveryContext: globalThis.windowContext('main-context'), confirmedGeneration: 2, validatedVisual: { kind: 'delivery', recoveryEpoch: 1, shellArtifactHash: 'a'.repeat(64), context: globalThis.windowContext('main-context'), generation: 2, revision: 2, digest } }) };
     const runtime = Object.assign(Object.create(globalThis.WindowRuntime.prototype), { context: { role: 'main' }, controller: f.app, coordinator, port, ui, policyScope: b, policyDelivery: delivery, policyAppliedScope: null,
       processing: false, closed: false, recoveryDirty: true, catalogDirty: false, carryRecoveryAfter: null, carrySettlementAfter: null, listeners: new Set(), snapshot: { placementNotice: null } });
     try { failed = true; await runtime.drive(); return { pending: pending.kind, bLookups, latest: f.app.getSnapshot().lastPlacement, draft: original.store.getSnapshot().draft, sameActive: f.app.getSnapshot().active === original, created: f.created.length, sent: f.submitted.length }; }
