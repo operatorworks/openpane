@@ -82,3 +82,19 @@ Implemented in `c2f0c518`, `acd5c807`, `503915be` and `de7f832d`.
 ## Verification at the shipped head
 
 Full `npm run verify` at `49bdc806`: 5225 tests, 5205 passed, 0 failed, 20 pre-existing skips; packed consumer checks passed; A2UI screenshots matched.
+
+## Follow-up branch: fix/openpane-o2b-known-issues
+
+This branch resolves the accepted issues above. After the follow-up implementation, correctness reviews ran on it, followed by fix rounds:
+
+| Round | Reviewed commit | Findings | Outcome |
+| ----- | --------------- | -------- | ------- |
+| Follow-up pass 1 (correctness) | `7f7c2471` | important and minor findings, including a proof-screenshot locator regression and gate cancellation gaps | fixed (FIX5, `15f61cff`) |
+| Follow-up pass 1b (correctness) | `15f61cff` | 6 real defects (creation recovery record loss, saved draft recovery, install after revoked open, send denied during outbox write, successor notice choices, remaining unscoped stylesheet selectors) | fixed (FIX6, `40cf827c`) |
+| Follow-up pass 1c (correctness, final) | `40cf827c` | 5 important: install activates after open is revoked during placement; refused continuation start keeps draft-carry consent; disposal during a fresh outbox write leaves an undispatched command; refused creation leaves catalog navigation on the uncreated conversation; foreign display action receipt returned | fixed (FIX7, `9db56299`), each with regression tests |
+
+The correctness review cap (3 rounds on this follow-up) is reached after pass 1c. No further correctness rounds are planned.
+
+Verification at `9db56299`: full `npm run verify` exit 0, 5286 tests, 5266 passed, 0 failed, 20 pre-existing skips; packed-library proof run exit 0 with 4 screenshots; lead probes for the FIX5, FIX6 and FIX7 findings all show the fixed behavior; stylesheet isolation probes show host elements unstyled and OpenPane-owned elements styled.
+
+Still open, deferred to O3a platform qualification: Darwin drain runtime behaviour, iOS Metro/Hermes, Tauri runtime.
