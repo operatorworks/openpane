@@ -10,6 +10,7 @@ import { ShellRefusal, ShellUnavailable } from './errors.js';
 import { digest, identity, next, requestFence, sameProfile, verifyCandidate } from './requests.js';
 import { replay, saveContent, select, signedContext } from './selection.js';
 import { acknowledge, fence, livePresence, matchingContext, participantDocument, placement, presenceLifetime, resolvesPlacement, updateDelivery } from './delivery.js';
+import { validateStartupContent } from './content-recovery.js';
 import { prune } from './retention.js';
 import { publish } from './display/service.js';
 import { readPage } from './display/pages.js';
@@ -82,6 +83,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
   if (await options.recoveryAdmission.pending(options.profile)) await reconcileRecovery(options.profile);
   // No transient document from a previous process can supply current paint.
   await write(options.profile, 'startup', async (tx, row) => {
+    row = await validateStartupContent(tx, row, builtin, options);
     const presence = await tx.presence.list(options.limits.presence + 1);
     if (presence.length > options.limits.presence) throw new ShellRefusal('limit', 'Presence capacity exceeded');
     for (const item of presence) await tx.presence.depart(item.documentId, item.incarnation);
@@ -106,7 +108,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
       const rows = await tx.deliveries.list(row.context.revision.recoveryEpoch, row.context.cursor.deliveryGeneration);
       if (rows.length > 64) throw new ShellRefusal('limit', 'Delivery enumeration exceeded');
       const operations = await Promise.all([...new Set(rows.map(item => item.operationId))].map(id => tx.operations.get(row.context.revision.recoveryEpoch, id)));
-      return { context: row.context, requestEpoch: row.requestEpoch, builtinRecoveryGeneration: row.builtinRecoveryGeneration,
+      return { fault: row.fault ?? null, context: row.context, requestEpoch: row.requestEpoch, builtinRecoveryGeneration: row.builtinRecoveryGeneration,
         previousHealthy: row.previousHealthy, deliveries: operations.flatMap(operation => operation?.result.delivery ? [operation.result.delivery] : []) };
     }),
     context: profile => read(profile, 'context', async (_tx, row) => row.context),

@@ -4,7 +4,7 @@ import { revisionSigningBytes, verifyUiRevision } from '@openpane/shell';
 import type { ShellContext } from '@openpane/shell';
 import type { ShellOperationResult, ShellServerOptions } from './contracts.js';
 import type { ShellProfileRow, ShellSnapshot, ShellTransaction, ShellVerifiedCandidate } from './storage.js';
-import { ShellRefusal } from './errors.js';
+import { ShellRefusal, ShellUnavailable } from './errors.js';
 import { bytes, digest, next, requestFence } from './requests.js';
 import { fence, livePresence, receiptStatus, updateDelivery } from './delivery.js';
 import { randomUUID } from 'node:crypto';
@@ -35,7 +35,12 @@ export function signedContext(options: ShellServerOptions, epoch: number, sequen
 export async function saveContent(tx: ShellTransaction, candidate: ShellVerifiedCandidate, options: ShellServerOptions, reserved: boolean): Promise<void> {
   let usage = await tx.content.usage();
   for (const content of candidate.contents) {
-    const previous = await tx.content.get(content.hash);
+    let previous;
+    try { previous = await tx.content.get(content.hash); }
+    catch (error) {
+      if (!(error instanceof SyntaxError || error instanceof ShellUnavailable && /Stored content bytes/.test(error.message))) throw error;
+      previous = null;
+    }
     if (previous && (previous.kind !== content.kind || canonicalJson(previous.dependencies) !== canonicalJson(content.dependencies))) throw new ShellRefusal('conflict', 'Content identity changed');
     const entries = usage.entries + (previous ? 0 : 1), bytes = usage.bytes - (previous?.bytes.byteLength ?? 0) + content.bytes.byteLength;
     if (!reserved && (entries > options.limits.contents || bytes > options.limits.contentBytes)) throw new ShellRefusal('limit', 'Content capacity reached; prune unreferenced experiences');
@@ -81,7 +86,7 @@ export async function select(tx: ShellTransaction, row: ShellProfileRow, options
   const result: ShellOperationResult = { receipt: { identity, sequence: context.revision.sequence, outcome: { kind: receiptStatus(delivery) === 'pending' ? 'pending' : 'committed' } }, requestDigest, context, delivery, action: null, removed: [] };
   const reservedBytes = bytes(result) + participants.reduce((total, participant) => total + (participant.slot.kind === 'transition' ? 16384 : 4096), 0);
   if (!reserved) await capacity(tx, options, reservedBytes);
-  const updated = { ...row, context, previousHealthy: row.healthy, builtinRecoveryGeneration: reserved ? next(row.builtinRecoveryGeneration) : row.builtinRecoveryGeneration };
+  const updated = { ...row, fault: kind === 'refresh' ? row.fault ?? null : null, context, previousHealthy: row.healthy, builtinRecoveryGeneration: reserved ? next(row.builtinRecoveryGeneration) : row.builtinRecoveryGeneration };
   if (!await tx.profile.compareAndSet(fence(row), updated)) throw new ShellRefusal('conflict', 'Selection changed');
   const older = await tx.deliveries.list(revision.recoveryEpoch, previous.cursor.deliveryGeneration);
   if (older.length) await updateDelivery(tx, updated, older.map(item => ({ ...item, participant: { ...item.participant,

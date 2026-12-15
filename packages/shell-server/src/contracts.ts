@@ -50,6 +50,7 @@ export interface ShellConversationPort {
   submit(command: ClientCommand, admission: { readonly withAdmission: <T>(admit: () => T) => Promise<T> }): Promise<SubmitResult>;
 }
 export interface ShellUiState {
+  readonly fault: string | null;
   readonly context: ShellContext;
   readonly requestEpoch: number;
   readonly builtinRecoveryGeneration: number;

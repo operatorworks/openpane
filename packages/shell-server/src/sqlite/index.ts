@@ -91,7 +91,7 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
           if (expected === null ? prior !== null : prior === null || expected.recoveryEpoch !== prior.context.revision.recoveryEpoch || expected.sequence !== prior.context.revision.sequence || expected.deliveryGeneration !== prior.context.cursor.deliveryGeneration) return false;
           await put('shell_profiles', 'head', row); return true;
         } },
-        content: { get: hash => get('shell_content', hash), async usage() { const rows = await list('shell_content'); return { entries: rows.length, bytes: rows.reduce((sum, row) => sum + row.bytes.length, 0) }; },
+        content: { get: hash => get('shell_content', hash), async usage() { const row = db.prepare('SELECT COUNT(*) AS entries, COALESCE(SUM(bytes),0) AS bytes FROM shell_content WHERE profile=?').get(key)!; return { entries: Number(row.entries), bytes: Number(row.bytes) }; },
           async listUnreferenced(protectedHashes, limit) { return (await list('shell_content')).filter(row => !protectedHashes.includes(row.hash)).sort((a, b) => b.createdAt - a.createdAt || a.hash.localeCompare(b.hash)).slice(0, limit); },
           putVerified: row => put('shell_content', row.hash, row), remove: hash => remove('shell_content', hash) },
         operations: { get: (epoch, id) => get('shell_operations', canonicalJson([epoch, id])),

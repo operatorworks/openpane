@@ -13,6 +13,7 @@ export interface ShellProfileRow {
   readonly retentionFloor: number;
   readonly previousHealthy: { readonly shellArtifactHash: string; readonly experienceHash: string | null };
   readonly healthy: { readonly shellArtifactHash: string; readonly experienceHash: string | null };
+  readonly fault?: string | null;
   readonly completedRecovery: { readonly restoreId: string; readonly targetSnapshotDigest: string } | null;
 }
 export interface ShellContentRow {

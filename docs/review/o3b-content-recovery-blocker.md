@@ -1,6 +1,6 @@
 # O3b stop: selected-content startup recovery was not extracted
 
-Status: reproduced; S4 is partial and must not be accepted.
+Status: maintainer decision implemented for startup content recovery; caller and package gates remain separate.
 Owner: OpenPane maintainer.
 Condition: **false source assertion** in startup source parity.
 
@@ -86,3 +86,30 @@ remaining direct callers and native/host fixture migrations before deleting the
 old test-only embedded files. The final private continuation report records the
 verifier exit and absence of an aggregate test count when this earlier gate
 fails.
+
+## Maintainer decision and startup resolution
+
+Preserve `UiStore.validateSelection` behavior. Under the same authority admission
+and SQL transaction as startup departure, the extracted owner validates selected,
+healthy and previous-healthy content and their bounded dependency closures.
+Missing, invalid or unsupported selected content selects the installed signed
+builtin at the next sequence, delivery generation and outbox position. The
+recovery epoch, profile, request epoch, display publications and retained effect
+admissions do not change. Unavailable fallback references normalize independently;
+a valid selected context keeps its counters. The persistent profile fault is
+projected by both service state and facade context/snapshot. A subsequent verified
+selection clears it; refresh and ordinary restart retain it.
+
+The fallback and its notice commit atomically. Repeated restarts do not advance
+again. Signing, profile, outbox and commit failures leave the original state and
+retry the same single fallback. No signature repair, schema overwrite, authority
+rotation or display deletion occurs. Reapply can replace damaged content only
+through the normal candidate verifier. Unsupported database schema/integrity and
+unrelated database/admission errors still refuse startup.
+
+Evidence: `shell-server-content-recovery.test.mjs` retains the original two
+reproductions and adds unsupported selected data, missing executable dependency,
+missing/invalid/unsupported healthy and previous-healthy content, restart
+idempotence, verified reapply repair and signer/profile/outbox/commit rollback.
+The focused content/service/SQLite recovery command passes 48 tests. This is
+content-recovery evidence; it does not establish S4 deletion or S5/S6 acceptance.

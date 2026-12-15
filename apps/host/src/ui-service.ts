@@ -41,7 +41,7 @@ export class UiService {
     const state = await this.shell.service.readUiState(this.shell.profile);
     return { version: 1, context: state.context, hostId: state.context.revision.installationId, profileId: state.context.revision.profileId,
       requestEpoch: state.requestEpoch, recoveryGeneration: state.builtinRecoveryGeneration, revision: state.context.revision.sequence,
-      selection: this.selection(state), capabilities: ['experiences-v2', 'display-a2ui-v1'], fault: null };
+      selection: this.selection(state), capabilities: ['experiences-v2', 'display-a2ui-v1'], fault: state.fault };
   }
   schema() { return { manifest: experienceSchema, ...EXPERIENCE_STYLE_DISCOVERY, panes: HOME_PANE_KINDS, density: EXPERIENCE_DENSITIES, transcript: EXPERIENCE_TRANSCRIPTS }; }
   listTargets(after: string | null) { return this.targets(after); }
@@ -83,7 +83,7 @@ export class UiService {
     const bundle = state.context.revision.experienceHash === null ? null : await this.bundle(state.context.revision.experienceHash);
     const pending = state.deliveries.find(receipt => receipt.participants.some(participant => participant.visual.kind === 'pending' &&
       (participant.slot.kind === 'document' ? participant.slot.context.documentIncarnation === session : participant.slot.resolved?.documentIncarnation === session)));
-    return { version: 1, requestEpoch: state.requestEpoch, recoveryGeneration: state.builtinRecoveryGeneration, context: state.context, change: this.counter, selection: this.selection(state), fault: null,
+    return { version: 1, requestEpoch: state.requestEpoch, recoveryGeneration: state.builtinRecoveryGeneration, context: state.context, change: this.counter, selection: this.selection(state), fault: state.fault,
       bundle: bundle === null ? null : { manifest: bundle.manifest, digest: bundle.digest }, envelope: pending ? envelope(pending) : null,
       transitions: state.deliveries.flatMap(receipt => receipt.participants.flatMap(participant => participant.slot.kind === 'transition' &&
         participant.slot.source.documentIncarnation === session && participant.placement.kind === 'pending' ? [{ envelope: envelope(receipt), slot: participant.slot }] : [])), display: null };

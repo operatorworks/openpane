@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 
 // Port the existing ui-store selected-content startup recovery assertion to the
 // public service/SQLite composition. Do not edit a signature or restore authority.
-for (const damage of ['missing', 'invalid']) test(`current-schema ${damage} selected content recovers to a signed builtin selection`, async t => {
+for (const damage of ['missing', 'invalid', 'unsupported', 'dependency']) test(`current-schema ${damage} selected content recovers to a signed builtin selection`, async t => {
   const keys = await serviceFixture(); t.after(() => keys.close());
   const directory = await mkdtemp(join(tmpdir(), 'openpane-content-recovery-'));
   const input = { directory, installationId: 'fixture', fixed: { candidate: keys.candidate(), releasePublicKey: keys.options.releasePublicKey },
@@ -28,7 +28,16 @@ for (const damage of ['missing', 'invalid']) test(`current-schema ${damage} sele
   const db = new DatabaseSync(join(directory, 'ui.sqlite'));
   try {
     if (damage === 'missing') assert.equal(db.prepare('DELETE FROM shell_content WHERE id=?').run(bundle.digest).changes, 1);
-    else assert.equal(db.prepare('UPDATE shell_content SET value=? WHERE id=?').run('{invalid', bundle.digest).changes, 1);
+    else if (damage === 'invalid') assert.equal(db.prepare('UPDATE shell_content SET value=? WHERE id=?').run('{invalid', bundle.digest).changes, 1);
+    else if (damage === 'unsupported') {
+      const stored = JSON.parse(db.prepare('SELECT value FROM shell_content WHERE id=?').get(bundle.digest).value);
+      const bytes = JSON.parse(Buffer.from(stored.bytes.shellBytes, 'base64').toString()); bytes.manifest.schemaVersion = 999;
+      stored.bytes.shellBytes = Buffer.from(JSON.stringify(bytes)).toString('base64');
+      db.prepare('UPDATE shell_content SET value=? WHERE id=?').run(JSON.stringify(stored), bundle.digest);
+    } else {
+      const artifact = JSON.parse(db.prepare('SELECT value FROM shell_content WHERE id=?').get(selected.context.revision.shellArtifactHash).value);
+      db.prepare('DELETE FROM shell_content WHERE id=?').run(artifact.dependencies[0]);
+    }
     assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
   } finally { db.close(); }
   shell = await openUiShell(input); facade = new UiService(shell, () => ({ items: [], after: null }));
@@ -40,4 +49,58 @@ for (const damage of ['missing', 'invalid']) test(`current-schema ${damage} sele
   assert.equal(current.context.revision.sequence, selected.context.revision.sequence + 1);
   assert.equal(current.context.revision.recoveryEpoch, selected.context.revision.recoveryEpoch);
   assert.match(current.fault, /unavailable|invalid|missing|unsupported/i);
+  const recoveredState = await shell.service.readUiState(shell.profile);
+  await facade.close();
+  shell = await openUiShell(input); facade = new UiService(shell, () => ({ items: [], after: null }));
+  assert.deepEqual(await facade.context(), current, 'Restart must not repeat fallback or clear its notice');
+  const repaired = await facade.apply(current.context, `1:${randomUUID()}`, current.revision, bundle);
+  assert.equal(repaired.context.revision.experienceHash, bundle.digest);
+  assert.equal((await facade.context()).fault, null);
+  assert.equal(repaired.context.revision.recoveryEpoch, current.context.revision.recoveryEpoch);
+  assert.equal((await shell.service.readUiState(shell.profile)).requestEpoch, recoveredState.requestEpoch);
+});
+
+for (const damage of ['missing', 'invalid', 'unsupported']) test(`${damage} healthy and previous-healthy content normalizes durably without changing selected context`, async t => {
+  const fixture = await serviceFixture(); t.after(() => fixture.close());
+  const first = experienceBundle({ id: 'fallback-content' }), second = experienceBundle({ id: 'valid-selection' });
+  await fixture.service.select({ identity: fixture.identity(), expectedSequence: 0, candidate: fixture.candidate(first) });
+  await fixture.service.select({ identity: fixture.identity(), expectedSequence: 1, candidate: fixture.candidate(second) });
+  const state = fixture.state.values().next().value;
+  state.profile.healthy = state.profile.previousHealthy = { shellArtifactHash: state.profile.context.revision.shellArtifactHash, experienceHash: first.digest };
+  if (damage === 'missing') state.content.delete(first.digest);
+  else {
+    const content = state.content.get(first.digest);
+    const bytes = structuredClone(first); if (damage === 'unsupported') bytes.manifest.schemaVersion = 999;
+    content.bytes = new TextEncoder().encode(damage === 'invalid' ? '{invalid' : JSON.stringify(bytes));
+  }
+  const before = await fixture.service.context(fixture.profile);
+  await fixture.restart();
+  const after = await fixture.service.readUiState(fixture.profile);
+  assert.deepEqual(after.context, before);
+  assert.equal(after.previousHealthy.experienceHash, null);
+  assert.equal(fixture.state.values().next().value.profile.healthy.experienceHash, null);
+  assert.match(after.fault, /unavailable fallback/i);
+  await fixture.restart();
+  assert.deepEqual(await fixture.service.readUiState(fixture.profile), after);
+});
+
+for (const point of ['signer', 'profile', 'outbox', 'commit']) test(`startup fallback ${point} failure rolls back and retries exactly once`, async t => {
+  const fixture = await serviceFixture(); t.after(() => fixture.close());
+  const bundle = experienceBundle({ id: 'startup-failure' });
+  await fixture.service.select({ identity: fixture.identity(), expectedSequence: 0, candidate: fixture.candidate(bundle) });
+  const state = fixture.state.values().next().value;
+  state.content.delete(bundle.digest);
+  const before = structuredClone(state);
+  const sign = fixture.options.signer.sign;
+  if (point === 'signer') fixture.options.signer.sign = () => { throw new Error('Injected signer'); };
+  else fixture.fail(point);
+  await assert.rejects(fixture.restart(), /Injected/);
+  assert.deepEqual(fixture.state.values().next().value, before);
+  fixture.options.signer.sign = sign; fixture.fail(null);
+  await fixture.restart();
+  const recovered = await fixture.service.readUiState(fixture.profile);
+  assert.equal(recovered.context.revision.sequence, 2);
+  assert.equal(recovered.context.revision.experienceHash, null);
+  await fixture.restart();
+  assert.deepEqual(await fixture.service.readUiState(fixture.profile), recovered);
 });
