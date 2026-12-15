@@ -172,12 +172,13 @@ export class ChildUiConnection implements UiTransport {
           if (state) profileChanged = this.displayClient.profile(state.context.revision.profileId, state.context.revision.installationId, state.context.revision.recoveryEpoch);
           const priorEpoch = this.snapshot.state?.context.revision.recoveryEpoch;
           if (state && priorEpoch !== undefined && state.context.revision.recoveryEpoch < priorEpoch) throw new Error('Stale native UI authority');
-          if (state && priorEpoch !== undefined && state.context.revision.recoveryEpoch > priorEpoch) { this.confirmed = null; this.painted = null; this.failure = null; this.restoring = null; }
+          const epochAdvanced = state !== null && priorEpoch !== undefined && state.context.revision.recoveryEpoch > priorEpoch;
+          if (epochAdvanced) { this.confirmed = null; this.painted = null; this.failure = null; this.restoring = null; }
           if (state && recoveryFloor && (state.context.revision.recoveryEpoch < count(recoveryFloor.recoveryEpoch) || state.context.revision.recoveryEpoch === recoveryFloor.recoveryEpoch && state.selection.deliveryGeneration < count(recoveryFloor.deliveryGeneration))) throw new Error('Stale native UI recovery floor');
           const advanced = this.displayClient.accept(state?.display ?? null);
           const matches = (saved: { readonly state: UiClientSnapshot; readonly context: string | null }) => this.current(saved.state, saved.context, { state, deliveryContext });
           if (this.failure && (this.failure.context !== deliveryContext || !state || !sameFailureDelivery(this.failure.state, state))) this.failure = null;
-          let validation = {};
+          let validation: Partial<UiConnectionSnapshot> = epochAdvanced ? { validatedVisual: { kind: 'none' } as const, confirmedGeneration: null } : {};
           if (this.painted && !matches(this.painted)) {
             this.painted = null; this.confirmed = null;
             validation = { validatedVisual: this.snapshot.validatedVisual.kind === 'local-builtin' ? this.snapshot.validatedVisual : { kind: 'none' } as const, confirmedGeneration: null };

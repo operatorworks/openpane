@@ -43,11 +43,11 @@ test('main retries failed-placement reporting before settling an assigned native
   const placement = await nativePlacement(t, { label: 'child', transitionId: 'native', creationAgentId: 'agent' });
   const pending = await placement.pending(), digest = 'a'.repeat(64), transition = { envelope: { requestId: '1:request', deliveryGeneration: 2, selectionRevision: 1, digest }, slot: { transitionId: 'transition', target: { scope } } };
   const ui = Object.create(UiConnection.prototype); let attempts = 0, settled = null;
-  ui.getSnapshot = () => ({ state: { selection: { deliveryGeneration: 2, revision: 1 }, bundle: { digest }, transitions: [transition] }, localBuiltin: false, deliveryContext: windowContext('document'), confirmedGeneration: 2,
-    validatedVisual: { kind: 'delivery', context: windowContext('document'), generation: 2, revision: 1, digest } });
+  ui.getSnapshot = () => ({ state: { context: { revision: { recoveryEpoch: 1, shellArtifactHash: 'a'.repeat(64) } }, selection: { deliveryGeneration: 2, revision: 1 }, bundle: { digest }, transitions: [transition] }, localBuiltin: false, deliveryContext: windowContext('document'), confirmedGeneration: 2,
+    validatedVisual: { kind: 'delivery', recoveryEpoch: 1, shellArtifactHash: 'a'.repeat(64), context: windowContext('document'), generation: 2, revision: 1, digest } });
   ui.failPlacement = async () => { attempts++; if (attempts === 1) throw new Error('Lost failure acknowledgement'); };
   const runtime = Object.create(WindowRuntime.prototype);
-  Object.assign(runtime, { context: { role: 'main' }, coordinator: placement.coordinator, ui, policyDelivery: JSON.stringify([windowContext('document'), 2, 1, digest]), policyScope: scope, snapshot: {}, listeners: new Set(),
+  Object.assign(runtime, { context: { role: 'main' }, coordinator: placement.coordinator, ui, policyDelivery: JSON.stringify([windowContext('document'), 1, 'a'.repeat(64), 2, 1, digest]), policyScope: scope, snapshot: {}, listeners: new Set(),
     controller: { pendingPlacements: () => [pending], getSnapshot: () => ({ host: { kind: 'ready', metadata: { hostId: 'host' } }, lastPlacement: pending }), settlePlacement(expected, result) { assert.equal(expected, pending); settled = result; return true; } },
     port: { async request(command) { return command.kind === 'reservations' ? [] : { kind: 'opening', reservation: { scope, viewId: 'view', label: 'child', transitionId: 'native', creationAgentId: 'agent', phase: 'failed', bindingRevision: null, writerGeneration: null } }; } } });
   await assert.rejects(runtime.refreshRecovery(), /Lost failure acknowledgement/); assert.equal(settled, null);

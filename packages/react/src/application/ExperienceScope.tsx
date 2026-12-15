@@ -280,7 +280,7 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
     }); };
   }, [connection, restore]);
   const state = transport.state;
-  const deliveryKey = state ? canonicalJson([transport.deliveryContext, state.selection.deliveryGeneration, state.selection.revision, state.bundle?.digest ?? null]) : null;
+  const deliveryKey = state ? canonicalJson([transport.deliveryContext, state.context.revision.recoveryEpoch, state.context.revision.shellArtifactHash, state.selection.deliveryGeneration, state.selection.revision, state.bundle?.digest ?? null]) : null;
   useEffect(() => {
     if (!state && transport.diagnostic && !initialized.current) { initialized.current = true; setBootstrap({ kind: 'settled', initial: 'builtin' }); }
   }, [state, transport.diagnostic]);
@@ -369,7 +369,7 @@ export function ExperienceScope({ children, connection, stageExperience }: { rea
       }
     })();
     return () => { abort.abort(); resources?.dispose(); link?.remove(); if (!committed && !deferredReadability.current) { setVisual(prior()); queueMicrotask(() => { if (document.activeElement === candidateFocus || document.activeElement === document.body) restoreCandidateFrame?.(true); }); } };
-  }, [connection, transport.deliveryContext, state?.selection.deliveryGeneration, state?.selection.revision, state?.bundle?.digest, transport.localBuiltin, visible, deliveryKey]);
+  }, [connection, transport.deliveryContext, state?.context.revision.recoveryEpoch, state?.context.revision.shellArtifactHash, state?.selection.deliveryGeneration, state?.selection.revision, state?.bundle?.digest, transport.localBuiltin, visible, deliveryKey]);
   useEffect(() => {
     const root = content.current;
     if (!installedAppearance || !root) return;

@@ -59,12 +59,12 @@ export interface NativeUiRelayPort {
 }
 export const noChildUiRelay: NativeUiRelayPort = { async publish() { return false; }, close() {} };
 export type ValidatedAppearance = { readonly kind: 'none' } | { readonly kind: 'local-builtin' }
-  | { readonly kind: 'delivery'; readonly context: string | null; readonly generation: number; readonly revision: number; readonly digest: string | null };
+  | { readonly kind: 'delivery'; readonly recoveryEpoch: number; readonly shellArtifactHash: string; readonly context: string | null; readonly generation: number; readonly revision: number; readonly digest: string | null };
 export function validatedDelivery(state: UiClientSnapshot, context: string | null): ValidatedAppearance {
-  return { kind: 'delivery', context, generation: state.selection.deliveryGeneration, revision: state.selection.revision, digest: state.bundle?.digest ?? null };
+  return { kind: 'delivery', recoveryEpoch: state.context.revision.recoveryEpoch, shellArtifactHash: state.context.revision.shellArtifactHash, context, generation: state.selection.deliveryGeneration, revision: state.selection.revision, digest: state.bundle?.digest ?? null };
 }
 export function matchesValidatedDelivery(visual: ValidatedAppearance, state: UiClientSnapshot, context: string | null): boolean {
-  return visual.kind === 'delivery' && visual.context === context && visual.generation === state.selection.deliveryGeneration && visual.revision === state.selection.revision && visual.digest === (state.bundle?.digest ?? null);
+  return visual.kind === 'delivery' && visual.recoveryEpoch === state.context.revision.recoveryEpoch && visual.shellArtifactHash === state.context.revision.shellArtifactHash && visual.context === context && visual.generation === state.selection.deliveryGeneration && visual.revision === state.selection.revision && visual.digest === (state.bundle?.digest ?? null);
 }
 export interface UiConnectionSnapshot {
   readonly state: UiClientSnapshot | null;
@@ -200,6 +200,9 @@ export class UiConnection {
             const needsBinding = !this.window || canonicalJson(window) !== canonicalJson(this.window);
             this.context = context; this.cacheRecoveryContext(context); this.window = needsBinding ? window : this.window; this.bindingUnconfirmed = false;
             if (rebound) this.recoveryFloor = null;
+            if (!this.recoveryFloor || context.context.revision.recoveryEpoch > this.recoveryFloor.recoveryEpoch) {
+              this.recoveryFloor = { hostId: context.hostId, profileId: context.profileId, recoveryEpoch: context.context.revision.recoveryEpoch, generation: 0, recoveryGeneration: 0 };
+            }
             if (this.nativeFallback?.host && (this.nativeFallback.host.hostId !== context.hostId || this.nativeFallback.host.profileId !== context.profileId)) this.nativeFallback = null;
             if (this.pendingReceipt && (this.pendingReceipt.recovery.hostId !== context.hostId || this.pendingReceipt.recovery.profileId !== context.profileId)) this.pendingReceipt = null;
             const recovery = this.recovery;
@@ -235,7 +238,7 @@ export class UiConnection {
           revision: state.selection.revision, selection: state.selection };
         this.context = this.rememberRecoveryContext(latest, this.recoveryContextRevision);
         this.lastContext = this.context;
-        if (!this.recovery && !this.nativeFallback && this.restorationRequests === 0 && (state.selection.selected.kind === 'builtin' || this.recoveryFloor !== null && state.selection.deliveryGeneration >= this.recoveryFloor.generation)) this.update({ localBuiltin: false });
+        if (!this.recovery && !this.nativeFallback && this.restorationRequests === 0 && (state.selection.selected.kind === 'builtin' || this.recoveryFloor !== null && this.recoveryFloor.generation > 0 && state.selection.deliveryGeneration >= this.recoveryFloor.generation)) this.update({ localBuiltin: false });
         const recoveryNotice = this.nativeFallback ? this.nativeFallback.notice ?? 'Saving builtin appearance selection…' : !this.recoveryBelongsTo(this.context) ? null : this.recovery?.kind === 'conflicted' ? this.recovery.reason : this.recovery?.kind === 'needs-context' ? 'Builtin appearance is local. Retry restore when connected to save it.' : null;
         if (this.displayClient.profile(state.context.revision.profileId, state.context.revision.installationId, state.context.revision.recoveryEpoch)) this.update({ displayView: this.displayClient.getSnapshot() });
         this.displayClient.accept(state.display);
@@ -369,6 +372,7 @@ export class UiConnection {
     }
     const cached = this.recovery, cachedRaw = this.recoveryRaw;
     if (cached && this.recoveryBelongsTo(host)) {
+      if (completed(cached)) { try { this.retireRecovery(cached, cachedRaw); } catch { /* Signed authority still retires the in-memory intent. */ } }
       if (!completed(cached)) {
         if (cachedRaw === null) {
           if (!scopedSupersedes(selected, cached) && (cached.kind !== 'needs-context' || selected === null)) return true;

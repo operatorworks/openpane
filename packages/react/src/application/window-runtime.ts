@@ -385,7 +385,7 @@ export class WindowRuntime {
   private confirmedPolicyDelivery(): string | null {
     const current = this.ui.getSnapshot();
     if (!this.policyBelongsToHost(current.deliveryContext) || !current.state || current.localBuiltin || current.confirmedGeneration !== current.state.selection.deliveryGeneration || !matchesValidatedDelivery(current.validatedVisual, current.state, current.deliveryContext)) return null;
-    return JSON.stringify([current.deliveryContext, current.state.selection.deliveryGeneration, current.state.selection.revision, current.state.bundle?.digest]);
+    return JSON.stringify([current.deliveryContext, current.state.context.revision.recoveryEpoch, current.state.context.revision.shellArtifactHash, current.state.selection.deliveryGeneration, current.state.selection.revision, current.state.bundle?.digest]);
   }
   private policyIsCurrent(delivery: string | null, scope?: ConversationScope): boolean {
     return this.confirmedPolicyDelivery() === delivery && this.policyDelivery === delivery
@@ -431,7 +431,7 @@ export class WindowRuntime {
     const catalogOnly = separate && supported && !active;
     const confirmed = this.confirmedPolicyDelivery();
     if (builtin || confirmed) this.coordinator.setPresentation(presentation, () => builtin || this.confirmedPolicyDelivery() === confirmed);
-    const delivery = builtin || !state.state ? null : JSON.stringify([state.deliveryContext, state.state.selection.deliveryGeneration, state.state.selection.revision, state.state.bundle?.digest]);
+    const delivery = builtin || !state.state ? null : JSON.stringify([state.deliveryContext, state.state.context.revision.recoveryEpoch, state.state.context.revision.shellArtifactHash, state.state.selection.deliveryGeneration, state.state.selection.revision, state.state.bundle?.digest]);
     if (this.policyDelivery !== delivery) { this.policyDelivery = delivery; this.policyAppliedScope = null; this.pendingPolicyFailure = null; if (this.processing) this.recoveryDirty = true; }
     this.separatePolicy = separate && supported;
     if (!this.separatePolicy) { this.policyScope = null; this.policyAppliedScope = null; }
