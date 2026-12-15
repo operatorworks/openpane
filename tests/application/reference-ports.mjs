@@ -16,5 +16,5 @@ export class WindowRuntime extends Runtime {
 }
 // Partial runtime spies bypass the constructor and still need the reference storage port.
 Object.assign(WindowRuntime.prototype, { storage: browserWindowStorage, reload: () => window.location.reload() });
-export class MainUiConnection extends MainConnection { constructor(port) { super(port, requestLocalUi); } }
+export class MainUiConnection extends MainConnection { constructor(port, verification) { super(port, requestLocalUi, undefined, verification); } }
 export class UiConnection extends Connection { constructor(...args) { super(requestLocalUi, ...args); } }

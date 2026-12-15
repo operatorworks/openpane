@@ -4,7 +4,7 @@ import { revisionSigningBytes, verifyUiRevision } from '@openpane/shell';
 import type { ShellContext } from '@openpane/shell';
 import type { ShellOperationResult, ShellServerOptions } from './contracts.js';
 import type { ShellProfileRow, ShellSnapshot, ShellTransaction, ShellVerifiedCandidate } from './storage.js';
-import { ShellRefusal, ShellUnavailable } from './errors.js';
+import { ShellRefusal, ShellSelectionConflict, ShellUnavailable } from './errors.js';
 import { bytes, digest, next, requestFence } from './requests.js';
 import { fence, livePresence, receiptStatus, updateDelivery } from './delivery.js';
 import { randomUUID } from 'node:crypto';
@@ -58,7 +58,7 @@ export async function select(tx: ShellTransaction, row: ShellProfileRow, options
   const reserved = kind === 'restoreBuiltin';
   if (reserved !== /^recovery:/i.test(identity.operationId)) throw new TypeError('Incorrect operation namespace');
   if (reserved && expectedRecoveryGeneration !== row.builtinRecoveryGeneration) throw new ShellRefusal('stale', 'Builtin recovery generation changed');
-  if (expectedSequence !== row.context.revision.sequence) throw new ShellRefusal('conflict', 'Selection sequence changed');
+  if (expectedSequence !== row.context.revision.sequence) throw new ShellSelectionConflict(row.context.revision.sequence);
   if (candidate) await saveContent(tx, candidate, options, reserved);
   const previous = row.context, revision = previous.revision;
   const shellArtifactHash = candidate?.shellArtifactHash ?? revision.shellArtifactHash;

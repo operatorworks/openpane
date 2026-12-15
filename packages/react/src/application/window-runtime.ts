@@ -45,7 +45,7 @@ export class MainUiConnection extends UiConnection {
   private readonly receiptJoins = new Set<RecoveryObserver>();
   private readonly initiatingRestores = new Map<string, Extract<RecoveryObserver, { readonly kind: 'initiating' }>>();
   constructor(private readonly port: DesktopWindowPort, requestUi: (request: unknown, signal: AbortSignal) => Promise<unknown>, recoveryStorage?: UiRecoveryStorage, verification?: () => Promise<ShellContextVerifier>) {
-    super(requestUi, new NativeMainUiRelay(port, verification), async context => parseWindowContext(await port.request({ kind: 'bind-ui', hostId: context.hostId, profileId: context.profileId })), port.context.liveRelay, recoveryStorage, undefined, verification);
+    super(requestUi, port.context.liveRelay ? new NativeMainUiRelay(port, verification) : undefined, async context => parseWindowContext(await port.request({ kind: 'bind-ui', hostId: context.hostId, profileId: context.profileId })), port.context.liveRelay, recoveryStorage, undefined, verification);
   }
   protected override async nextPresenceSequence(): Promise<number> {
     const reply = record(await this.port.request({ kind: 'presence', visible: document.visibilityState === 'visible', display: null }), ['presenceSequence']);

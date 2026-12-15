@@ -8,3 +8,9 @@ export class ShellRefusal extends Error {
 export class ShellUnavailable extends Error {
   constructor(message: string, readonly uncertain: boolean = false) { super(message); this.name = 'ShellUnavailable'; }
 }
+
+/** CAS conflict with the current sequence, for host transports that distinguish
+ * stale expected revision from changed-body replay conflicts. */
+export class ShellSelectionConflict extends ShellRefusal {
+  constructor(readonly currentSequence: number) { super('conflict', `Current UI revision is ${currentSequence}`); }
+}

@@ -169,16 +169,24 @@ export class UiConnection {
     if (!this.boundTo(host)) throw wrongHost();
     if ('request' in host && this.context && (host as Extract<UiRecovery, { kind: 'reserved' }>).request.authority.revision.recoveryEpoch !== this.context.context.revision.recoveryEpoch) throw new UiServiceError('expired', 'Recovery belongs to a retired authority');
   }
-  private async readHostContext(): Promise<UiContextV1> {
+  private async readHostContext(received?: () => void): Promise<UiContextV1> {
     const revision = this.recoveryContextRevision;
-    return this.rememberRecoveryContext(parseShellUiContext(await this.post({ op: 'context' }), await this.verification()), revision);
+    const raw = await this.post({ op: 'context' });
+    received?.();
+    return this.rememberRecoveryContext(parseShellUiContext(raw, await this.verification()), revision);
   }
   private async readLoop(): Promise<void> {
     let delay = 300;
     while (!this.abort.signal.aborted) {
       try {
         if (!this.context || !this.window) {
-          const context = await this.readHostContext(), previous = this.window ?? this.lastContext ?? this.recoveryFloor;
+          let observed: Promise<void> | null = null, finish = () => {};
+          try {
+          const context = await this.readHostContext(() => {
+            this.bindingEpoch = Symbol();
+            observed = new Promise<void>(resolve => { finish = resolve; });
+            this.bindingSettled = observed;
+          }), previous = this.window ?? this.lastContext ?? this.recoveryFloor;
           const rebound = previous !== null && (previous.hostId !== context.hostId || previous.profileId !== context.profileId);
           this.bindingEpoch = Symbol();
           const binding = (async () => {
@@ -204,9 +212,8 @@ export class UiConnection {
               this.update({ state: null, deliveryContext: JSON.stringify(window), validatedVisual: { kind: 'none' }, confirmedGeneration: null, ...(foreignRecovery || rebound ? { localBuiltin: false } : {}) });
             }
           })();
-          const settled = binding.then(() => {}, () => {});
-          this.bindingSettled = settled;
-          try { await binding; } finally { if (this.bindingSettled === settled) this.bindingSettled = null; }
+          await binding;
+          } finally { finish(); if (this.bindingSettled === observed) this.bindingSettled = null; }
         }
         if (!this.context || !this.window) throw new Error('UI registration did not complete');
         this.selectRecovery(this.context);
@@ -217,6 +224,7 @@ export class UiConnection {
           ...(this.nativePlacement && this.relay.liveChildren ? { liveChildren: await this.relay.liveChildren(this.window) } : {}),
           visible: document.visibilityState === 'visible', nativePlacement: this.nativePlacement, display: subscription, afterContext: this.snapshot.state?.context ?? null, wakeToken: this.snapshot.state?.wakeToken ?? null, waitMs: this.displayClient.needsPaging() || this.relayPaging ? 50 : 2000 }), await this.verification());
         const previousEpoch = this.context.context.revision.recoveryEpoch;
+        if (state.context.revision.recoveryEpoch === previousEpoch && (state.context.revision.sequence < this.context.context.revision.sequence || state.context.cursor.deliveryGeneration < this.context.context.cursor.deliveryGeneration)) continue;
         if (state.context.revision.recoveryEpoch < previousEpoch) throw new UiServiceError('expired', 'Stale UI snapshot');
         if (state.context.revision.recoveryEpoch > previousEpoch) {
           this.paintAttempt++; this.painted = null; this.confirmed = null; this.failure = null; this.pendingReceipt = null; this.recoveryFloor = null; this.nativeFallback = null;
@@ -616,7 +624,7 @@ export class UiConnection {
       await this.recovered(recovery.originator, committed.context, { hostId: recovery.hostId, profileId: recovery.profileId });
       const checked = this.selectRecovery(recovery), ownsRecovery = checked && this.recovery === recovery;
       const advance = (context: UiContextV1 | null): UiContextV1 | null => context && context.hostId === recovery.hostId && context.profileId === recovery.profileId && context.context.revision.recoveryEpoch === committed!.context.revision.recoveryEpoch
-        ? this.rememberRecoveryContext({ ...context, context: committed!.context, recoveryGeneration: Math.max(context.recoveryGeneration, recovery.request.expectedRecoveryGeneration + 1),
+        ? this.rememberRecoveryContext({ ...context, context: context.context.cursor.deliveryGeneration > committed!.context.cursor.deliveryGeneration ? context.context : committed!.context, recoveryGeneration: Math.max(context.recoveryGeneration, recovery.request.expectedRecoveryGeneration + 1),
           ...(context.revision > receipt.selectionRevision || context.selection.deliveryGeneration > receipt.deliveryGeneration ? {} : { revision: receipt.selectionRevision,
             selection: { ...context.selection, revision: receipt.selectionRevision, deliveryGeneration: receipt.deliveryGeneration, selected: { kind: 'builtin' } as const } }) }, this.recoveryContextRevision) : context;
       if (ownsRecovery) {
