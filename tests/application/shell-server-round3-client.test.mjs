@@ -46,10 +46,10 @@ for (const timing of ['before', 'during']) test(`a captured recovery receipt can
  const storage={getItem(){return null;},setItem(){},removeItem(){}};
  const child=new Connection(async()=>{throw Error('No replay or dispatch is allowed');},undefined,undefined,false,storage,storage,f.verification);t.after(()=>{release();child.close();});
  child.context=context(timing==='before'?2:1);
- child.recoveryFloor={hostId:'fixture',profileId:'profile',recoveryEpoch:2,generation:0,recoveryGeneration:0};
+ child.recoveryFloor={hostId:'fixture',profileId:'profile',recoveryEpoch:timing==='before'?2:1,generation:0,recoveryGeneration:0};
  child.pendingReceipt={recovery,context:context(1).context,receipt:{identity:deliveryIdentity(context(1).context),requestId:recovery.request.requestId,deliveryGeneration:1,selectionRevision:0,digest:null,requestDigest:'a'.repeat(64),participants:[]}};
  const pending=child.completeRecovery(recovery);
- if(timing==='during'){await wait(()=>observed.length===1);child.context=context(2);release();}
+ if(timing==='during'){await wait(()=>observed.length===1);child.context=context(2);child.recoveryFloor={...child.recoveryFloor,recoveryEpoch:2};release();}
  const result=await pending;
  assert.equal(result.kind,'retired-receipt');assert.equal(child.recoveryFloor.recoveryEpoch,2);
  assert.equal(child.pendingReceipt,null);if(timing==='before')assert.deepEqual(observed,[]);
