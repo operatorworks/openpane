@@ -1,3 +1,4 @@
+import { shellPackageResources } from './lib/shell-package-inventory.mjs';
 import { reactBundledDependencies } from './lib/react-bundled-dependencies.mjs';
 import { verifyShellConsumer } from './lib/verify-shell-consumer.mjs';
 import { verifyReactConsumer } from './lib/verify-react-consumer.mjs';
@@ -55,7 +56,7 @@ try {
     for (const { path: file } of pack.files) {
       const allowed = file === 'package.json' || file === 'README.md' || file === 'LICENSE'
         || /^dist\/[a-z0-9-]+\.(?:js(?:\.map)?|d\.ts)$/u.test(file)
-        || name === 'shell' && (file === 'THIRD_PARTY_NOTICES.md' || /^licenses\/(?:noble-(?:curves|hashes)-LICENSE|acorn-LICENSE|postcss-LICENSE|postcss-value-parser-LICENSE|nanoid-LICENSE|picocolors-LICENSE)$/u.test(file) || /^native\/(Cargo\.(toml|lock)|LICENSE|README\.md|src\/(lib|chat_window_records|chat_window_storage|chat_windows)\.rs|src\/chat_windows\/(intents|types|ui)\.rs)$/u.test(file))
+        || name === 'shell' && shellPackageResources.includes(file)
         || name === 'react' && (file === 'THIRD_PARTY_NOTICES.md' || file === 'STORE.md' || Object.keys(reactBundledDependencies).some(dependency => file.startsWith(`node_modules/${dependency}/`)) || /^dist\/[a-z0-9_/-]+\.(?:js|d\.ts|css)$/iu.test(file))
         || name === 'core' && (/^dist\/generated\/color-tokens\.(?:js(?:\.map)?|d\.ts)$/u.test(file)
           || /^a2ui\/(?:catalog\.json|LICENSE|schemas\/[a-z_]+\.json|assets\/[a-z0-9-]+\.(?:json|png)|fixtures\/(?:renderer|host-ingress)\/[a-z0-9-]+\.json)$/u.test(file)
@@ -66,7 +67,7 @@ try {
     }
     const required = ['package.json', 'README.md', 'LICENSE', ...Object.values(pkg.exports).flatMap(entry =>
       typeof entry === 'string' ? [entry.slice(2)] : [entry.types.slice(2), entry.import.slice(2)])];
-    if (name === 'shell') required.push('THIRD_PARTY_NOTICES.md', 'licenses/noble-curves-LICENSE', 'licenses/noble-hashes-LICENSE', 'licenses/postcss-LICENSE', 'licenses/postcss-value-parser-LICENSE', 'licenses/nanoid-LICENSE', 'licenses/picocolors-LICENSE', 'native/Cargo.toml', 'native/Cargo.lock', 'native/LICENSE', 'native/src/lib.rs', 'native/src/chat_windows.rs');
+    if (name === 'shell') required.push(...shellPackageResources);
     if (name === 'react') required.push('THIRD_PARTY_NOTICES.md', ...Object.keys(reactBundledDependencies).map(dependency => `node_modules/${dependency}/package.json`));
     if (name === 'core') required.push('dist/a2ui-documents.js', 'dist/a2ui-documents.d.ts', 'dist/a2ui-schema.js', 'dist/a2ui-limits.js', 'dist/a2ui-limits.d.ts',
       'a2ui/LICENSE', 'a2ui/catalog.json', 'a2ui/assets/manifest.json', 'tokens/default.tokens.json', 'tokens/README.md',

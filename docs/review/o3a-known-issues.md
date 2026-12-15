@@ -43,7 +43,8 @@ bytes declared as `image/png`).
    gate.** `scripts/verify-library-packages.mjs` requires every other bundled
    third-party license in the `@openpane/shell` archive but only allows the Acorn
    license. The license is currently included; the gate would not catch its
-   removal.
+   removal. Fixed in FIX4: the shared shell inventory now requires the Acorn
+   license and every shipped native crate file.
 4. **Desktop lock changed during the extraction.** The new native crate pins
    `getrandom = "=0.4.4"`, which moved the reference desktop lock from getrandom
    0.4.3 to 0.4.4 and r-efi from 6.0.0 to 7.2.0. The shared-crate versions in
@@ -107,8 +108,7 @@ but its synthetic broker is not evidence for production editor or signed-loader
 behavior. H5 format tests pass; O3b/C2a durable restore/cohort tests and the
 Mac loader gate remain open before O4 publication.
 
-O3a full `npm run verify`: exit 0; 5,343 tests, 5,323 passed, zero failed,
-20 pre-existing skips. The packed shell verification ran in Chromium with
+Lead full npm run verify at 76a5ebef: exit 0; 5,361 tests, 5,341 passed, 0 failed, 20 skipped. The packed shell verification ran in Chromium with
 WebCrypto and Service Worker disabled before the module loaded. No A2UI
 renderer or AG-UI fork code changed, so their separate screenshot/fork gates
 were not required for this work package.

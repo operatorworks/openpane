@@ -25,5 +25,5 @@ sources and licenses, never a target directory or platform binaries.
 Linux portable tests pass with Rust 1.99.0. Desktop compilation on the O3a
 Linux machine stops at missing glib-2.0 development metadata; the complete
 Tauri dependency closure and Mac runtime are not qualified by that result.
-See docs/review/o2b-known-issues.md in the source repository for the remaining
+See docs/review/o3a-known-issues.md in the source repository for the remaining
 Mac and loader gates. Publication remains blocked pending that qualification.
