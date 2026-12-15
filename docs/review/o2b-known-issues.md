@@ -98,3 +98,36 @@ The correctness review cap (3 rounds on this follow-up) is reached after pass 1c
 Verification at `9db56299`: full `npm run verify` exit 0, 5286 tests, 5266 passed, 0 failed, 20 pre-existing skips; packed-library proof run exit 0 with 4 screenshots; lead probes for the FIX5, FIX6 and FIX7 findings all show the fixed behavior; stylesheet isolation probes show host elements unstyled and OpenPane-owned elements styled.
 
 Still open, deferred to O3a platform qualification: Darwin drain runtime behaviour, iOS Metro/Hermes, Tauri runtime.
+
+### Maintainability pass 2 (reviewed at `c78e2224`)
+
+All three seats (Opus, Sol, agy) completed. The lead reproduced the findings that describe observable defects and fixed the confirmed important ones in `cc890ae4`:
+
+| Severity | Seat | File | Issue | Resolution |
+| -------- | ---- | ---- | ----- | ---------- |
+| important | Sol, agy | `packages/react/src/store/store.ts` | A fresh command's preparation was released before the gate accepted dispatch, so disposal could finish while the undispatched outbox removal was still pending. | Fixed in `cc890ae4`: the gated port reports when backend dispatch starts, and a refused preparation stays tracked until its durable cleanup finishes. |
+| important | Sol | `packages/react/src/application/application-controller.ts` | Open revoked during the catalog navigation write still activated the destination and started its watch. | Fixed in `cc890ae4`: activation rechecks open after the navigation write, restores the previous catalog route and placement on refusal. |
+| important | agy | `packages/react/src/conversation-source.ts` | The public `createConversationSource` adapter returned display action receipts without scope or command identity checks. | Fixed in `cc890ae4`: the adapter and the gate share one display-action receipt validator. |
+
+Verification at `cc890ae4`: full `npm run verify` exit 0, 5304 tests, 5284 passed, 0 failed, 20 pre-existing skips; packed-library proof run exit 0 with 4 screenshots; lead probes for the FIX5, FIX6, FIX7 and FIX8 findings all show the fixed behavior.
+
+### Remaining known issues (maintainability, not fixed)
+
+These are structural or duplication findings from the maintainability pass. None describes a reproduced user-visible defect at the shipped head. They are recorded for later cleanup.
+
+| Severity | Seat | File | Issue |
+| -------- | ---- | ---- | ----- |
+| important | Opus, agy | `packages/react/src/application/application.css` | Stylesheet isolation relies on a `:where([data-openpane-part], ...)` suffix pasted by hand into each rule (about 278 occurrences). No check covers the whole file, so a future unscoped rule would not fail a gate. A build-time scoping pass or a whole-file selector check would remove this risk. |
+| important | agy | `packages/react/src/**/*.tsx` | The isolation markers reuse `data-openpane-part` with 17 values outside the closed `EXPERIENCE_PARTS` vocabulary used for experience authoring. A dedicated marker attribute would keep the two uses separate. |
+| important | Opus | `packages/react/src/application/application-controller.ts` | Open admission is rechecked by hand-placed `gate.require('open')` calls after individual awaits, and a few sites read `capabilities.open.kind` directly instead of through the gate. A single post-await admission helper would make the rule structural. |
+| important | agy | `packages/react/src/application/application-controller.ts` | `place()` exports its rollback through a one-caller callback parameter, and that rollback can run after `place()` has left its `recovery.suspend(true)` section. |
+| important | Sol | `packages/react/src/conversation-source.ts` | The service adapter and the session gate implement port wrapping separately. A port opened directly through `source.open` does not apply the call-signal cancellation that the gated port applies. The application controller always uses the gate. |
+| minor | Opus, agy | `packages/react/src/conversation-source.ts` | `CommandNotDispatched` extends `ConversationUnavailable` and uses the presence of `originalError` to distinguish cancellation from capability refusal. |
+| minor | Opus | `packages/react/src/conversation-source.ts` | `readTranscriptSnapshot` puts transcript delivery logic inside the generic gate; the gate and `gate.connection` expose some operations twice with different cancellation behavior. |
+| minor | Opus | `packages/react/src/application/application-controller.ts` | `place()` has many positional parameters; `completeCreation` has two similar pending-creation cleanup blocks. |
+| minor | agy | `packages/react/src/application/application-controller.ts` | `exposeUnsentDraft` has two branches; the create-rejected and missing-conversation callers do not pass the local storage, so draft recovery there can depend on opening a gated port. |
+| minor | Opus | `apps/host/src/ui-pup-process.ts`, `ui-pup-guardian.ts` | The `/proc/<pid>/stat` start-time parsing is repeated in six places. |
+| minor | Opus | `packages/react/src` | Identity and scope checks are repeated across layers on the standard path. |
+| minor | agy | `packages/react/src/application/continuation-session.ts` | `ContinuationOwner.connection` is declared but unused. |
+
+Still open, deferred to O3a platform qualification: Darwin drain runtime behaviour, iOS Metro/Hermes, Tauri runtime.
