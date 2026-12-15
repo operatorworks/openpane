@@ -50,3 +50,12 @@ UI SQL remains the display/result projection, and authoritative conversation
 receipts reconcile the original command. Unresolved retries do not dispatch.
 Journal retention and runner-neutral qualification are documented in the action
 restore decision and package README. Local caller migration remains outstanding.
+
+A continuation source-port probe reopened startup recovery parity. The extracted
+owner does not implement `UiStore.validateSelection`'s unavailable selected and
+fallback content recovery, and its local context projection reports no fault.
+The enabled public-service/SQLite reproduction and exact stop/unblock are in
+[o3b-content-recovery-blocker.md](o3b-content-recovery-blocker.md). The broad
+selection/state row in the table above must not be read as acceptance of that
+missing behavior. The real host now imports the public service, but old files
+and fixture migration/deletion remain incomplete at this stop.
