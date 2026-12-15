@@ -238,6 +238,39 @@ test('signed stylesheet imports must resolve to declared local assets', () => {
   assert.throws(() => verifyStylesheet('@im\\70ort "https://example.invalid/x.css";'));
 });
 
+test('image references must be literal and declared, including substitutions stored in custom properties', () => {
+  const image = { path: 'styles/icon.png', mime: 'image/png', bytes: new TextEncoder().encode('image'), kind: 'file', redirected: false };
+  for (const name of ['image-set', '-webkit-image-set']) {
+    for (const substitution of ['var(--image)', 'env(image)', 'attr(data-image type(<url>))', 'future-image(--image)', 'type(var(--type))']) {
+      assert.throws(() => verifyStylesheet(`:root { --image: "/undeclared.png"; } body { background: ${name}(${substitution} 1x); }`), /Nonliteral/);
+      assert.throws(() => verifyStylesheet(`:root { --background: ${name}(${substitution} 1x); } body { background: var(--background); }`), /Nonliteral/);
+    }
+    assert.throws(() => verifyStylesheet(`body { background: ${name}("missing.png" 1x); }`), /Undeclared/);
+    assert.doesNotThrow(() => verifyStylesheet(`body { background: ${name}("icon.png" 1x, url(icon.png) 2x type("image/png")); }`, [image]));
+  }
+  for (const target of ['"/undeclared.png"', 'missing.png', 'var(--image)', '"icon.png", "missing.png"']) {
+    assert.throws(() => verifyStylesheet(`body { background: src(${target}); }`));
+  }
+  assert.doesNotThrow(() => verifyStylesheet(':root { --image: src("icon.png"); } body { background: var(--image); mask: SRC(icon.png); }', [image]));
+});
+
+test('stylesheets reject bad strings before parsing declarations, at-rules or selectors', () => {
+  for (const newline of ['\n', '\r', '\f', '\r\n']) {
+    for (const quote of ['"', "'"]) {
+      for (const css of [
+        `body { --a: ${quote}hidden${newline}; background: url(${quote}/undeclared.png${quote}); --b: ${quote}${newline}; }`,
+        `@unknown ${quote}hidden${newline}; @import ${quote}/undeclared.css${quote}; @other ${quote}${newline};`,
+        `a[x=${quote}${newline}] {} body { background: url(/undeclared.png); } a[y=${quote}${newline}] {}`,
+      ]) assert.throws(() => verifyStylesheet(css), /Newline in shell CSS string/);
+      // A backslash escapes one character; two backslashes leave a raw newline.
+      assert.throws(() => verifyStylesheet(`body { content: ${quote}a\\\\${newline}b${quote}; }`), /Newline in shell CSS string/);
+      assert.doesNotThrow(() => verifyStylesheet(`body { content: ${quote}a\\${newline}b${quote}; }`));
+    }
+  }
+  assert.doesNotThrow(() => verifyStylesheet('/* "\n */ body { content: "a\\\"b"; }\n'));
+  for (const css of ['body { content: "unterminated; }', '/* unterminated', 'body\0 {}', 'b\\6f dy {}']) assert.throws(() => verifyStylesheet(css));
+});
+
 test('stylesheet graph accepts declared sibling and parent assets and checks imported CSS too', () => {
   const file = (path, mime, text) => ({ path, mime, bytes: new TextEncoder().encode(text), kind: 'file', redirected: false });
   const extras = [file('styles/base.css', 'text/css', '.base { color: red; }'), file('icon.png', 'image/png', 'image'), file('styles/font.woff2', 'font/woff2', 'font')];

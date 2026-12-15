@@ -2,6 +2,30 @@ import postcss from 'postcss';
 import valueParser from 'postcss-value-parser';
 import { sourceText } from './executable.js';
 
+/** PostCSS accepts bad-string tokens that browsers terminate at a newline.
+ * Check the original source, including selectors and unknown at-rules. */
+function validateStringTokens(text: string): void {
+  if (text.includes('\0')) throw new Error('Invalid shell CSS character');
+  let quote = '', comment = false;
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (comment) {
+      if (char === '*' && text[index + 1] === '/') { comment = false; index++; }
+    } else if (quote) {
+      if (char === '\n' || char === '\r' || char === '\f') throw new Error('Newline in shell CSS string');
+      if (char === '\\') {
+        // CSS string continuations consume CRLF as a single newline.
+        index++;
+        if (text[index] === '\r' && text[index + 1] === '\n') index++;
+      } else if (char === quote) quote = '';
+    } else if (char === '/' && text[index + 1] === '*') {
+      comment = true; index++;
+    } else if (char === '"' || char === "'") quote = char;
+    else if (char === '\\') throw new Error('Escaped shell CSS token');
+  }
+  if (quote || comment) throw new Error('Unclosed shell CSS token');
+}
+
 /** Stylesheets may only fetch declared assets relative to their own directory.
  * Escaped identifiers and URLs are refused rather than interpreted differently
  * by the verifier and the browser. */
@@ -27,19 +51,26 @@ export function validateStylesheetAssets(bytes: Uint8Array, path: string, assets
       if (node.type === 'word' && node.value.includes('\\')) throw new Error('Escaped shell CSS identifier');
       if (node.type !== 'function') return;
       if (node.value.includes('\\')) throw new Error('Escaped shell CSS function');
-      if (node.value.toLowerCase() === 'url') {
+      if (['url', 'src'].includes(node.value.toLowerCase())) {
         const args = node.nodes.filter(item => item.type !== 'space' && item.type !== 'comment');
         if (args.length !== 1 || args[0]?.type !== 'string' && args[0]?.type !== 'word') throw new Error('Invalid shell CSS URL');
         reference(args[0].value);
         return false;
       }
       if (['image-set', '-webkit-image-set'].includes(node.value.toLowerCase())) {
+        // Only literal image references and type descriptors are supported.
+        // Substitutions can turn a string from a custom property into a URL.
+        valueParser.walk(node.nodes, item => {
+          if (item.type === 'function' && !['url', 'src', 'type'].includes(item.value.toLowerCase())) throw new Error('Nonliteral shell CSS image');
+        });
         for (const item of node.nodes) if (item.type === 'string') reference(item.value);
       }
     });
     return parsed.nodes.filter(node => node.type !== 'space' && node.type !== 'comment');
   };
-  const css = postcss.parse(sourceText(bytes), { from: undefined });
+  const text = sourceText(bytes);
+  validateStringTokens(text);
+  const css = postcss.parse(text, { from: undefined });
   css.walkDecls(declaration => { values(declaration.value); });
   css.walkAtRules(rule => {
     if (rule.name.includes('\\') || rule.params.includes('\\')) throw new Error('Escaped shell CSS at-rule');
