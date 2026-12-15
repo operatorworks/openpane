@@ -18,7 +18,15 @@ async function fixture(t){
 }
 test('installed build reconciles at ordinary operation capacity',async t=>{
  const f=await fixture(t), profile=f.shell.profile;
- await f.mutate(db=>{const insert=db.prepare('INSERT INTO shell_operations VALUES(?,?,?,?)');db.exec('BEGIN');for(let i=0;i<4096;i++)insert.run(JSON.stringify([profile.installationId,profile.profileId]),`ordinary-${i}`,'{}',1);db.exec('COMMIT');});
+ await f.mutate(db=>{
+  const insert=db.prepare('INSERT INTO shell_operations VALUES(?,?,?,?)'),template=JSON.parse(db.prepare('SELECT value FROM shell_operations LIMIT 1').get().value);
+  db.exec('BEGIN');
+  for(let i=0;i<4096;i++){
+   const row=structuredClone(template);row.kind='refresh';row.identity.operationId=`1:${randomUUID()}`;row.result.receipt.identity=row.identity;
+   insert.run(JSON.stringify([profile.installationId,profile.profileId]),JSON.stringify([1,row.identity.operationId]),JSON.stringify(row),row.reservedBytes);
+  }
+  db.exec('COMMIT');
+ });
  await f.reopen(f.build(2));assert.equal((await f.shell.service.context(profile)).revision.shellArtifactHash,f.build(2).shellArtifactHash);
 });
 test('installed build reconciliation preserves the durable fallback damage notice',async t=>{
@@ -30,4 +38,28 @@ test('installed build reconciliation preserves the durable fallback damage notic
 test('repeated installed builds retire unreferenced executables within ordinary content capacity',async t=>{
  const f=await fixture(t);for(let i=2;i<=35;i++)await f.reopen(f.build(i,2*1024*1024));
  const db=new DatabaseSync(join(f.directory,'ui.sqlite'));try{assert.ok(db.prepare('SELECT count(*) AS n FROM shell_content').get().n<10);}finally{db.close();}
+});
+
+test('startup executable collection preserves retained pending operation dependencies',async t=>{
+ const f=await fixture(t), profile=f.shell.profile, retained=f.build(2);
+ await f.shell.service.present({profile,recoveryEpoch:1,documentId:'document',incarnation:'document',presenceSequence:1,visible:true,nativePlacement:false,display:null,placement:null,context:{hostId:profile.installationId,profileId:profile.profileId,brokerInstance:'fixture',role:'main',label:'main',documentIncarnation:'document',viewId:'view'}});
+ const identity={...profile,recoveryEpoch:1,operationId:`1:${randomUUID()}`};
+ const pending=await f.shell.service.select({identity,expectedSequence:0,candidate:retained});
+ await f.shell.service.select({identity:{...identity,operationId:`1:${randomUUID()}`},expectedSequence:1,candidate:f.build(3)});
+ // Retention must conservatively honor a pending operation even when its
+ // transient document pin has gone away in a restored storage snapshot.
+ await f.mutate(db=>{
+  db.prepare("DELETE FROM shell_pins WHERE json_extract(value,'$.hash')=?").run(retained.shellArtifactHash);
+  const key=JSON.stringify([1,identity.operationId]),row=JSON.parse(db.prepare('SELECT value FROM shell_operations WHERE id=?').get(key).value);
+  row.result=pending;db.prepare('UPDATE shell_operations SET value=? WHERE id=?').run(JSON.stringify(row),key);
+ });
+ await f.reopen(f.build(4));
+ const db=new DatabaseSync(join(f.directory,'ui.sqlite'));try{
+  for(const hash of [retained.shellArtifactHash,...retained.release.artifact.assets.map(asset=>asset.sha256)])assert.ok(db.prepare('SELECT id FROM shell_content WHERE id=?').get(hash));
+ }finally{db.close();}
+});
+
+test('startup accepts a signed asset larger than the former regex stack threshold',async t=>{
+ const f=await fixture(t),large=f.build(2,6*1024*1024);await f.reopen(large);
+ assert.equal((await f.shell.service.context(f.shell.profile)).revision.shellArtifactHash,large.shellArtifactHash);
 });

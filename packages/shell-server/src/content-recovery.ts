@@ -98,6 +98,13 @@ export async function reconcileInstalledExecutable(tx: ShellTransaction, row: Sh
     protectedHashes.add(reference.shellArtifactHash);
     if (reference.experienceHash) protectedHashes.add(reference.experienceHash);
   }
+  const operations = await tx.operations.list(updated.context.revision.recoveryEpoch, options.limits.operations + 3);
+  if (operations.length > options.limits.operations + 2) throw new ShellRefusal('limit', 'Operation capacity exceeded');
+  for (const operation of operations) if (operation.result.delivery?.participants.some(participant => participant.visual.kind === 'pending' || participant.placement.kind === 'pending')) {
+    const reference = operation.result.context.revision;
+    protectedHashes.add(reference.shellArtifactHash);
+    if (reference.experienceHash) protectedHashes.add(reference.experienceHash);
+  }
   const pins = await tx.pins.list(options.limits.pins + 65);
   if (pins.length > options.limits.pins + 64) throw new ShellRefusal('limit', 'Pin capacity exceeded');
   for (const pin of pins) { protectedHashes.add(pin.hash); pin.dependencies.forEach(hash => protectedHashes.add(hash)); }
