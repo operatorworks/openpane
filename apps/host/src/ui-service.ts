@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { canonicalJson, experienceSchema, EXPERIENCE_STYLE_DISCOVERY, HOME_PANE_KINDS, EXPERIENCE_DENSITIES, EXPERIENCE_TRANSCRIPTS } from '@openpane/core';
-import type { ConversationScope, DeliveryEnvelope, DisplaySubscription, ExperienceBundle, UiAppearance, UiOperationIdentity, WindowContext } from '@openpane/core';
+import { canonicalJson, DISPLAY_PAGE_LIMITS, experienceSchema, EXPERIENCE_STYLE_DISCOVERY, HOME_PANE_KINDS, EXPERIENCE_DENSITIES, EXPERIENCE_TRANSCRIPTS } from '@openpane/core';
+import type { ConversationScope, DisplayDelivery, DeliveryEnvelope, DisplaySubscription, ExperienceBundle, UiAppearance, UiOperationIdentity, WindowContext } from '@openpane/core';
 import { deliveryIdentity } from '@openpane/shell';
 import type { ShellContext, ShellUiClientSnapshot, ShellUiContext } from '@openpane/shell';
 import type { ShellOperationResult, ShellUiState } from '@openpane/shell-server';
@@ -20,6 +20,7 @@ const envelope = (result: NonNullable<ShellOperationResult['delivery']>): Delive
 export class UiService {
   private readonly instance = randomUUID();
   private counter = 0;
+  private relayOffset = 0;
   private cachedBundle: ExperienceBundle | null = null;
   private closed = false;
   private readonly listeners = new Set<() => void>();
@@ -78,6 +79,10 @@ export class UiService {
   readDisplay(context: ShellContext, subscription: DisplaySubscription, limits?: { readonly items?: number; readonly bytes?: number }) {
     const verified = this.shell.loader.context(context);
     return this.shell.service.readDisplay(this.shell.profile, verified.revision.recoveryEpoch, subscription, limits);
+  }
+  private async displayDelivery(context: ShellContext, subscription: DisplaySubscription, limits?: { readonly items: number; readonly bytes: number }): Promise<DisplayDelivery> {
+    try { return { kind: 'page', page: await this.readDisplay(context, subscription, limits) }; }
+    catch { return { identity: subscription.identity, kind: 'unavailable', scope: subscription.scope, subscriptionId: subscription.subscriptionId, from: subscription.cursor, reason: 'Conversation display is unavailable; retry this subscription.' }; }
   }
   async snapshot(session: string): Promise<ShellUiClientSnapshot> {
     const state = await this.shell.service.readUiState(this.shell.profile);
@@ -150,16 +155,26 @@ export class UiService {
         await this.present(authority, request.context, request.visible, request.presenceSequence, request.nativePlacement === true, request.display ?? null, request.liveChildren ?? []);
         await this.wait(request.afterContext, request.wakeToken, request.waitMs);
         const snapshot = await this.snapshot(request.context.documentIncarnation);
-        return { ...snapshot, display: request.display && request.visible ? { kind: 'page', page: await this.readDisplay(snapshot.context, request.display) } : null };
+        return { ...snapshot, display: request.display && request.visible ? await this.displayDelivery(snapshot.context, request.display) : null };
       }
       case 'relay': {
         const relayed = await this.mutation(() => this.shell.service.relay({ main: { profile: this.shell.profile, recoveryEpoch: authority.revision.recoveryEpoch, documentId: request.main.documentIncarnation, incarnation: request.main.documentIncarnation, context: request.main },
           children: request.children.map(child => ({ profile: this.shell.profile, recoveryEpoch: authority.revision.recoveryEpoch, documentId: child.context.documentIncarnation, incarnation: child.context.documentIncarnation,
             context: child.context, visible: child.visible, presenceSequence: child.presenceSequence, nativePlacement: false, placement: child.placement ?? null, display: child.display ?? null })), departed: request.departed }));
-        const children = await Promise.all(request.children.map(async child => {
+        const children: { incarnation: string; envelope: DeliveryEnvelope | null; display: DisplayDelivery | null }[] = [];
+        let remainingBytes: number = DISPLAY_PAGE_LIMITS.bytes, remainingItems: number = DISPLAY_PAGE_LIMITS.items;
+        const count = request.children.length, offset = count ? this.relayOffset++ % count : 0;
+        for (let index = 0; index < count; index++) {
+          const child = request.children[(index + offset) % count]!;
           const snapshot = await this.snapshot(child.context.documentIncarnation);
-          return { incarnation: child.context.documentIncarnation, envelope: snapshot.envelope, display: child.display && child.visible ? { kind: 'page', page: await this.readDisplay(relayed.context, child.display) } : null };
-        }));
+          const display = child.display && child.visible ? await this.displayDelivery(relayed.context, child.display, { items: remainingItems, bytes: remainingBytes }) : null;
+          if (display?.kind === 'page') {
+            remainingBytes = Math.max(0, remainingBytes - Buffer.byteLength(JSON.stringify(display)));
+            const page = display.page;
+            remainingItems -= page.kind === 'snapshot' ? page.publications.length : page.kind === 'changes' ? page.changes.length : 0;
+          }
+          children.push({ incarnation: child.context.documentIncarnation, envelope: snapshot.envelope, display });
+        }
         const latest = await this.shell.service.readUiState(this.shell.profile);
         return { context: latest.context, selection: this.selection(latest), children };
       }

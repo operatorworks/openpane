@@ -69,3 +69,14 @@ test('state polls use signed afterContext and per-process wake tokens', async t 
   await f.facade.execute(parseUiRequest({ ...request, presenceSequence: 3, afterContext: second.context, wakeToken: { ...second.wakeToken, instance: 'retired' }, waitMs: 2000 }));
   assert(Date.now() - start < 1000);
 });
+
+test('FIX1 display failure remains scoped and relay budget is shared',async t=>{
+ const f=await fixture(t), ctx=await f.facade.context();
+ const window={hostId:'fixture',profileId:ctx.profileId,role:'main',brokerInstance:'browser',label:'main',documentIncarnation:'main',viewId:'main'};
+ const subscription={identity:{...f.shell.profile,recoveryEpoch:1},scope:{...fixtureScope,hostId:'fixture'},subscriptionId:'sub',cursor:null};
+ f.facade.readDisplay=async()=>{throw new Error('Conversation is unavailable');};
+ const state=await f.facade.execute({op:'state',authority:ctx.context,context:window,visible:true,presenceSequence:1,afterContext:null,wakeToken:null,waitMs:0,display:subscription});assert.equal(state.display.kind,'unavailable');
+ let total=0;f.facade.readDisplay=async(_c,s,limits)=>{assert.ok(limits.bytes<=512*1024-total);const text='x'.repeat(Math.max(0,limits.bytes-2000));total+=text.length;return {text,identity:s.identity};};
+ const children=Array.from({length:4},(_,i)=>({context:{...window,role:'chat',scope:subscription.scope,label:'child'+i,documentIncarnation:'child'+i},visible:true,presenceSequence:1,display:{...subscription,subscriptionId:'sub'+i}}));
+ const reply=await f.facade.execute({op:'relay',authority:ctx.context,main:window,children,departed:[]});assert.ok(Buffer.byteLength(JSON.stringify(reply))<1024*1024);
+});
