@@ -34,6 +34,12 @@ export function shellPath(value: unknown): string {
   return path;
 }
 const mimeByExtension: Readonly<Record<string, string>> = Object.freeze({ js: 'text/javascript', css: 'text/css', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', woff2: 'font/woff2', json: 'application/json' });
+const binarySignatures: Readonly<Record<string, readonly number[]>> = Object.freeze({
+  'image/png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+  'image/jpeg': [0xff, 0xd8, 0xff],
+  'image/webp': [0x52, 0x49, 0x46, 0x46],
+  'font/woff2': [0x77, 0x4f, 0x46, 0x32],
+});
 export function parseShellArtifact(value: unknown): ShellArtifactV1 {
   const input = record(value, ['version', 'entry', 'assets', 'libraryPinDigest', 'bridgeAbi']);
   if (input.version !== 1 || input.bridgeAbi !== 1) throw new Error('Unsupported shell version');
@@ -114,6 +120,8 @@ export function verifyShellAssets(artifactValue: unknown, resources: readonly Sh
     if (resource.bytes.byteLength !== declared.bytes) throw new Error('Shell resource length mismatch');
     const bytes = new Uint8Array(resource.bytes);
     if (sha256(bytes) !== declared.sha256) throw new Error('Shell resource hash mismatch');
+    const signature = binarySignatures[declared.mime];
+    if (signature && (!signature.every((byte, index) => bytes[index] === byte) || declared.mime === 'image/webp' && ![0x57, 0x45, 0x42, 0x50].every((byte, index) => bytes[index + 8] === byte))) throw new Error('Shell resource binary MIME mismatch');
     if (path === artifact.entry) validateClosedExecutable(bytes);
     verified.set(path, bytes);
   }

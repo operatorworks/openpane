@@ -22,6 +22,31 @@ function validateStringTokens(text: string): void {
       comment = true; index++;
     } else if (char === '"' || char === "'") quote = char;
     else if (char === '\\') throw new Error('Escaped shell CSS token');
+    else if (/[a-zA-Z0-9_\u0080-\uffff-]/.test(char!)) {
+      const start = index;
+      while (index + 1 < text.length && /[a-zA-Z0-9_\u0080-\uffff-]/.test(text[index + 1]!)) index++;
+      if (!['url', 'src'].includes(text.slice(start, index + 1).toLowerCase()) || text[index + 1] !== '(') continue;
+      // An unquoted CSS url-token includes apparent comment delimiters. Consume
+      // the whole argument before the outer scanner can enter comment mode.
+      index += 2;
+      while (index < text.length && /[\t\n\f\r ]/.test(text[index]!)) index++;
+      const argumentStart = index, argumentQuote = text[index];
+      if (argumentQuote === '"' || argumentQuote === "'") {
+        index++;
+        while (index < text.length && text[index] !== argumentQuote) {
+          if (/[\n\r\f]/.test(text[index]!)) throw new Error('Newline in shell CSS string');
+          if (text[index] === '\\') throw new Error('Escaped shell CSS URL');
+          index++;
+        }
+        if (index === text.length) throw new Error('Unclosed shell CSS URL');
+        index++;
+      } else {
+        while (index < text.length && !/[\t\n\f\r )]/.test(text[index]!)) index++;
+        if (!/^[a-zA-Z0-9._/-]+$/.test(text.slice(argumentStart, index))) throw new Error('Invalid shell CSS URL');
+      }
+      while (index < text.length && /[\t\n\f\r ]/.test(text[index]!)) index++;
+      if (text[index] !== ')' || text.slice(argumentStart, index).includes('/*')) throw new Error('Invalid shell CSS URL');
+    }
   }
   if (quote || comment) throw new Error('Unclosed shell CSS token');
 }
@@ -52,7 +77,8 @@ export function validateStylesheetAssets(bytes: Uint8Array, path: string, assets
       if (node.type !== 'function') return;
       if (node.value.includes('\\')) throw new Error('Escaped shell CSS function');
       if (['url', 'src'].includes(node.value.toLowerCase())) {
-        const args = node.nodes.filter(item => item.type !== 'space' && item.type !== 'comment');
+        if (node.nodes.some(item => item.type === 'comment')) throw new Error('Invalid shell CSS URL');
+        const args = node.nodes.filter(item => item.type !== 'space');
         if (args.length !== 1 || args[0]?.type !== 'string' && args[0]?.type !== 'word') throw new Error('Invalid shell CSS URL');
         reference(args[0].value);
         return false;

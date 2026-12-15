@@ -23,6 +23,7 @@ export function sourceText(bytes: Uint8Array): string {
  * format/build constraint for reviewed full-trust code, not a JS sandbox. */
 export function validateClosedExecutable(bytes: Uint8Array): void {
   const program = parse(sourceText(bytes), { ecmaVersion: 2023, sourceType: 'module' });
+  const workerNames = new Set(['Worker', 'SharedWorker', 'importScripts', 'serviceWorker', 'paintWorklet', 'audioWorklet', 'layoutWorklet', 'animationWorklet']);
   const pending: unknown[] = [program];
   while (pending.length) {
     const value = pending.pop();
@@ -30,12 +31,10 @@ export function validateClosedExecutable(bytes: Uint8Array): void {
     if (Array.isArray(value)) { for (const item of value) pending.push(item); continue; }
     const node = value as Record<string, unknown>;
     if (node.type === 'ImportDeclaration' || node.type === 'ImportExpression' || node.type === 'ExportAllDeclaration' || node.type === 'ExportNamedDeclaration' && node.source != null) throw new Error('Shell executable must be bundled without imports');
-    if (node.type === 'NewExpression' || node.type === 'CallExpression') {
-      const callee = node.callee as Record<string, unknown> | undefined;
-      const property = callee?.property as Record<string, unknown> | undefined;
-      const name = callee?.name ?? property?.name ?? property?.value;
-      if (name === 'Worker' || name === 'SharedWorker' || name === 'importScripts') throw new Error('Shell workers are unsupported');
-    }
+    // Check references and property keys before they can be aliased, including
+    // computed string properties and destructuring. This remains a build rule.
+    const property = (node.type === 'MemberExpression' ? node.property : node.type === 'Property' ? node.key : undefined) as Record<string, unknown> | undefined;
+    if (node.type === 'Identifier' && workerNames.has(node.name as string) || property?.type === 'Literal' && workerNames.has(property.value as string)) throw new Error('Shell workers are unsupported');
     for (const field of Object.values(node)) if (typeof field === 'object') pending.push(field);
   }
 }

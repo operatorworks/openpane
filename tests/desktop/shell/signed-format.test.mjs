@@ -12,6 +12,7 @@ const keys = () => {
 };
 const releaseKey = keys(), selectionKey = keys();
 const bytes = new TextEncoder().encode('export default 42;');
+const pngBytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
 const descriptor = () => ({ version: 1, entry: 'app.js', assets: [{ path: 'app.js', mime: 'text/javascript', bytes: bytes.length, sha256: sha256(bytes) }], libraryPinDigest: 'a'.repeat(64), bridgeAbi: 1 });
 const signRevision = input => ({ ...input, signature: sign(null, revisionSigningBytes(input), selectionKey.privateKey).toString('hex') });
 const revision = (overrides = {}) => signRevision({ version: 1, installationId: 'install', profileId: 'profile', recoveryEpoch: 2, sequence: 5, shellArtifactHash: artifactHash(descriptor()), experienceHash: null, contractVersions: { core: 1, shell: 1, bridge: 1 }, signature: '0'.repeat(128), ...overrides });
@@ -192,6 +193,59 @@ test('closed executable rejects unbundled dependencies, workers and malformed UT
   validateClosedExecutable(new TextEncoder().encode("const unicode = '☃😀'; export { unicode }; // import('not code')"));
 });
 
+test('closed executable refuses worker references before aliasing', async () => {
+  const { validateClosedExecutable } = await import('@openpane/shell');
+  const check = source => validateClosedExecutable(new TextEncoder().encode(source));
+  for (const name of ['Worker', 'SharedWorker', 'importScripts', 'serviceWorker', 'paintWorklet', 'audioWorklet', 'layoutWorklet', 'animationWorklet']) {
+    for (const source of [
+      `const alias = ${name};`,
+      `const alias = globalThis.${name};`,
+      `const alias = globalThis["${name}"];`,
+      `const { ${name}: alias } = globalThis;`,
+      `const { ["${name}"]: alias } = globalThis;`,
+      `const { "${name}": alias } = globalThis;`,
+    ]) assert.throws(() => check(source), /workers are unsupported/, source);
+  }
+  for (const source of [
+    'const BackgroundWorker = globalThis.Worker; export const make = () => new BackgroundWorker("w.js");',
+    'navigator.serviceWorker.register("w.js");',
+    'CSS.paintWorklet.addModule("w.js");',
+    'context.audioWorklet.addModule("w.js");',
+    'CSS.layoutWorklet.addModule("w.js");',
+    'CSS.animationWorklet.addModule("w.js");',
+  ]) assert.throws(() => check(source), /workers are unsupported/, source);
+  assert.doesNotThrow(() => check('const label = "Worker"; const model = { title: label }; export const make = () => model.title;'));
+});
+
+test('binary asset signatures must match their signed MIME', () => {
+  const samples = [
+    ['icon.png', 'image/png', pngBytes],
+    ['photo.jpg', 'image/jpeg', Uint8Array.from([0xff, 0xd8, 0xff, 0xe0])],
+    ['photo.jpeg', 'image/jpeg', Uint8Array.from([0xff, 0xd8, 0xff, 0xe1])],
+    ['icon.webp', 'image/webp', Uint8Array.from([0x52, 0x49, 0x46, 0x46, 4, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])],
+    ['font.woff2', 'font/woff2', Uint8Array.from([0x77, 0x4f, 0x46, 0x32])],
+  ];
+  const check = (path, mime, data) => {
+    const files = [...resources(), { path, mime, bytes: data, kind: 'file', redirected: false }];
+    const artifact = { ...descriptor(), assets: files.map(file => ({ path: file.path, mime: file.mime, bytes: file.bytes.length, sha256: sha256(file.bytes) })) };
+    const signed = { artifact, artifactHash: artifactHash(artifact), signature: sign(null, artifactSigningBytes(artifact), releaseKey.privateKey).toString('hex') };
+    return verifyShellAssets(verifyShellRelease(signed, releaseKey.hex).artifact, files);
+  };
+  for (const [path, mime, data] of samples) {
+    assert.doesNotThrow(() => check(path, mime, data));
+    assert.throws(() => check(path, mime, new TextEncoder().encode('GIF89a')), /binary MIME mismatch/);
+    for (let length = 0; length < (mime === 'image/png' ? 8 : mime === 'image/jpeg' ? 3 : data.length); length++) {
+      assert.throws(() => check(path, mime, data.slice(0, length)), /binary MIME mismatch/);
+    }
+    for (const [, otherMime, otherData] of samples) {
+      if (otherMime !== mime) assert.throws(() => check(path, mime, otherData), /binary MIME mismatch/);
+    }
+  }
+  const webp = samples[3];
+  const riffOnly = webp[2].slice(); riffOnly[8] = 0;
+  assert.throws(() => check(webp[0], webp[1], riffOnly), /binary MIME mismatch/);
+});
+
 test('verified bytes own their storage even when resources are Node Buffers', () => {
   const source = resources();
   source[0].bytes = Buffer.from(bytes);
@@ -273,7 +327,7 @@ test('signed stylesheet imports must resolve to declared local assets', () => {
 });
 
 test('image references must be literal and declared, including substitutions stored in custom properties', () => {
-  const image = { path: 'styles/icon.png', mime: 'image/png', bytes: new TextEncoder().encode('image'), kind: 'file', redirected: false };
+  const image = { path: 'styles/icon.png', mime: 'image/png', bytes: pngBytes, kind: 'file', redirected: false };
   for (const name of ['image-set', '-webkit-image-set']) {
     for (const substitution of ['var(--image)', 'env(image)', 'attr(data-image type(<url>))', 'future-image(--image)', 'type(var(--type))']) {
       assert.throws(() => verifyStylesheet(`:root { --image: "/undeclared.png"; } body { background: ${name}(${substitution} 1x); }`), /Nonliteral/);
@@ -286,6 +340,29 @@ test('image references must be literal and declared, including substitutions sto
     assert.throws(() => verifyStylesheet(`body { background: src(${target}); }`));
   }
   assert.doesNotThrow(() => verifyStylesheet(':root { --image: src("icon.png"); } body { background: var(--image); mask: SRC(icon.png); }', [image]));
+});
+
+test('URL and src arguments reject comments and invalid unquoted token characters in every case', () => {
+  const image = { path: 'styles/icon.png', mime: 'image/png', bytes: pngBytes, kind: 'file', redirected: false };
+  for (const name of ['URL', 'url', 'uRl', 'src', 'SRC', 'sRc']) {
+    for (const argument of ['icon.png/**/', '/**/icon.png', 'icon/**/.png', '"icon.png"/**/', '/**/"icon.png"', 'icon.png,', 'icon.png(', 'icon.png"', "icon.png'", 'icon.png\u0001']) {
+      assert.throws(() => verifyStylesheet(`body { background: ${name}(${argument}); }`, [image]), undefined, `${name}(${argument})`);
+    }
+    for (const argument of ['icon.png', ' icon.png ', '"icon.png"', "'icon.png'"]) {
+      assert.doesNotThrow(() => verifyStylesheet(`body { background: ${name}(${argument}); }`, [image]));
+    }
+  }
+});
+
+test('unquoted URL comment delimiters cannot hide bad strings or imports from the scanner', () => {
+  for (const name of ['url', 'URL', 'uRl']) {
+    for (const body of [
+      'body { --a: "hidden\n; background-image: url("/undeclared.png"); --b: "\n; }',
+      '@unknown "hidden\n; @import "/undeclared.css"; @other "\n;',
+    ]) {
+      assert.throws(() => verifyStylesheet(`${name}(a/*) {}\n${body}\n${name}(*/) {}`), /Invalid shell CSS URL/);
+    }
+  }
 });
 
 test('stylesheets reject bad strings before parsing declarations, at-rules or selectors', () => {
@@ -306,8 +383,8 @@ test('stylesheets reject bad strings before parsing declarations, at-rules or se
 });
 
 test('stylesheet graph accepts declared sibling and parent assets and checks imported CSS too', () => {
-  const file = (path, mime, text) => ({ path, mime, bytes: new TextEncoder().encode(text), kind: 'file', redirected: false });
-  const extras = [file('styles/base.css', 'text/css', '.base { color: red; }'), file('icon.png', 'image/png', 'image'), file('styles/font.woff2', 'font/woff2', 'font')];
+  const file = (path, mime, text) => ({ path, mime, bytes: typeof text === 'string' ? new TextEncoder().encode(text) : text, kind: 'file', redirected: false });
+  const extras = [file('styles/base.css', 'text/css', '.base { color: red; }'), file('icon.png', 'image/png', pngBytes), file('styles/font.woff2', 'font/woff2', Uint8Array.from([0x77, 0x4f, 0x46, 0x32]))];
   assert.equal(verifyStylesheet('@import "./base.css"; @import url(base.css) screen; body { background: url("../icon.png"); content: "url(missing.png)"; } @font-face { src: url(font.woff2); } /* url(missing.png) */', extras).size, 5);
   extras[0] = file('styles/base.css', 'text/css', '.base { background: url(missing.png); }');
   assert.throws(() => verifyStylesheet('@import "base.css";', extras), /Undeclared/);
