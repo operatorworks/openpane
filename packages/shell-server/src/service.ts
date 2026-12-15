@@ -134,8 +134,19 @@ export async function createShellService(options: ShellServerOptions): Promise<S
     status(operation) {
       identity(operation, options.profile);
       return write(operation, 'status', async (tx, row) => {
-        const sessions = await tx.presence.list(options.limits.presence + 1);
-        for (const session of sessions) if (options.clock.now() - session.seenAt > presenceLifetime) await depart(tx, row, session.documentId, session.incarnation);
+        await expire(tx, row);
+        if (operation.recoveryEpoch !== row.context.revision.recoveryEpoch) throw new ShellRefusal('stale', 'Recovery epoch changed');
+        const retained = await options.actionJournal.operation(options.profile, operation.recoveryEpoch, operation.operationId);
+        if (retained) {
+          const action = retained.action;
+          await options.authorization.authorize(operation, 'action', action.scope);
+          const original = await tx.operations.get(operation.recoveryEpoch, operation.operationId);
+          if (original) return original.result;
+          const stored = await tx.display.action(action.scope, action.actionId);
+          const receipt = stored?.result ?? null;
+          return { receipt: { identity: operation, sequence: row.context.revision.sequence, outcome: { kind: receipt && !['pending', 'uncertain'].includes(receipt.state.kind) ? 'committed' as const : 'pending' as const } }, requestDigest: action.digest, context: row.context,
+            delivery: null, action: receipt ? { kind: 'receipt' as const, receipt } : { kind: retained.admission === 'not-admitted' ? 'not-admitted' as const : 'in-flight' as const, requestId: action.actionId }, removed: [] };
+        }
         const result = await replay(tx, row, operation);
         if (!result) throw new ShellRefusal('not_found', 'Operation not found; reconcile the original identity');
         return result;

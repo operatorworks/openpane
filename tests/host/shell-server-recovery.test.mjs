@@ -220,13 +220,24 @@ test('retained journal public conformance survives owner restart independently o
   t.after(async () => { await server.close(); await authority.close(); owner.close(); await rm(directory, { recursive: true, force: true }); });
   const { a2uiCommandId } = await import('@openpane/core/a2ui');
   const profile = authority.profile, actionId = randomUUID();
-  const row = { control: { scope, surfaceId: 'survey', publicationId: randomUUID(), componentId: 'submit', surfaceRevision: 1 }, semanticDigest: 'a'.repeat(64),
+  const row = { admission: 'uncertain', control: { scope, surfaceId: 'survey', publicationId: randomUUID(), componentId: 'submit', surfaceRevision: 1 }, semanticDigest: 'a'.repeat(64),
     action: { operationIdentity: { ...profile, recoveryEpoch: 1, operationId: `1:${randomUUID()}` }, recoveryEpoch: 1, scope, actionId, surfaceId: 'survey', componentId: 'submit', revision: 1, actor: 'actor', digest: 'b'.repeat(64),
       command: { version: 1, scope, clientCommandId: a2uiCommandId(actionId), body: { kind: 'send', text: 'fixture' } }, result: null, bytes: 4096, createdAt: 1000 } };
   await runActionJournalConformance({ profile, admission: authority.admission, journal: authority.actionJournal, async reopen() {
     await server.close(); await authority.close(); owner.close(); owner = ownDirectory(directory); authority = openUiAuthority(directory, 'fixture'); server = await open();
     return { admission: authority.admission, journal: authority.actionJournal };
   } }, row);
+  const journalBytes = await readFile(join(directory, 'ui-action-admissions.json'));
+  for (const invalid of ['actor', 'result', 'binding']) {
+    const id = randomUUID(), candidate = structuredClone(row);
+    candidate.action.actionId = id; candidate.action.command.clientCommandId = a2uiCommandId(id);
+    candidate.control.publicationId = randomUUID();
+    if (invalid === 'actor') candidate.action.actor = 'x'.repeat(205);
+    if (invalid === 'result') candidate.action.result = {};
+    if (invalid === 'binding') candidate.action.componentId = 'different';
+    await assert.rejects(authority.admission.run(profile, () => authority.actionJournal.reserve(profile, candidate)));
+    assert.deepEqual(await readFile(join(directory, 'ui-action-admissions.json')), journalBytes);
+  }
   await assert.rejects(authority.actionJournal.action(profile, actionId), /admission/);
   let escaped;
   await authority.admission.run(profile, async () => { escaped = new Promise(resolve => setTimeout(() => resolve(authority.actionJournal.reserve(profile, row)), 10)); });
@@ -280,4 +291,29 @@ test('older SQL restore refuses old administrative authority even when request c
   assert.equal((await restored.service.readUiState(f.profile)).requestEpoch, state.requestEpoch);
   const selected = await restored.service.refresh({ identity: { ...f.profile, recoveryEpoch: epoch, operationId: `${state.requestEpoch}:${randomUUID()}` }, expectedSequence: state.context.revision.sequence });
   assert.equal(selected.delivery.participants.length, 1, 'stale relay cannot depart the current incarnation');
+});
+
+test('FIX1 completed restore A survives intervening restore B', async t => {
+ const f=await fixture(t), a=join(f.directory,'a.sqlite'); await f.close(); await copyFile(f.path,a); await f.open();
+ await f.restore(a,'restore-a'); const live=await f.restore(a,'restore-b'), before=await live.service.context(f.profile);
+ await live.service.publishDisplay({identity:{...f.identity(before),operationId:`${(await live.service.readUiState(f.profile)).requestEpoch}:${randomUUID()}`},scope,expectedRevision:0,operations:[create()]});
+ const again=await f.restore(a,'restore-a'); assert.equal((await again.service.context(f.profile)).revision.recoveryEpoch,before.revision.recoveryEpoch);
+ assert.ok(await again.service.latestDisplay(f.profile,scope,'survey'));
+});
+for(const damage of ['corrupt','unsupported']) test(`FIX1 offline restore over ${damage} incumbent`, async t=>{
+ const f=await fixture(t), snapshot=join(f.directory,'good.sqlite'); await f.close(); await copyFile(f.path,snapshot);
+ if(damage==='corrupt') await writeFile(f.path,'CORRUPTED BYTES'); else {const db=new DatabaseSync(f.path);db.exec('PRAGMA user_version=999');db.close();}
+ const live=await f.restore(snapshot,'restore-good'); assert.equal((await live.service.context(f.profile)).revision.recoveryEpoch,2);
+});
+test('FIX1 first initialization resumes from its durable marker', async t=>{
+ const f=await fixture(t);await f.close();await unlink(f.path);await unlink(join(f.directory,'ui-authority.json'));await unlink(join(f.directory,'ui-action-admissions.json'));
+ f.failAt('initialization-recorded');await assert.rejects(f.open(),/Injected crash/);f.failAt(null);
+ const live=await f.open();assert.ok(await live.service.context(live.profile));
+});
+test('FIX1 close rejects admission arriving during drain', async t=>{
+ const f=await fixture(t);await f.close(); const a=openUiAuthority(f.directory,'fixture');
+ let release,enter;const started=new Promise(r=>enter=r),gate=new Promise(r=>release=r);
+ const first=a.admission.run(a.profile,async()=>{enter();await gate;});await started;
+ const closing=a.close(); const late=a.admission.run(a.profile,async()=> 'late'); const rejected=assert.rejects(late,/closed/);
+ release();await first;await closing;await rejected;
 });

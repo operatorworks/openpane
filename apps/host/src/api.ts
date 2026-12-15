@@ -1,4 +1,4 @@
-import { ShellRefusal } from '@openpane/shell-server';
+import { ShellInvalidInput, ShellRefusal } from '@openpane/shell-server';
 import { UiRefusal } from './ui-protocol.js';
 import type { UiService } from './ui-service.js';
 import { frontendToolsFor } from '@openpane/host/frontend-tools';
@@ -161,6 +161,7 @@ export function createApi(options: {
         try {
           return await ui.displayAction(request, { receipt: id => host.conversation(request.scope, actor).receipt(id), submit: (command, admission) => host.conversation(request.scope, actor, admission).submit(command) });
         } catch (error) {
+          if (error instanceof ShellInvalidInput) throw new ServiceError('invalid', error.message);
           if (error instanceof ShellRefusal) throw new ServiceError(error.reason === 'denied' ? 'forbidden' : error.reason === 'busy' || error.reason === 'limit' ? 'unavailable' : 'invalid', error.message);
           if (!(error instanceof UiRefusal)) throw error;
           const kind = error.code === 'forbidden-scope' ? 'forbidden'

@@ -197,7 +197,7 @@ test('the action fence checks current window presence immediately before admissi
   })), { reason: 'denied' });
 });
 
-test('transient provider blocker retains its original action without redispatch', async t => {
+test('definite provider rejection permits the original action to retry', async t => {
   const f = await fixture(t), request = candidate(f), fake = actionPort();
   await f.publish([create()]);
   await presence(f);
@@ -206,8 +206,8 @@ test('transient provider blocker retains its original action without redispatch'
     async submit() { return { kind: 'rejected', reason: 'send-awaiting-confirmation' }; },
   }));
   assert.deepEqual(outcome, { kind: 'not-admitted', requestId: request.requestId });
-  assert.equal((await f.act(request, fake.port())).kind, 'in-flight');
-  assert.equal(fake.dispatches, 0);
+  assert.equal((await f.act(request, fake.port())).kind, 'receipt');
+  assert.equal(fake.dispatches, 1);
 });
 
 test('the display budget preserves space for a tombstone at the live payload limit', async t => {

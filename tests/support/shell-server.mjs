@@ -29,6 +29,9 @@ export async function serviceFixture(overrides = {}, connectionOptions = {}) {
   const loader = createTrustedLoader({ ...profile, releasePublicKey: releaseKey.publicKey, selectionPublicKey: signingKey.publicKey, parseExperienceBundle });
   const admissions = [];
   const actionJournal = {
+    async operation(_profile, epoch, id) { return structuredClone(admissions.find(row => row.action.recoveryEpoch === epoch && row.action.operationIdentity.operationId === id) ?? null); },
+    async notAdmitted(_profile, id) { admissions.find(row => row.action.actionId === id).admission = 'not-admitted'; },
+    async claimRetry(_profile, id) { const row = admissions.find(row => row.action.actionId === id); if (row?.admission !== 'not-admitted') return false; row.admission = 'uncertain'; return true; },
     async action(_profile, id) { return structuredClone(admissions.find(row => row.action.actionId === id) ?? null); },
     async control(_profile, control) { return structuredClone(admissions.find(row => canonicalJson(row.control) === canonicalJson(control)) ?? null); },
     async reserve(_profile, row) {

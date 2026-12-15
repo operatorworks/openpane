@@ -84,3 +84,17 @@ test('compaction preserves current publication replay/status before request reti
   await assert.rejects(f.service.displayStatus({ ...second.identity, recoveryEpoch: 0 }, scope), error => error.reason === 'stale');
   await assert.rejects(f.service.publishDisplay({ ...second, identity: { ...second.identity, recoveryEpoch: 0 } }), error => error.reason === 'stale');
 });
+
+for(const variant of ['rejection','terminal','compaction','invalid-id','oversize']) test(`FIX1 action ${variant}`,async t=>{
+ const f=await fixture(t), pub=await f.service.publishDisplay(f.publication());
+ await f.service.present({...f.presence(),display:{identity:{...f.profile,recoveryEpoch:1},scope,subscriptionId:'sub',cursor:null}});
+ const request={identity:{...f.identity(),scope,surfaceId:pub.surfaceId,surfaceRevision:1,actionId:variant==='invalid-id'?'x'.repeat(205):randomUUID()},componentId:'submit',value:variant==='oversize'?'x'.repeat(20000):'Edited',documentId:'main',incarnation:'main',subscriptionId:'sub'};
+ let receipt=null,sends=0,blocked=variant==='rejection';
+ const conversation={async receipt(){return receipt;},async submit(cmd,admission){if(blocked)return {kind:'rejected',reason:'send-awaiting-confirmation'};return admission.withAdmission(()=>{sends++;receipt={scope,clientCommandId:cmd.clientCommandId,hostOperationId:'operation',sequence:1,state:{kind:'pending'}};return {kind:'receipt',receipt};});}};
+ if(variant==='invalid-id'){await assert.rejects(f.service.action(request,conversation));assert.equal(sends,0);return;}
+ if(variant==='oversize'){await assert.rejects(f.service.action(request,conversation),e=>e.name==='ShellRefusal'&&e.reason==='limit');return;}
+ await f.service.action(request,conversation);
+ if(variant==='rejection'){blocked=false;assert.equal((await f.service.action(request,conversation)).action.kind,'receipt');assert.equal(sends,1);}
+ if(variant==='terminal'){receipt={...receipt,state:{kind:'completed'}};assert.equal((await f.service.action(request,conversation)).receipt.outcome.kind,'committed');}
+ if(variant==='compaction'){await f.service.compact({profile:f.profile,expectedRecoveryEpoch:1,expectedRequestEpoch:1,abandonWaits:true});assert.equal((await f.service.action(request,conversation)).action.kind,'receipt');await f.service.status(request.identity);assert.equal(sends,1);}
+});

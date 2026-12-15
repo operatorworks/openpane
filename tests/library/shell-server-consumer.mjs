@@ -37,7 +37,7 @@ async function open() {
       pending = false; return result;
     } },
     authorization: { async authorize() {}, async actionActor() { return 'owner'; } },
-    actionJournal: { async action() { return null; }, async control() { return null; }, async reserve() { throw new Error('No actions in selection conformance'); } },
+    actionJournal: { async operation() { return null; }, async notAdmitted() { throw new Error('No actions'); }, async claimRetry() { return false; }, async action() { return null; }, async control() { return null; }, async reserve() { throw new Error('No actions in selection conformance'); } },
     build: { async build() { return builtin; } }, source: { async read() { throw new Error('No source'); } }, clock: { now: () => 1000 }, verifyContext: value => loader.context(value),
     limits: { operations: 256, metadataBytes: 1048576, historyBytes: 1048576, contentBytes: 1048576, contents: 64, cohort: 32, outbox: 64, presence: 64, pins: 256 } });
   return server.service;

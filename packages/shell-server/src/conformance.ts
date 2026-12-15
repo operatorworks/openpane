@@ -27,6 +27,15 @@ export async function runActionJournalConformance(input: {
     equal(await reopened.journal.action(input.profile, row.action.actionId), row);
     equal(await reopened.journal.control(input.profile, row.control), row);
     equal(await reopened.journal.reserve(input.profile, row), { row, inserted: false });
+    equal(await reopened.journal.claimRetry(input.profile, row.action.actionId), false);
+    await reopened.journal.notAdmitted(input.profile, row.action.actionId);
+  });
+  const rejected = await input.reopen();
+  await rejected.admission.run(input.profile, async () => {
+    equal(await rejected.journal.action(input.profile, row.action.actionId), { ...row, admission: 'not-admitted' });
+    equal(await rejected.journal.claimRetry(input.profile, row.action.actionId), true);
+    equal(await rejected.journal.claimRetry(input.profile, row.action.actionId), false);
+    equal(await rejected.journal.operation(input.profile, row.action.recoveryEpoch, row.action.operationIdentity.operationId), row);
   });
 }
 

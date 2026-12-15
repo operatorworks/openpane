@@ -36,11 +36,16 @@ export interface ShellControlIdentity {
   readonly surfaceRevision: number;
 }
 export interface ShellActionAdmission {
+  readonly admission: 'uncertain' | 'not-admitted';
   readonly control: ShellControlIdentity;
   readonly action: import('./display/storage.js').DisplayActionRow;
   readonly semanticDigest: string;
 }
 export interface ShellActionJournalPort {
+  operation(profile: UiProfileIdentity, recoveryEpoch: number, operationId: string): Promise<ShellActionAdmission | null>;
+  /** Persist a definite rejection; claim atomically makes a retry uncertain before dispatch. */
+  notAdmitted(profile: UiProfileIdentity, actionId: string): Promise<void>;
+  claimRetry(profile: UiProfileIdentity, actionId: string): Promise<boolean>;
   control(profile: UiProfileIdentity, control: ShellControlIdentity): Promise<ShellActionAdmission | null>;
   action(profile: UiProfileIdentity, actionId: string): Promise<ShellActionAdmission | null>;
   reserve(profile: UiProfileIdentity, row: ShellActionAdmission): Promise<{ readonly row: ShellActionAdmission; readonly inserted: boolean }>;
