@@ -128,8 +128,32 @@ export async function createShellService(options: ShellServerOptions): Promise<S
     async select(request) {
       request = structuredClone(request);
       identity(request.identity, options.profile); count(request.expectedSequence);
-      const candidate = verifyCandidate('candidate' in request ? request.candidate : await options.build.build(request.sourceReference, options.source), options.releasePublicKey, options.clock.now());
-      return write(request.identity, 'select', (tx, row) => select(tx, row, options, 'select', request.identity, request.expectedSequence, candidate));
+      const intentDigest = 'candidate' in request ? undefined : digest({ kind: 'select-intent', ...request });
+      // Authorize and reconcile the original opaque intent before touching sources.
+      const prior = await read(request.identity, 'select', (tx, row) => replay(tx, row, request.identity, intentDigest));
+      if (prior && intentDigest) return prior;
+      let input;
+      if ('candidate' in request) input = request.candidate;
+      else if ('sourceReference' in request) input = await options.build.build(request.sourceReference, options.source);
+      else {
+        hex(request.shellArtifactHash, 64); if (request.experienceHash !== null) hex(request.experienceHash, 64);
+        input = await read(request.identity, 'select', async tx => {
+          const artifact = await tx.content.get(request.shellArtifactHash);
+          if (!artifact?.release || artifact.release.artifactHash !== request.shellArtifactHash) throw new ShellRefusal('not_found', 'Retained shell release unavailable');
+          const resources = [];
+          for (const asset of artifact.release.artifact.assets) {
+            const content = await tx.content.get(asset.sha256);
+            if (!content) throw new ShellRefusal('not_found', 'Retained shell resource unavailable');
+            resources.push({ path: asset.path, mime: asset.mime, bytes: content.bytes, kind: 'file' as const, redirected: false as const });
+          }
+          const content = request.experienceHash === null ? null : await tx.content.get(request.experienceHash);
+          if (request.experienceHash !== null && (!content || content.kind !== 'experience')) throw new ShellRefusal('not_found', 'Retained experience unavailable');
+          const experience = content ? parseExperienceBundle(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(content.bytes))) : null;
+          return { release: artifact.release, shellArtifactHash: request.shellArtifactHash, experienceHash: request.experienceHash, experience, resources, contents: [] };
+        });
+      }
+      const candidate = verifyCandidate(input, options.releasePublicKey, options.clock.now());
+      return write(request.identity, 'select', async (tx, row) => { await expire(tx, row); return select(tx, row, options, 'select', request.identity, request.expectedSequence, candidate, undefined, intentDigest); });
     },
     refresh(request) {
       identity(request.identity, options.profile); count(request.expectedSequence);

@@ -21,11 +21,21 @@ same active-owner exclusion as authority observation and SQL commits. Its
 immutable control/action/command binding lives outside restorable UI state;
 reserve must be durable before returning. Never evict bindings on restore or
 compaction. Unresolved retries query the original command receipt and never
-submit again. The host reference retains rows indefinitely with a 64 MiB file
+submit again. Only a durable definite rejection permits an atomic retry claim,
+using the original identity and command. A claim becomes uncertain before
+submission; a crash never grants retry permission. Action replay/status precede
+ordinary request retirement while retaining recovery and scope fences. The host reference retains rows indefinitely with a 64 MiB file
 capacity that refuses new admissions. Missing retained state fails closed.
 `runActionJournalConformance` from `/conformance` accepts a disposable journal
 owner/reopen harness and a valid service-produced admission row, without a test
 runner dependency.
+
+Selection accepts a verified candidate, an opaque source reference, or retained
+`shellArtifactHash` and nullable `experienceHash`. Source requests authorize and
+replay their persisted original intent before building. Retained hash selection
+reverifies the stored release signature, resources and experience, then uses the
+ordinary selection transaction to advance the current sequence. Artifact content
+retains its verified release envelope for this purpose.
 
 Display storage schema 5 retains publication receipts independently of history.
 `insertPublication` writes history, the original receipt/input digest, the surface

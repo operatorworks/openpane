@@ -13,7 +13,7 @@ export interface ShellOperationResult {
 export type ShellActionResult = SubmitResult
   | { readonly kind: 'not-admitted' | 'in-flight'; readonly requestId: string }
   | { readonly kind: 'prior'; readonly requestId: string; readonly result: SubmitResult };
-export type ShellSelectionRequest = { readonly identity: UiOperationIdentity; readonly expectedSequence: number } & ({ readonly candidate: ShellVerifiedCandidate } | { readonly sourceReference: string });
+export type ShellSelectionRequest = { readonly identity: UiOperationIdentity; readonly expectedSequence: number } & ({ readonly candidate: ShellVerifiedCandidate } | { readonly sourceReference: string } | { readonly shellArtifactHash: string; readonly experienceHash: string | null });
 export interface ShellRefreshRequest { readonly identity: UiOperationIdentity; readonly expectedSequence: number }
 export interface ShellRestoreRequest extends ShellRefreshRequest { readonly expectedBuiltinRecoveryGeneration: number }
 export interface ShellPruneRequest { readonly identity: UiOperationIdentity; readonly keep: number }

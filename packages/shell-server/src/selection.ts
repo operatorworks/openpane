@@ -43,8 +43,8 @@ export async function saveContent(tx: ShellTransaction, candidate: ShellVerified
   }
 }
 export async function select(tx: ShellTransaction, row: ShellProfileRow, options: ShellServerOptions, kind: 'select' | 'refresh' | 'restoreBuiltin',
-  identity: UiOperationIdentity, expectedSequence: number, candidate: ShellVerifiedCandidate | null, expectedRecoveryGeneration?: number): Promise<ShellOperationResult> {
-  const requestDigest = digest({ kind, identity, expectedSequence, shellArtifactHash: candidate?.shellArtifactHash ?? null,
+  identity: UiOperationIdentity, expectedSequence: number, candidate: ShellVerifiedCandidate | null, expectedRecoveryGeneration?: number, intentDigest?: string): Promise<ShellOperationResult> {
+  const requestDigest = intentDigest ?? digest({ kind, identity, expectedSequence, shellArtifactHash: candidate?.shellArtifactHash ?? null,
     experienceHash: candidate?.experienceHash ?? null, expectedRecoveryGeneration: expectedRecoveryGeneration ?? null });
   const prior = await replay(tx, row, identity, requestDigest);
   if (prior) return prior;

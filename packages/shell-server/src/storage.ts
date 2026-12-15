@@ -18,6 +18,8 @@ export interface ShellProfileRow {
 }
 export interface ShellContentRow {
   readonly hash: string;
+  /** Verified release retained with its artifact for source-independent rollback. */
+  readonly release?: ShellReleaseV1;
   readonly kind: 'executable' | 'experience';
   readonly bytes: Uint8Array;
   readonly dependencies: readonly string[];

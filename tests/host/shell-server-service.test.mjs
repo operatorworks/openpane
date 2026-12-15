@@ -148,3 +148,15 @@ test('FIX1 prior process pins expire after restart',async t=>{
  await f.restart();f.options.clock.now=()=>1000000;await f.service.prune({identity:f.identity(),keep:0});
  assert.equal(f.state.values().next().value.pins.size,0);
 });
+test('FIX1 source selection authorizes before builder and replays without builder',async t=>{
+ const f=await serviceFixture();t.after(()=>f.close());let calls=0,denied=true;
+ f.options.authorization.authorize=async()=>{if(denied)throw new Error('Denied');};f.options.build.build=async()=>{calls++;if(calls>1)throw new Error('source gone');return f.candidate();};
+ const req={identity:f.identity(),expectedSequence:0,sourceReference:'opaque'};
+ await assert.rejects(f.service.select(req),/Denied/);assert.equal(calls,0);denied=false;const first=await f.service.select(req);assert.deepEqual(await f.service.select(req),first);assert.equal(calls,1);
+});
+test('FIX1 retained hash selection needs no source',async t=>{
+ const f=await serviceFixture();t.after(()=>f.close());const bundle=(await import('../application/experience-test-support.mjs')).experienceBundle({id:'hash-rollback'});
+ const first=await f.service.select({identity:f.identity(),expectedSequence:0,candidate:f.candidate(bundle)});
+ await f.service.restoreBuiltin({identity:{...f.identity(),operationId:`recovery:1:${randomUUID()}`},expectedSequence:1,expectedBuiltinRecoveryGeneration:1});
+ const back=await f.service.select({identity:f.identity(),expectedSequence:2,shellArtifactHash:first.context.revision.shellArtifactHash,experienceHash:bundle.digest});assert.equal(back.context.revision.experienceHash,bundle.digest);
+});

@@ -40,7 +40,7 @@ export function verifyCandidate(candidate: ShellVerifiedCandidate, releasePublic
   const resources = release.artifact.assets.map(asset => ({ path: asset.path, mime: asset.mime, bytes: assets.get(asset.path)!, kind: 'file' as const, redirected: false as const }));
   const contents: ShellContentRow[] = resources.map(resource => ({ hash: sha256(resource.bytes), kind: 'executable' as const, bytes: resource.bytes,
     dependencies: [] as readonly string[], createdAt: now }));
-  contents.push({ hash: release.artifactHash, kind: 'executable', bytes: new TextEncoder().encode(canonicalJson(release.artifact)), dependencies: release.artifact.assets.map(asset => asset.sha256), createdAt: now });
+  contents.push({ hash: release.artifactHash, release, kind: 'executable', bytes: new TextEncoder().encode(canonicalJson(release.artifact)), dependencies: release.artifact.assets.map(asset => asset.sha256), createdAt: now });
   if (experience) contents.push({ hash: experience.digest, kind: 'experience', bytes: new TextEncoder().encode(canonicalJson(experience)), dependencies: [], createdAt: now });
   return { release, resources, shellArtifactHash: release.artifactHash, experienceHash: experience?.digest ?? null, experience, contents };
 }
