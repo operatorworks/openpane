@@ -60,6 +60,7 @@ export function validateStylesheetAssets(bytes: Uint8Array, path: string, assets
     const match = /^([a-zA-Z0-9._/-]+)(?:\?[a-zA-Z0-9._=-]+)?(?:#[a-zA-Z0-9._-]+)?$/.exec(value);
     if (!match || value.startsWith('/')) throw new Error('Unsafe shell CSS reference');
     const resourcePath = match[1]!;
+    if (['.', '..'].includes(resourcePath.split('/').at(-1)!)) throw new Error('Directory shell CSS reference');
     const parts = path.split('/').slice(0, -1);
     for (const part of resourcePath.split('/')) {
       if (part === '..') {

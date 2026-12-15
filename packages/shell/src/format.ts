@@ -30,7 +30,7 @@ export interface ShellReleaseV1 {
 }
 export function shellPath(value: unknown): string {
   const path = identifier(value, 240);
-  if (!/^[a-zA-Z0-9_-][a-zA-Z0-9._/-]*$/.test(path) || path.split('/').some(part => !part || part === '.' || part === '..' || part.endsWith('.'))) throw new Error('Unsafe shell path');
+  if (!/^[a-zA-Z0-9_-][a-zA-Z0-9._/-]*$/.test(path) || path.split('/').some(part => !part || part.startsWith('.') || part.endsWith('.'))) throw new Error('Unsafe shell path');
   return path;
 }
 const mimeByExtension: Readonly<Record<string, string>> = Object.freeze({ js: 'text/javascript', css: 'text/css', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', woff2: 'font/woff2', json: 'application/json', txt: 'text/plain' });

@@ -437,3 +437,12 @@ test('stylesheet references to declared inert assets resolve without interpretin
     assert.throws(() => verifyStylesheet(`body { background: url(${url}); }`, extras));
   }
 });
+
+test('nested dotfiles cannot disagree with served resource MIME', () => {
+  for (const path of ['sub/.txt', 'sub/.js', 'sub/.hidden']) assert.throws(() => parseShellArtifact({ ...descriptor(), assets: [...descriptor().assets, { path, mime: 'text/plain', bytes: 0, sha256: sha256('') }] }), /Unsafe shell path/);
+});
+test('CSS terminal dot segments are directory URLs and never inventory files', () => {
+  for (const path of ['../asset.txt/.', '../asset.txt/child/..']) for (const quote of ['', "'", '"']) {
+    assert.throws(() => verifyStylesheet(`body { background: url(${quote}${path}${quote}); }`, [{path:'asset.txt', mime:'text/plain', bytes:new Uint8Array(), kind:'file', redirected:false}]), /Directory shell CSS reference/);
+  }
+});
