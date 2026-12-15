@@ -168,3 +168,21 @@ below are accepted as known issues and left for later work:
     Their throwing mock is caught by the production fallback and is never
     asserted, so the tests would stay green if the drain started scanning
     `/proc` on Darwin.
+
+## CI verify-time growth (not fixed in this change)
+
+In CI, the `npm run verify` step of the `Linux package verification` job took
+623 s on main at `79a32f0d` and 833 s on this branch (run attempt 2, 5,361 tests,
+5,341 passed, 0 failed, 20 skipped). The job was cancelled both times by its
+15-minute `timeout-minutes` limit, the second time during the post-job npm cache
+save after the verify step had already succeeded. On the Spark, the full test
+phase of `npm run verify` took about 270-295 s on the O2b follow-up branch and
+255-267 s on this branch, so the branch is not slower there. The 57 new O3a tests
+add under 1 s of test time in CI, and none of them waits on real timeouts (the
+simulated Darwin drains use 25 ms and 1,500 ms budgets with mocked process
+calls). The extra CI time is spread across many existing tests, each somewhat
+slower, with no single slow new test or redundant build identified. The cause is
+therefore not established; runner speed variation is the likely explanation.
+The `Linux package verification` job limit is raised from 15 to 25 minutes to
+leave headroom; earlier main and feature runs had also been cancelled at the
+15-minute limit.
