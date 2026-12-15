@@ -5,13 +5,12 @@ import { open, mkdir, lstat, readFile, readdir, realpath, writeFile } from 'node
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { artifactHash, artifactSigningBytes, sha256, verifyShellAssets, verifyShellRelease } from '@openpane/shell';
+import { artifactHash, artifactSigningBytes, shellAssetMime, sha256, verifyShellAssets, verifyShellRelease } from '@openpane/shell';
 import { desktopConfig } from '../../apps/desktop/vite.config.mjs';
 
 const root = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const desktop = join(root, 'apps/desktop');
 const within = (parent, child) => child === parent || child.startsWith(parent + sep);
-const mimeTypes = { js: 'text/javascript', css: 'text/css', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', woff2: 'font/woff2', json: 'application/json' };
 
 /** Owner build input only. The gateway never imports this module. */
 export async function resolveReleaseKeyDirectory(input, outputDirectory) {
@@ -72,7 +71,7 @@ async function resourceInventory(directory) {
       if (!item.isFile()) throw new Error('Fixed shell resources must be regular files');
       const name = relative(directory, absolute).split(sep).join('/');
       if (name === 'release.json' || name === 'release-public.json') continue;
-      const mime = mimeTypes[name.split('.').at(-1)];
+      const mime = shellAssetMime(name);
       if (!mime) throw new Error('Unsupported fixed shell resource type');
       resources.push({ path: name, mime, kind: 'file', redirected: false, bytes: await readFile(absolute) });
     }

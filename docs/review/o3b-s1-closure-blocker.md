@@ -1,49 +1,33 @@
-# O3b stopped at S1: customization resource closure
+# O3b S1 resource-contract resolution
 
-O3b is incomplete. S1 has provisional server/storage types, portable experience
-validation, and a signed two-pass reference browser builder. S2–S6 have not
-started. The ports are not frozen; no service, SQLite adapter, external recovery
-authority or local coordinator migration is implemented.
+The OpenPane maintainer resolved the resource-contract stop. Signed inventories
+now declare `.txt` as `text/plain` and a final path segment with no dot as
+`application/octet-stream`. All other unknown extensions remain refused. The
+builder and parser use the same mapping, based on the final segment only.
 
-The S1 build gate found a conflict between existing customization behavior and
-the O3a signed artifact contract. The default reference application closes and
-its actual fetched module/resources match the signed descriptor. Two existing
-customization regressions do not close:
+Both types are inert. They cannot be the entry or satisfy the exactly-one
+`text/javascript` requirement, and their bytes are not decoded as JavaScript,
+CSS or JSON. Existing path, collision, byte/count, digest and signature checks
+still apply. Runtime static serving and customization preview send the matching
+MIME with `X-Content-Type-Options: nosniff`.
 
-- `contained URL and CSS assets fetch exact committed bytes during browser activation`
-  in `tests/customization/build/desktop-url-assets.test.mjs` emits `asset.txt`.
-- `CSS assets retain string browser entries and explicit local Vite-named assets`
-  in that file emits an extensionless inert resource named `client`.
+Stylesheet references resolve to the declared inventory path. A bounded literal
+query/fragment suffix identifies the same bytes; it does not become part of the
+path. Remote, escaping and undeclared references remain refused. No resources
+are omitted, tests disabled, or feature flags introduced.
 
-Both require preserving exact committed bytes and URL/CSS resolution. The
-existing `parseShellArtifact` extension/MIME allowlist in
-`packages/shell/src/format.ts` has no plain-text or extensionless resource
-representation. The builder refuses these resources with
-`Unsupported fixed shell resource type`, before signing or publishing custom
-output. Existing cleanup assertions remain enabled. No resource was dropped
-from the signed inventory, no MIME was guessed, and no test was disabled.
-
-Reproduce after a successful workspace build:
+Resolution verification (after building):
 
 ```sh
-node --test tests/customization/build/desktop-url-assets.test.mjs
+node --test tests/desktop/shell/signed-format.test.mjs tests/customization/build/desktop-url-assets.test.mjs
 ```
 
-The broader prescribed build/static-preview/browser command ran 444 tests:
-442 passed, 2 failed, none skipped. This is the S1 package-closure stop condition
-from the execution handoff, rather than a passing S1 qualification.
+All 99 tests pass, including both original regressions. Browser activation
+fetches exact committed text and extensionless bytes and checks their MIME and
+nosniff headers. Format cases accept both inert mappings, refuse unknown
+extensions and inert entries, verify signatures/digests, and resolve declared
+CSS references while rejecting missing/remote/escaping targets.
 
-Owner: OpenPane maintainer. Unblock by specifying an approved signed resource
-contract for these existing inert resources, including path/MIME handling and
-URL rewriting while preserving fetched bytes. Add format/resource conformance
-for that decision and make both existing regressions pass. A deliberate product
-restriction would also need an explicit plan correction; it is not inferred
-from the current allowlist. Resume S1, including asynchronous adapter/lifetime
-proofs, before implementing S2.
-
-The existing UiStore remains the sole local revision coordinator. Its imports
-now use the portable validator; no second local mutable revision head exists.
-The three-package archive check passes, but four-package server conformance,
-transaction/replay/recovery/paint acceptance and H5 restored-database proof
-remain unimplemented. macOS loader/native and iOS runtime qualification remain
-open. This work does not qualify O4 publication or native delivery.
+This resolves the resource stop only. Remaining S1 transaction/port qualification
+and S2–S6 completion are separate gates. No native loader, hardware qualification,
+O4 publication or downstream adoption is established by this result.

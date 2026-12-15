@@ -67,6 +67,7 @@ const template = new URL(\`./asset.txt?no-inline\`, import.meta.url);`, `
   const expected = 'COMMITTED ASSET BYTES\\n'.repeat(300);
   for (const url of [literal, template]) {
     const response = await fetch(url);
+    if (response.headers.get('content-type') !== 'text/plain' || response.headers.get('x-content-type-options') !== 'nosniff') throw new Error('URL asset headers differ');
     if (!response.ok || await response.text() !== expected) throw new Error('URL asset bytes differ');
   }
   const css = await (await fetch(style)).text();
@@ -125,7 +126,14 @@ test('CSS assets retain string browser entries and explicit local Vite-named ass
   mkdirSync(join(f.repo, 'desktop/@vite'));
   f.write('desktop/@vite/client', bytes);
   f.write('desktop/style.css', "body { background: url('./@vite/client?no-inline'); }");
-  f.write('desktop/index.tsx', entry("import './style.css';"));
+  f.write('desktop/index.tsx', entry("import './style.css';", `
+  const styles = [...document.styleSheets].map(sheet => ({ href: sheet.href, text: [...sheet.cssRules].map(rule => rule.cssText).join(' ') }));
+  const sheet = styles.find(sheet => /url\\(["']?[^"')]*client["']?\\)/.test(sheet.text));
+  const match = sheet?.text.match(/url\\(["']?([^"')]*client)["']?\\)/);
+  if (!match) throw new Error('Missing extensionless CSS asset');
+  const response = await fetch(new URL(match[1], sheet.href));
+  if (response.headers.get('content-type') !== 'application/octet-stream' || response.headers.get('x-content-type-options') !== 'nosniff') throw new Error('Inert asset headers differ');
+  if (await response.text() !== 'CONTAINED VITE-NAMED ASSET') throw new Error('Extensionless asset bytes differ');`));
   buildCustom(f);
   const artifact = readArtifactBytes(join(f.directory, 'browser'), 'browser-development');
   assert.ok([...artifact.files.values()].some(value => value.toString() === bytes));

@@ -11,7 +11,7 @@ import { mergePlans } from './lib/customization-plugin.mjs';
 import { developmentPlan, previewHost, previewPort } from './lib/customization-development-plan.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const assetTypes = { '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',
+const assetTypes = { '.txt': 'text/plain', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.woff': 'font/woff', '.woff2': 'font/woff2' };
 const assetPath = file => new URL(file, 'http://preview.local/').pathname;
 const html = '<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenPane local preview</title></head><body><div id="root"></div></body></html>';
@@ -75,6 +75,7 @@ function previewRoutes(host, origin, plan) {
       if (assets.has(path)) {
         if (req.method !== 'GET' && req.method !== 'HEAD') return refuse(405, 'Preview assets require GET.');
         res.setHeader('Content-Type', assetTypes[extname(path)] ?? 'application/octet-stream');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
         res.end(req.method === 'HEAD' ? '' : assets.get(path));
         return;
       }

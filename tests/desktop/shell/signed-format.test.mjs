@@ -401,3 +401,39 @@ test('public window geometry matches native and experience boundaries', () => {
     assert.throws(() => validateWindowRequest({ ...request, geometry }, profile), /window policy/);
   }
 });
+
+for (const [path, mime] of [['asset.txt', 'text/plain'], ['nested.dir/client', 'application/octet-stream']]) {
+  test(`inert ${path} is signed, byte checked, and cannot become the entry`, () => {
+    // Deliberately neither valid JS nor UTF-8: inert resources are never decoded.
+    const data = Uint8Array.from([0xff, 0, 0x7b, 0x3b]);
+    const file = { path, mime, bytes: data, kind: 'file', redirected: false };
+    const artifact = descriptor();
+    artifact.assets.push({ path, mime, bytes: data.length, sha256: sha256(data) });
+    const signed = { artifact, artifactHash: artifactHash(artifact), signature: sign(null, artifactSigningBytes(artifact), releaseKey.privateKey).toString('hex') };
+    assert.deepEqual(verifyShellRelease(signed, releaseKey.hex).artifact, artifact);
+    assert.deepEqual(verifyShellAssets(artifact, [...resources(), file]).get(path), data);
+    assert.throws(() => verifyShellAssets(artifact, [...resources(), { ...file, bytes: data.map(b => b ^ 1) }]), /hash/);
+    assert.throws(() => parseShellArtifact({ ...artifact, entry: path }), /one executable entry/);
+    assert.throws(() => parseShellArtifact({ ...artifact, assets: [artifact.assets[1]], entry: path }), /one executable entry/);
+    for (const wrong of ['text/javascript', 'text/css', 'application/json']) {
+      assert.throws(() => parseShellArtifact({ ...artifact, assets: [artifact.assets[0], { ...artifact.assets[1], mime: wrong }] }), /MIME/);
+    }
+  });
+}
+test('unknown extensions remain refused even when declared inert', () => {
+  for (const path of ['asset.bin', 'asset.unknown', 'asset.TXT', 'dir.txt/client.unknown']) {
+    for (const mime of ['application/octet-stream', 'text/plain']) {
+      assert.throws(() => parseShellArtifact({ ...descriptor(), assets: [...descriptor().assets, { path, mime, bytes: 0, sha256: sha256('') }] }), /MIME/);
+    }
+  }
+});
+test('stylesheet references to declared inert assets resolve without interpreting their bytes', () => {
+  const extras = [
+    { path: 'asset.txt', mime: 'text/plain', bytes: Uint8Array.from([0xff]), kind: 'file', redirected: false },
+    { path: 'styles/client', mime: 'application/octet-stream', bytes: Uint8Array.from([0xff]), kind: 'file', redirected: false },
+  ];
+  assert.equal(verifyStylesheet('body { background: url(../asset.txt); mask: url(client?no-inline#part); }', extras).size, 4);
+  for (const url of ['missing.txt', 'missing', '../../asset.txt', 'https://example.invalid/client']) {
+    assert.throws(() => verifyStylesheet(`body { background: url(${url}); }`, extras));
+  }
+});

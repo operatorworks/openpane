@@ -42,7 +42,7 @@ function validateStringTokens(text: string): void {
         index++;
       } else {
         while (index < text.length && !/[\t\n\f\r )]/.test(text[index]!)) index++;
-        if (!/^[a-zA-Z0-9._/-]+$/.test(text.slice(argumentStart, index))) throw new Error('Invalid shell CSS URL');
+        if (!/^[a-zA-Z0-9._/?#=-]+$/.test(text.slice(argumentStart, index))) throw new Error('Invalid shell CSS URL');
       }
       while (index < text.length && /[\t\n\f\r ]/.test(text[index]!)) index++;
       if (text[index] !== ')' || text.slice(argumentStart, index).includes('/*')) throw new Error('Invalid shell CSS URL');
@@ -56,9 +56,12 @@ function validateStringTokens(text: string): void {
  * by the verifier and the browser. */
 export function validateStylesheetAssets(bytes: Uint8Array, path: string, assets: ReadonlySet<string>): void {
   const reference = (value: string): void => {
-    if (!value || !/^[a-zA-Z0-9._/-]+$/.test(value) || value.startsWith('/')) throw new Error('Unsafe shell CSS reference');
+    // Query and fragment select the same declared bytes, never another inventory path.
+    const match = /^([a-zA-Z0-9._/-]+)(?:\?[a-zA-Z0-9._=-]+)?(?:#[a-zA-Z0-9._-]+)?$/.exec(value);
+    if (!match || value.startsWith('/')) throw new Error('Unsafe shell CSS reference');
+    const resourcePath = match[1]!;
     const parts = path.split('/').slice(0, -1);
-    for (const part of value.split('/')) {
+    for (const part of resourcePath.split('/')) {
       if (part === '..') {
         if (!parts.length) throw new Error('Shell CSS reference escapes root');
         parts.pop();
