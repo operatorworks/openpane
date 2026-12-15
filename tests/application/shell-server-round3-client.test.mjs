@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { revisionSigningBytes } from '@openpane/shell';
+import { deliveryIdentity, revisionSigningBytes } from '@openpane/shell';
 import { ChildUiConnection } from '@openpane/react/application/native-ui-relay';
 import { serviceFixture } from '../support/shell-server.mjs';
 async function fixture(t) {
@@ -36,4 +36,21 @@ test('first signed context retires submitted recovery from an older authority',a
  const child=new UiConnection(async request=>{if(request.op==='context')return context(2);if(request.op==='state'){if(reads++)await held;return f.state(2,1);}throw Error('Unexpected retired recovery request');},undefined,undefined,false,storage,storage,f.verification);
  t.after(()=>{child.close();release();});child.start();await wait(()=>child.getSnapshot().state?.context.revision.recoveryEpoch===2);
  assert.equal(child.getSnapshot().localBuiltin,false);assert.equal(saved.get(UI_RECOVERY_KEY),undefined);assert.equal(child.getSnapshot().diagnostic,null);
+});
+
+for (const timing of ['before', 'during']) test(`a captured recovery receipt cannot regress a newer signed authority (${timing})`,async t=>{
+ const f=await fixture(t),{UiConnection}=await import('@openpane/react/application/ui-connection'),{reserveRecovery}=await import('@openpane/react/application/ui-recovery');
+ const context=epoch=>({version:1,hostId:'fixture',profileId:'profile',revision:0,capabilities:[],fault:null,requestEpoch:1,recoveryGeneration:1,selection:f.state(epoch,1).selection,context:f.state(epoch,1).context});
+ const recovery={...reserveRecovery(context(1)),submitted:true},observed=[];let release;const held=new Promise(r=>{release=r;});
+ class Connection extends UiConnection {async recovered(_originator,authority){observed.push(authority.revision.recoveryEpoch);if(timing==='during')await held;}}
+ const storage={getItem(){return null;},setItem(){},removeItem(){}};
+ const child=new Connection(async()=>{throw Error('No replay or dispatch is allowed');},undefined,undefined,false,storage,storage,f.verification);t.after(()=>{release();child.close();});
+ child.context=context(timing==='before'?2:1);
+ child.recoveryFloor={hostId:'fixture',profileId:'profile',recoveryEpoch:2,generation:0,recoveryGeneration:0};
+ child.pendingReceipt={recovery,context:context(1).context,receipt:{identity:deliveryIdentity(context(1).context),requestId:recovery.request.requestId,deliveryGeneration:1,selectionRevision:0,digest:null,requestDigest:'a'.repeat(64),participants:[]}};
+ const pending=child.completeRecovery(recovery);
+ if(timing==='during'){await wait(()=>observed.length===1);child.context=context(2);release();}
+ const result=await pending;
+ assert.equal(result.kind,'retired-receipt');assert.equal(child.recoveryFloor.recoveryEpoch,2);
+ assert.equal(child.pendingReceipt,null);if(timing==='before')assert.deepEqual(observed,[]);
 });

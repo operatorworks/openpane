@@ -593,6 +593,15 @@ export class UiConnection {
     }
     return { kind: 'retired' };
   }
+  private retireOlderReceipt(committed: RecoveryReceipt): boolean {
+    const belongs = (host: UiRecoveryHost) => host.hostId === committed.recovery.hostId && host.profileId === committed.recovery.profileId;
+    const epoch = Math.max(this.context && belongs(this.context) ? this.context.context.revision.recoveryEpoch : 0,
+      this.recoveryFloor && belongs(this.recoveryFloor) ? this.recoveryFloor.recoveryEpoch : 0);
+    if (committed.context.revision.recoveryEpoch >= epoch) return false;
+    if (this.pendingReceipt === committed) this.pendingReceipt = null;
+    if (this.recovery === committed.recovery) this.saveRecovery(null);
+    return true;
+  }
   private async completeRecovery(recovery: Extract<UiRecovery, { readonly kind: 'reserved' }>): Promise<RecoveryCompletion> {
     let committed = this.pendingReceiptFor(recovery);
     if (committed?.recovery.request.requestId !== recovery.request.requestId) committed = null;
@@ -627,8 +636,10 @@ export class UiConnection {
         if ('kind' in admitted) return admitted;
         committed = admitted;
       }
+      if (this.retireOlderReceipt(committed)) return { kind: 'retired-receipt', originator: recovery.originator };
       const { receipt } = committed;
       await this.recovered(recovery.originator, committed.context, { hostId: recovery.hostId, profileId: recovery.profileId });
+      if (this.retireOlderReceipt(committed)) return { kind: 'retired-receipt', originator: recovery.originator };
       const checked = this.selectRecovery(recovery), ownsRecovery = checked && this.recovery === recovery;
       const advance = (context: UiContextV1 | null): UiContextV1 | null => context && context.hostId === recovery.hostId && context.profileId === recovery.profileId && context.context.revision.recoveryEpoch === committed!.context.revision.recoveryEpoch
         ? this.rememberRecoveryContext({ ...context, context: context.context.cursor.deliveryGeneration > committed!.context.cursor.deliveryGeneration ? context.context : committed!.context, recoveryGeneration: Math.max(context.recoveryGeneration, recovery.request.expectedRecoveryGeneration + 1),
