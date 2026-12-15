@@ -26,3 +26,18 @@ capacity that refuses new admissions. Missing retained state fails closed.
 `runActionJournalConformance` from `/conformance` accepts a disposable journal
 owner/reopen harness and a valid service-produced admission row, without a test
 runner dependency.
+
+Display storage schema 4 retains publication receipts independently of history.
+`insertPublication` writes history, the original receipt/input digest, the surface
+pointer and the global sequence in one transaction. Publication, latest,
+snapshot and delta reads check scope, sequence, surface pointer, event digest and
+canonical metadata equality against that receipt. Damage refuses delivery;
+status still returns the original retained receipt. Nothing repairs corruption
+or rotates authority. Compaction removes superseded history and receipts while
+preserving each current surface/tombstone, its receipt and the global head.
+Older layouts refuse opening; retain them for explicit offline recovery with
+matching code. No active-user migration is supported.
+`runDisplayStorageConformance` from `/conformance` accepts an admitted disposable
+store, reopen callback and two valid consecutive publication rows. Independent
+adapter fixtures additionally inject coupled-write/commit failures and corrupt
+history, then exercise delivery/status across restart and snapshot restoration.

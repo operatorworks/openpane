@@ -1,5 +1,12 @@
 import type { ClientCommand, ConversationScope, DisplayPublication, DisplayReceipt, Receipt, UiOperationIdentity } from '@openpane/core';
 
+/** Receipts are retained independently of mutable history. insertPublication
+ * atomically writes history, receipt, surface pointer and global head. All
+ * publication reads validate those identities and the canonical event digest;
+ * receipt reads remain available when history is damaged. compact removes only
+ * superseded history/receipts and never changes the global head. */
+export interface DisplayReceiptRow { readonly receipt: DisplayReceipt; readonly inputDigest: string }
+export interface DisplaySurfaceRow { readonly scope: ConversationScope; readonly surfaceId: string; readonly sequence: number; readonly live: boolean }
 export interface DisplayPublicationRow { readonly publication: DisplayPublication; readonly inputDigest: string; readonly live: boolean; readonly bytes: number }
 export interface DisplayActionRow {
   readonly operationIdentity: UiOperationIdentity;
@@ -37,7 +44,7 @@ export interface DisplayStorageSnapshot {
   head(): Promise<number>;
   usage(scope: ConversationScope): Promise<{ readonly live: number; readonly total: number }>;
   metadataUsage(): Promise<{ readonly entries: number; readonly bytes: number; readonly historyBytes: number; readonly tombstoneBytes: number }>;
-  receipt(scope: ConversationScope, id: string): Promise<{ readonly receipt: DisplayReceipt; readonly inputDigest: string } | null>;
+  receipt(scope: ConversationScope, id: string): Promise<DisplayReceiptRow | null>;
   latest(scope: ConversationScope, surfaceId: string): Promise<DisplayPublicationRow | null>;
   publication(scope: ConversationScope, sequence: number): Promise<DisplayPublicationRow | null>;
   after(scope: ConversationScope, sequence: number, limit: number): Promise<readonly DisplayPublicationRow[]>;

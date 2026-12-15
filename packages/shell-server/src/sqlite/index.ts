@@ -1,10 +1,11 @@
 import { DatabaseSync } from 'node:sqlite';
 import { closeSync, constants, lstatSync, openSync, chmodSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { canonicalJson, sameScope } from '@openpane/core';
+import { canonicalJson, parseDisplayPublication, parseDisplayReceipt, sameScope } from '@openpane/core';
+import { sha256 } from '@openpane/shell';
 import type { ConversationScope, UiProfileIdentity } from '@openpane/core';
 import type { ShellContentRow, ShellDeliveryRow, ShellOperationRow, ShellPinRow, ShellPresenceRow, ShellProfileRow, ShellStore, ShellTransaction, ShellOutboxRow } from '../storage.js';
-import type { DisplayActionRow, DisplayLeaseRow, DisplayPublicationRow } from '../display/storage.js';
+import type { DisplayActionRow, DisplayLeaseRow, DisplayPublicationRow, DisplayReceiptRow, DisplaySurfaceRow } from '../display/storage.js';
 import { createTransactionStore } from '../transaction.js';
 import { ShellRefusal, ShellUnavailable } from '../errors.js';
 
@@ -12,9 +13,10 @@ type Rows = {
   shell_profiles: ShellProfileRow; shell_content: ShellContentRow; shell_operations: ShellOperationRow;
   shell_deliveries: ShellDeliveryRow; shell_presence: ShellPresenceRow; shell_pins: ShellPinRow;
   shell_outbox: ShellOutboxRow; shell_presence_highest: number;
+  shell_display_head: number; shell_display_receipts: DisplayReceiptRow; shell_display_surfaces: DisplaySurfaceRow;
   shell_display_publications: DisplayPublicationRow; shell_display_actions: DisplayActionRow; shell_display_leases: DisplayLeaseRow;
 };
-const tables: readonly (keyof Rows)[] = ['shell_profiles', 'shell_content', 'shell_operations', 'shell_deliveries', 'shell_presence', 'shell_pins', 'shell_outbox', 'shell_presence_highest', 'shell_display_publications', 'shell_display_actions', 'shell_display_leases'];
+const tables: readonly (keyof Rows)[] = ['shell_profiles', 'shell_content', 'shell_operations', 'shell_deliveries', 'shell_presence', 'shell_pins', 'shell_outbox', 'shell_presence_highest', 'shell_display_head', 'shell_display_receipts', 'shell_display_surfaces', 'shell_display_publications', 'shell_display_actions', 'shell_display_leases'];
 const profileKey = (profile: UiProfileIdentity) => canonicalJson([profile.installationId, profile.profileId]);
 const scopedKey = (scope: ConversationScope, ...parts: readonly unknown[]) => canonicalJson([scope, ...parts]);
 const order = (epoch: number, position: number) => canonicalJson([epoch, position]);
@@ -48,12 +50,12 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
     chmodSync(path, 0o600);
     const existing = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all();
     const version = db.prepare('PRAGMA user_version').get()?.user_version;
-    if (existing.length && (version !== 3 || existing.length !== tables.length || existing.some(row => !tables.includes(row.name as keyof Rows)))) throw new ShellUnavailable('Unsupported UI schema; retain the old file and use offline authority-fenced reset');
+    if (existing.length && (version !== 4 || existing.length !== tables.length || existing.some(row => !tables.includes(row.name as keyof Rows)))) throw new ShellUnavailable('Unsupported UI schema; retain the old file and use offline authority-fenced reset');
     if (db.prepare('PRAGMA integrity_check').get()?.integrity_check !== 'ok') throw new ShellUnavailable('UI database integrity failed');
     db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=DELETE; PRAGMA busy_timeout=0; BEGIN IMMEDIATE');
     try {
       for (const table of tables) db.exec(`CREATE TABLE IF NOT EXISTS ${table} (profile TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, bytes INTEGER NOT NULL CHECK(bytes>=0), PRIMARY KEY(profile,id))`);
-      db.exec('PRAGMA user_version=3; COMMIT');
+      db.exec('PRAGMA user_version=4; COMMIT');
     } catch (error) { if (db.isTransaction) db.exec('ROLLBACK'); throw error; }
   } catch (error) { db.close(); throw error; }
   return createTransactionStore({
@@ -79,8 +81,49 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
         db.prepare(sql).run(key, id, value, Buffer.byteLength(value));
       };
       const remove = async (table: keyof Rows, id: string): Promise<void> => { db.prepare(`DELETE FROM ${table} WHERE profile=? AND id=?`).run(key, id); };
-      const publications = async (scope: ConversationScope) => (await list('shell_display_publications')).filter(row => sameScope(row.publication.scope, scope)).sort((a, b) => a.publication.sequence - b.publication.sequence);
-      const latest = async (scope: ConversationScope, surfaceId: string) => (await publications(scope)).findLast(row => row.publication.surfaceId === surfaceId) ?? null;
+      const receipt = async (scope: ConversationScope, id: string) => {
+        const row = await get('shell_display_receipts', scopedKey(scope, id));
+        if (!row) return null;
+        const value = parseDisplayReceipt(row.receipt);
+        if (!sameScope(scope, value.scope) || id !== value.publicationId) throw new ShellUnavailable('Stored receipt identity changed');
+        return { receipt: value, inputDigest: row.inputDigest };
+      };
+      const head = async () => {
+        const value = await get('shell_display_head', 'head') ?? 0;
+        if (!Number.isSafeInteger(value) || value < 0 || (await list('shell_display_receipts')).some(row => row.receipt.sequence > value)) throw new ShellUnavailable('Stored display head changed');
+        return value;
+      };
+      const publication = async (scope: ConversationScope, sequence: number) => {
+        const row = await get('shell_display_publications', String(sequence));
+        if (!row) throw new ShellUnavailable('Stored publication missing');
+        const value = parseDisplayPublication(row.publication), { event, ...metadata } = value;
+        const retained = await receipt(scope, value.publicationId);
+        const surface = await get('shell_display_surfaces', scopedKey(scope, value.surfaceId));
+        if (!sameScope(value.scope, scope) || value.sequence !== sequence || sequence > await head() ||
+          value.digest !== sha256(canonicalJson(event)) || canonicalJson(metadata) !== canonicalJson(retained?.receipt ?? null) || row.inputDigest !== retained?.inputDigest ||
+          !surface || !sameScope(surface.scope, scope) || surface.surfaceId !== value.surfaceId || surface.sequence < sequence ||
+          surface.sequence === sequence && surface.live !== row.live) throw new ShellUnavailable('Stored publication identity changed');
+        return { ...row, publication: value };
+      };
+      const publications = async (scope: ConversationScope) => {
+        const rows = db.prepare('SELECT id,value FROM shell_display_publications WHERE profile=?').all(key);
+        const receipts = await list('shell_display_receipts');
+        const sequences = new Set(receipts.filter(row => sameScope(row.receipt.scope, scope)).map(row => row.receipt.sequence));
+        for (const row of rows) if (sameScope(decode('shell_display_publications', String(row.value)).publication.scope, scope)) sequences.add(Number(row.id));
+        const result: DisplayPublicationRow[] = [];
+        for (const sequence of sequences) result.push(await publication(scope, sequence));
+        return result.sort((a, b) => a.publication.sequence - b.publication.sequence);
+      };
+      const latest = async (scope: ConversationScope, surfaceId: string) => {
+        const pointer = await get('shell_display_surfaces', scopedKey(scope, surfaceId));
+        if (!pointer) {
+          if ((await publications(scope)).some(row => row.publication.surfaceId === surfaceId)) throw new ShellUnavailable('Stored surface missing');
+          return null;
+        }
+        const row = await publication(scope, pointer.sequence);
+        if (row.publication.surfaceId !== surfaceId || pointer.surfaceId !== surfaceId || !sameScope(pointer.scope, scope)) throw new ShellUnavailable('Stored surface identity changed');
+        return row;
+      };
       const surfaces = async (scope: ConversationScope) => {
         const values = await publications(scope);
         return values.filter(row => !values.some(next => next.publication.surfaceId === row.publication.surfaceId && next.publication.sequence > row.publication.sequence));
@@ -122,17 +165,20 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
         outbox: { async readAfter(epoch, position, limit) { return (await list('shell_outbox')).filter(row => row.recoveryEpoch === epoch && row.position > position).sort((a, b) => a.position - b.position).slice(0, limit); }, append: row => put('shell_outbox', order(row.recoveryEpoch, row.position), row, true),
           async compact(epoch, floor) { for (const row of await list('shell_outbox')) if (row.recoveryEpoch === epoch && row.position <= floor) await remove('shell_outbox', order(epoch, row.position)); } },
         display: {
-          async head() { return Math.max(0, ...(await list('shell_display_publications')).map(row => row.publication.sequence)); },
+          head,
           async usage(scope) { const rows = await surfaces(scope); return { total: rows.length, live: rows.filter(row => row.live).length }; },
-          async metadataUsage() { const publications = await list('shell_display_publications'), actions = await list('shell_display_actions'); return { entries: publications.length + actions.length,
-            bytes: publications.reduce((sum, row) => sum + row.bytes, 0) + actions.reduce((sum, row) => sum + row.bytes, 0), historyBytes: publications.reduce((sum, row) => sum + row.bytes, 0), tombstoneBytes: publications.filter(row => row.live).reduce((sum, row) => sum + 2 * Buffer.byteLength(canonicalJson(row.publication.scope)) + 1024, 0) }; },
-          async receipt(scope, id) { const row = (await publications(scope)).find(row => row.publication.publicationId === id); if (!row) return null; const { event: _event, ...receipt } = row.publication; return { receipt, inputDigest: row.inputDigest }; },
-          latest, async publication(scope, sequence) { return (await publications(scope)).find(row => row.publication.sequence === sequence) ?? null; },
+          async metadataUsage() { const publications = await list('shell_display_publications'), receipts = await list('shell_display_receipts'), actions = await list('shell_display_actions'); return { entries: receipts.length + actions.length,
+            bytes: receipts.reduce((sum, row) => sum + Buffer.byteLength(canonicalJson(row)), 0) + actions.reduce((sum, row) => sum + row.bytes, 0), historyBytes: publications.reduce((sum, row) => sum + row.bytes, 0), tombstoneBytes: publications.filter(row => row.live).reduce((sum, row) => sum + 2 * Buffer.byteLength(canonicalJson(row.publication.scope)) + 1024, 0) }; },
+          receipt, latest, publication,
           async after(scope, sequence, limit) { return (await publications(scope)).filter(row => row.publication.sequence > sequence).slice(0, limit); },
           async snapshot(scope, highWater, after, limit) { const rows = (await publications(scope)).filter(row => row.publication.sequence <= highWater); return rows.filter(row => row.publication.sequence > after && !rows.some(next => next.publication.surfaceId === row.publication.surfaceId && next.publication.sequence > row.publication.sequence)).slice(0, limit); },
           async insertPublication(row, expected) {
             if (((await latest(row.publication.scope, row.publication.surfaceId))?.publication.revision ?? 0) !== expected || row.publication.sequence !== await tx.display.head() + 1 || await tx.display.receipt(row.publication.scope, row.publication.publicationId)) return false;
-            await put('shell_display_publications', String(row.publication.sequence), row, true); return true;
+            const { event: _event, ...retained } = row.publication;
+            await put('shell_display_publications', String(row.publication.sequence), row, true);
+            await put('shell_display_receipts', scopedKey(row.publication.scope, row.publication.publicationId), { receipt: retained, inputDigest: row.inputDigest }, true);
+            await put('shell_display_surfaces', scopedKey(row.publication.scope, row.publication.surfaceId), { scope: row.publication.scope, surfaceId: row.publication.surfaceId, sequence: row.publication.sequence, live: row.live });
+            await put('shell_display_head', 'head', row.publication.sequence); return true;
           },
           lease: id => get('shell_display_leases', id), async leases(scope, subscriptionId, limit) { return (await list('shell_display_leases')).filter(row => sameScope(row.scope, scope) && row.subscriptionId === subscriptionId).slice(0, limit); },
           async putLease(row) { if (!await get('shell_display_leases', row.id) && (await list('shell_display_leases')).length >= 256) throw new ShellRefusal('busy', 'Display lease capacity reached'); await put('shell_display_leases', row.id, row); },
@@ -143,7 +189,19 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
           async actionCount(scope, after) { return (await list('shell_display_actions')).filter(row => sameScope(row.scope, scope) && row.createdAt > after).length; },
           async insertAction(row) { if (await tx.display.controlAction(row.scope, row.surfaceId, row.componentId, row.revision)) throw new ShellRefusal('conflict', 'Action control reserved'); await put('shell_display_actions', scopedKey(row.scope, row.actionId), row, true); },
           async bindAction(scope, id, result) { const row = await get('shell_display_actions', scopedKey(scope, id)); if (!row) throw new ShellUnavailable('Action reservation missing'); await put('shell_display_actions', scopedKey(scope, id), { ...row, result }); },
-          async compact() { const rows = await list('shell_display_publications'); for (const row of rows) if (rows.some(next => sameScope(next.publication.scope, row.publication.scope) && next.publication.surfaceId === row.publication.surfaceId && next.publication.sequence > row.publication.sequence)) await remove('shell_display_publications', String(row.publication.sequence)); },
+          async compact() {
+            const scopes = new Map((await list('shell_display_receipts')).map(row => [canonicalJson(row.receipt.scope), row.receipt.scope]));
+            for (const scope of scopes.values()) {
+              const rows = await publications(scope);
+              for (const row of rows) {
+                const selected = await latest(scope, row.publication.surfaceId);
+                if (selected?.publication.sequence !== row.publication.sequence) {
+                  await remove('shell_display_publications', String(row.publication.sequence));
+                  await remove('shell_display_receipts', scopedKey(scope, row.publication.publicationId));
+                }
+              }
+            }
+          },
         },
       };
       return tx;

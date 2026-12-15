@@ -77,3 +77,9 @@ metadata that the original owner refuses against its retained receipt. See
 [o3b-display-integrity-blocker.md](o3b-display-integrity-blocker.md) for the enabled
 reproduction and required storage-contract correction. The display CAS/receipt
 row above remains provisional at this stop.
+
+The display integrity decision is now implemented with independent retained
+receipts, surface pointers and global head in schema 4. Both adapters pass the
+public display conformance and corruption/rollback qualification; the original
+public-owner rejection assertion remains enabled. See the updated display
+integrity decision for evidence and the remaining stage boundaries.

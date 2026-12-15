@@ -55,7 +55,8 @@ test('real SQLite selection, replay, refresh and restart use the public service 
 });
 test('external authority restores the target surfaces and issues higher-epoch reset with lower counters', async t => {
   const f = await fixture(t), old = await f.service.context(f.profile);
-  await f.service.publishDisplay({ identity: f.identity(old), scope, expectedRevision: 0, operations: [create()] });
+  const originalIdentity = f.identity(old);
+  const originalReceipt = await f.service.publishDisplay({ identity: originalIdentity, scope, expectedRevision: 0, operations: [create()] });
   const snapshot = join(f.directory, 'target.sqlite'); await f.close(); await copyFile(f.path, snapshot);
   const live = await f.open();
   await live.service.publishDisplay({ identity: f.identity(old), scope, expectedRevision: 1, operations: [update()] });
@@ -66,6 +67,7 @@ test('external authority restores the target surfaces and issues higher-epoch re
   assert.equal(restored.loader.feed({ kind: 'reset', context: current }, previous).kind, 'reset');
   assert.throws(() => restored.loader.feed({ kind: 'change', context: previous }, current), /Stale/);
   assert.equal((await restored.service.latestDisplay(f.profile, scope, 'survey')).revision, 1);
+  assert.deepEqual(await restored.service.displayStatus({ ...originalIdentity, recoveryEpoch: current.revision.recoveryEpoch }, scope), originalReceipt);
   await assert.rejects(restored.service.refresh({ identity: f.identity(previous), expectedSequence: 0 }), error => error.reason === 'stale');
   await assert.rejects(restored.service.readDisplay(f.profile, previous.revision.recoveryEpoch, { scope, subscriptionId: 'sub', cursor: null }), error => error.reason === 'stale');
   const staleAck = { ...Object.fromEntries(['installationId', 'profileId', 'recoveryEpoch', 'sequence', 'shellArtifactHash', 'experienceHash'].map(key => [key, previous.revision[key]])), deliveryGeneration: previous.cursor.deliveryGeneration, documentId: 'main', incarnation: 'main', visual: 'painted', placement: 'inline' };

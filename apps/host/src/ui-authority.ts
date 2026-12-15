@@ -68,7 +68,7 @@ export function openUiAuthority(directory: string, installationId: string, purpo
     writeFileSync(journalPath, canonicalJson({ version: 1, profile, rows: [] }), { mode: 0o600, flag: 'wx' });
     durableFile(journalPath); durableDirectory(directory);
     persist({ version: 1, profile, recoveryEpoch: 1, selectionPublicKey: publicKey, instanceId, phase: 'initializing', completed: null,
-      marker: { profile, targetRecoveryEpoch: 1, restoreId: randomUUID(), targetSnapshotDigest: sha256('OpenPane empty UI schema 3'), stagedTargetReference: 'initial', phase: 'initializing' } });
+      marker: { profile, targetRecoveryEpoch: 1, restoreId: randomUUID(), targetSnapshotDigest: sha256('OpenPane empty UI schema 4'), stagedTargetReference: 'initial', phase: 'initializing' } });
   }
   owned(authorityPath); owned(keyPath);
   const read = (): AuthorityRecord => { owned(authorityPath); return parseAuthority(JSON.parse(readFileSync(authorityPath, 'utf8'))); };

@@ -1,6 +1,6 @@
 # O3b stop: publication integrity and retained receipt parity
 
-Status: reproduced while migrating the existing S4 display regression.
+Status: maintainer decision implemented; public-owner regression and both adapter integrity suites pass.
 Owner: OpenPane maintainer.
 Condition: **false source assertion** in display storage/receipt parity.
 
@@ -61,3 +61,32 @@ damaged value, weaken the assertion or introduce a host display coordinator.
 After relevant conformance passes, resume the remaining S4 fixture/caller
 migration and deletion gate, then S5/S6. No duplicate live owner, uncertain
 action replay, authority race or false hidden-window health is claimed here.
+
+## Maintainer decision and resolution
+
+Preserve the original DisplayDatabase contract. Schema 4 now stores independent
+receipt/input-digest, surface-pointer and global-head rows alongside history.
+The four writes share the caller's admitted transaction. Earlier schemas refuse
+without mutation; there is no compatibility migration, corruption repair,
+authority rotation or discarded publication. The public storage contract states
+these obligations explicitly.
+
+SQLite and the independent asynchronous adapter validate publication scope,
+sequence, surface pointer, canonical event digest and canonical metadata equality
+against the retained receipt. Enumerations include retained receipt identities,
+so changing scope/sequence or removing history cannot hide a publication. Status
+reads the independent original receipt even when delivery refuses. Compaction
+validates before removing superseded history/receipts, preserving current live
+surfaces, tombstones, receipts and the independent global head.
+
+The original migrated `delivery refuses a publication` regression passes with
+its rejection and retained-status assertions unchanged. The public runner
+`runDisplayStorageConformance` qualifies exact insertion replay/CAS, receipts,
+latest, historical snapshot, delta, compaction and close/reopen against both
+adapters. Additional tests mutate timestamp, event, scope, sequence, surface and
+pointer independently and verify publication/latest/snapshot/delta refusal plus
+original status across restart and snapshot restore. Faults at publication,
+receipt, surface and head writes, after all coupled writes and async commit leave
+no fragments and permit the original retry. Existing authority-fenced restore
+also checks that the restored publication's original receipt survives E+1.
+These storage tests do not establish S4 caller migration or S5/S6 acceptance.

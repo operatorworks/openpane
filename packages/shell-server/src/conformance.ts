@@ -68,3 +68,40 @@ export async function runShellServiceConformance(fixture: {
   require((await iterator.next()).done === true);
   } finally { clearTimeout(timer); abort.abort(); if (iterator.return) await iterator.return(); }
 }
+
+/** Runner-neutral display storage qualification. Supply two consecutive, valid
+ * publications for one surface, and an isolated empty admitted store. */
+export async function runDisplayStorageConformance(input: {
+  readonly store: import('./storage.js').ShellStore;
+  readonly profile: UiProfileIdentity;
+  readonly admission: ShellAdmissionPort;
+  readonly reopen: () => Promise<import('./storage.js').ShellStore>;
+}, rows: readonly [import('./display/storage.js').DisplayPublicationRow, import('./display/storage.js').DisplayPublicationRow]): Promise<void> {
+  const equal = (actual: unknown, expected: unknown) => {
+    if (canonicalJson(actual) !== canonicalJson(expected)) throw new Error('Display storage conformance failed');
+  };
+  let store = input.store;
+  const read = <T>(run: (view: import('./display/storage.js').DisplayStorageSnapshot) => Promise<T>) => input.admission.run(input.profile, () => store.readSnapshot(input.profile, tx => run(tx.display)));
+  const write = <T>(run: (view: import('./display/storage.js').DisplayStorageTransaction) => Promise<T>) => input.admission.run(input.profile, () => store.transaction(input.profile, tx => run(tx.display)));
+  const [first, second] = rows, { scope, surfaceId } = first.publication;
+  const retained = (row: typeof first) => { const { event: _event, ...receipt } = row.publication; return { receipt, inputDigest: row.inputDigest }; };
+  equal(await read(view => view.head()), 0);
+  equal(await write(view => view.insertPublication(first, 0)), true);
+  equal(await write(view => view.insertPublication(first, 0)), false);
+  equal(await read(view => view.receipt(scope, first.publication.publicationId)), retained(first));
+  equal(await write(view => view.insertPublication(second, 1)), true);
+  equal(await read(view => view.publication(scope, 1)), first);
+  equal(await read(view => view.after(scope, 0, 10)), rows);
+  equal(await read(view => view.snapshot(scope, 1, 0, 10)), [first]);
+  equal(await read(view => view.snapshot(scope, 2, 0, 10)), [second]);
+  equal(await read(view => view.latest(scope, surfaceId)), second);
+  store = await input.reopen();
+  equal(await read(view => view.receipt(scope, first.publication.publicationId)), retained(first));
+  equal(await read(view => view.latest(scope, surfaceId)), second);
+  await write(view => view.compact());
+  store = await input.reopen();
+  equal(await read(view => view.head()), 2);
+  equal(await read(view => view.receipt(scope, first.publication.publicationId)), null);
+  equal(await read(view => view.receipt(scope, second.publication.publicationId)), retained(second));
+  equal(await read(view => view.snapshot(scope, 2, 0, 10)), [second]);
+}
