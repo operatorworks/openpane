@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { createExperienceBundle } from '@openpane/shell/experience';
+import { parseShellUiContext, parseShellUiClientSnapshot } from '@openpane/shell';
+import { openUiShell } from '../../apps/host/build/tsc/ui-shell.js';
+import { UiService } from '../../apps/host/build/tsc/ui-service.js';
+import { serviceFixture } from '../support/shell-server.mjs';
+import { create, scope as fixtureScope } from '../a2ui/transport-fixture.mjs';
+
+async function fixture(t) {
+  const keys = await serviceFixture(); t.after(() => keys.close());
+  const directory = await mkdtemp(join(tmpdir(), 'openpane-ui-facade-'));
+  const shell = await openUiShell({ directory, installationId: 'fixture', fixed: { candidate: keys.candidate(), releasePublicKey: keys.options.releasePublicKey },
+    authorization: { async authorize() {}, async actionActor() { return 'owner'; } } });
+  const facade = new UiService(shell, () => ({ items: [], after: null }));
+  t.after(async () => { await facade.close(); await rm(directory, { recursive: true, force: true }); });
+  const id = () => `1:${randomUUID()}`;
+  return { facade, shell, id, verify: value => shell.loader.context(value) };
+}
+test('composition facade returns verified context, delegates selection and reports current signed snapshot', async t => {
+  const f = await fixture(t), context = await f.facade.context();
+  assert.deepEqual(parseShellUiContext(context, f.verify), context);
+  const bundle = createExperienceBundle({ schemaVersion: 2, id: 'facade', label: 'Facade', theme: { density: 'comfortable', mode: 'system', light: {}, dark: {} },
+    presentation: { home: { kind: 'stack', panes: ['conversations', 'conversation'] }, transcript: 'bubbles', navigation: 'rail', chats: 'inline',
+      chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } }, stylesheet: null, assets: [] }, null, []);
+  const selected = await f.facade.apply(context.context, f.id(), 0, bundle);
+  const snapshot = await f.facade.snapshot('absent');
+  assert.deepEqual(parseShellUiClientSnapshot(snapshot, f.verify), snapshot);
+  assert.equal(snapshot.context.revision.signature, selected.context.revision.signature);
+  assert.equal(snapshot.bundle.digest, bundle.digest);
+  assert.deepEqual(await f.facade.bundle(bundle.digest), bundle);
+  const refreshed = await f.facade.refresh(selected.context, f.id(), 1);
+  assert.deepEqual(refreshed.context.revision, selected.context.revision);
+  assert(refreshed.context.cursor.deliveryGeneration > selected.context.cursor.deliveryGeneration);
+});
+test('facade display hint wakes a waiting poll without changing signed selection or durable feed', async t => {
+  const f = await fixture(t), context = await f.facade.context(), token = f.facade.wakeToken();
+  let woke = false;
+  const waiting = f.facade.wait(context.context, token, 2000).then(() => { woke = true; });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(woke, false);
+  const scope = { ...fixtureScope, hostId: 'fixture' };
+  await f.facade.publishDisplay(context.context, { scope, publicationId: f.id(), expectedRevision: 0, operations: [create()] });
+  await waiting;
+  assert.equal(woke, true);
+  assert.notDeepEqual(f.facade.wakeToken(), token);
+  assert.deepEqual((await f.facade.context()).context, context.context);
+  assert.equal((await f.facade.readDisplay(context.context, { scope, subscriptionId: 'subscriber', cursor: null })).publications.length, 1);
+});

@@ -49,7 +49,15 @@ export interface ShellConversationPort {
   receipt(commandId: string): Promise<Receipt | null>;
   submit(command: ClientCommand, admission: { readonly withAdmission: <T>(admit: () => T) => Promise<T> }): Promise<SubmitResult>;
 }
+export interface ShellUiState {
+  readonly context: ShellContext;
+  readonly requestEpoch: number;
+  readonly builtinRecoveryGeneration: number;
+  readonly previousHealthy: { readonly shellArtifactHash: string; readonly experienceHash: string | null };
+  readonly deliveries: readonly ApplyReceipt[];
+}
 export interface ShellService {
+  readUiState(profile: UiProfileIdentity): Promise<ShellUiState>;
   context(profile: UiProfileIdentity): Promise<ShellContext>;
   select(request: ShellSelectionRequest): Promise<ShellOperationResult>;
   status(identity: UiOperationIdentity): Promise<ShellOperationResult>;

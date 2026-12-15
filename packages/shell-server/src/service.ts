@@ -102,6 +102,13 @@ export async function createShellService(options: ShellServerOptions): Promise<S
       visible: request.visible, nativePlacement: request.nativePlacement, display: request.visible ? request.display : null, presenceSequence: request.presenceSequence, seenAt: options.clock.now(), painted: previous?.painted ?? null });
   }
   const service: ShellService = {
+    readUiState: profile => read(profile, 'state', async (tx, row) => {
+      const rows = await tx.deliveries.list(row.context.revision.recoveryEpoch, row.context.cursor.deliveryGeneration);
+      if (rows.length > 64) throw new ShellRefusal('limit', 'Delivery enumeration exceeded');
+      const operations = await Promise.all([...new Set(rows.map(item => item.operationId))].map(id => tx.operations.get(row.context.revision.recoveryEpoch, id)));
+      return { context: row.context, requestEpoch: row.requestEpoch, builtinRecoveryGeneration: row.builtinRecoveryGeneration,
+        previousHealthy: row.previousHealthy, deliveries: operations.flatMap(operation => operation?.result.delivery ? [operation.result.delivery] : []) };
+    }),
     context: profile => read(profile, 'context', async (_tx, row) => row.context),
     async select(request) {
       request = structuredClone(request);
