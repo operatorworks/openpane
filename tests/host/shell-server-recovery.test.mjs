@@ -228,13 +228,14 @@ test('retained journal public conformance survives owner restart independently o
     return { admission: authority.admission, journal: authority.actionJournal };
   } }, row);
   const journalBytes = await readFile(join(directory, 'ui-action-admissions.json'));
-  for (const invalid of ['actor', 'result', 'binding']) {
+  for (const invalid of ['actor', 'result', 'binding', 'scope', 'surfaceId', 'surfaceRevision', 'actionId']) {
     const id = randomUUID(), candidate = structuredClone(row);
-    candidate.action.actionId = id; candidate.action.operationIdentity.actionId = id; candidate.action.command.clientCommandId = a2uiCommandId(id);
+    candidate.action.actionId = id; candidate.action.operationIdentity.actionId = id; candidate.action.operationIdentity.operationId = `1:${randomUUID()}`; candidate.action.command.clientCommandId = a2uiCommandId(id);
     candidate.control.publicationId = randomUUID();
     if (invalid === 'actor') candidate.action.actor = 'x'.repeat(205);
     if (invalid === 'result') candidate.action.result = {};
     if (invalid === 'binding') candidate.action.componentId = 'different';
+    if (['scope', 'surfaceId', 'surfaceRevision', 'actionId'].includes(invalid)) delete candidate.action.operationIdentity[invalid];
     await assert.rejects(authority.admission.run(profile, () => authority.actionJournal.reserve(profile, candidate)));
     assert.deepEqual(await readFile(join(directory, 'ui-action-admissions.json')), journalBytes);
   }
