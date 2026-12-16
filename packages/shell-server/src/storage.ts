@@ -73,6 +73,9 @@ export interface ShellOutboxRow {
 export type ShellProfileFence = { readonly recoveryEpoch: number; readonly sequence: number; readonly deliveryGeneration: number };
 export interface ShellSnapshot {
   readonly profile: { get(): Promise<ShellProfileRow | null> };
+  /** get throws ShellContentDamaged for malformed rows, never for I/O or admission
+   * failures. listUnreferenced may enumerate damage by its independent key with
+   * empty metadata so unprotected damage can be removed. */
   readonly content: { usage(): Promise<{ readonly entries: number; readonly bytes: number; readonly experiences: number }>; get(hash: string): Promise<ShellContentRow | null>; listUnreferenced(protectedHashes: readonly string[], limit: number): Promise<readonly ShellContentRow[]> };
   readonly operations: { list(recoveryEpoch: number, limit: number): Promise<readonly ShellOperationRow[]>; usage(): Promise<{ readonly entries: number; readonly bytes: number }>; get(recoveryEpoch: number, operationId: string): Promise<ShellOperationRow | null> };
   readonly deliveries: { list(recoveryEpoch: number, generation: number): Promise<readonly ShellDeliveryRow[]> };

@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 
 // Port the existing ui-store selected-content startup recovery assertion to the
 // public service/SQLite composition. Do not edit a signature or restore authority.
-for (const damage of ['missing', 'invalid', 'unsupported', 'dependency', 'metadata', 'null', 'partial']) test(`current-schema ${damage} selected content recovers to a signed builtin selection`, async t => {
+for (const damage of ['missing', 'invalid', 'unsupported', 'dependency', 'metadata', 'null', 'partial', 'blob']) test(`current-schema ${damage} selected content recovers to a signed builtin selection`, async t => {
   const keys = await serviceFixture(); t.after(() => keys.close());
   const directory = await mkdtemp(join(tmpdir(), 'openpane-content-recovery-'));
   const input = { directory, installationId: 'fixture', fixed: { candidate: keys.candidate(), releasePublicKey: keys.options.releasePublicKey },
@@ -27,7 +27,8 @@ for (const damage of ['missing', 'invalid', 'unsupported', 'dependency', 'metada
   await facade.close();
   const db = new DatabaseSync(join(directory, 'ui.sqlite'));
   try {
-    if (['null','partial'].includes(damage)) db.prepare('UPDATE shell_content SET value=? WHERE id=?').run(damage === 'null' ? 'null' : '{"bytes":{"shellBytes":"AA=="}}', bundle.digest);
+    if (damage === 'blob') db.prepare('UPDATE shell_content SET value=? WHERE id=?').run(new Uint8Array([0]), bundle.digest);
+    else if (['null','partial'].includes(damage)) db.prepare('UPDATE shell_content SET value=? WHERE id=?').run(damage === 'null' ? 'null' : '{"bytes":{"shellBytes":"AA=="}}', bundle.digest);
     else if (damage === 'missing') assert.equal(db.prepare('DELETE FROM shell_content WHERE id=?').run(bundle.digest).changes, 1);
     else if (damage === 'invalid') assert.equal(db.prepare('UPDATE shell_content SET value=? WHERE id=?').run('{invalid', bundle.digest).changes, 1);
     else if (damage === 'unsupported') {
@@ -142,4 +143,25 @@ test('FIX2 installed executable change advances signed selection and retains exp
  assert.equal(current.revision.experienceHash,bundle.digest);
  assert.equal(current.revision.sequence,selected.context.revision.sequence+1);assert.equal(current.revision.recoveryEpoch,state.context.revision.recoveryEpoch);
  await shell.close();shell=await openUiShell({...input,fixed:{...input.fixed,candidate:second}});assert.deepEqual(await shell.service.context(shell.profile),current);
+});
+
+for (const kind of ['typed damage', 'message collision', 'syntax failure']) test(`startup content classification: ${kind}`, async t => {
+  const { ShellContentDamaged, ShellUnavailable, createShellService } = await import('@openpane/shell-server');
+  const f = await serviceFixture(); t.after(() => f.close());
+  const bundle = experienceBundle({ id: 'typed-damage' });
+  await f.service.select({ identity: f.identity(), expectedSequence: 0, candidate: f.candidate(bundle) });
+  const original = f.options.store;
+  const failure = kind === 'typed damage' ? new ShellContentDamaged('Adapter-specific content decoding failure')
+    : kind === 'message collision' ? new ShellUnavailable('Stored content bytes: database I/O failed') : new SyntaxError('Adapter infrastructure failed');
+  const store = { ...original, transaction: (profile, run) => original.transaction(profile, tx => run({ ...tx,
+    content: { ...tx.content, get: hash => hash === bundle.digest ? Promise.reject(failure) : tx.content.get(hash) } })) };
+  if (kind === 'typed damage') {
+    const server = await createShellService({ ...f.options, store });
+    const state = await server.service.readUiState(f.profile);
+    assert.equal(state.context.revision.experienceHash, null);
+    assert.match(state.fault, /invalid|missing/);
+  } else {
+    await assert.rejects(createShellService({ ...f.options, store }), error => error === failure);
+    assert.equal((await f.service.context(f.profile)).revision.experienceHash, bundle.digest);
+  }
 });

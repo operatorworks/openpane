@@ -7,7 +7,7 @@ import type { ConversationScope, UiProfileIdentity } from '@openpane/core';
 import type { ShellContentRow, ShellDeliveryRow, ShellOperationRow, ShellPinRow, ShellPresenceRow, ShellProfileRow, ShellStore, ShellTransaction, ShellOutboxRow } from '../storage.js';
 import type { DisplayActionRow, DisplayLeaseRow, DisplayPublicationRow, DisplayReceiptRow, DisplaySurfaceRow } from '../display/storage.js';
 import { createTransactionStore } from '../transaction.js';
-import { ShellRefusal, ShellUnavailable } from '../errors.js';
+import { ShellContentDamaged, ShellRefusal, ShellUnavailable } from '../errors.js';
 
 type Rows = {
   shell_profiles: ShellProfileRow; shell_content: ShellContentRow; shell_operations: ShellOperationRow;
@@ -31,14 +31,19 @@ function validBase64(value: string): boolean {
   return true;
 }
 function decode<K extends keyof Rows>(table: K, value: string): Rows[K] {
-  const row = JSON.parse(value);
+  let row;
+  try { row = JSON.parse(value); }
+  catch (error) {
+    if (table === 'shell_content' && error instanceof SyntaxError) throw new ShellContentDamaged('Stored content JSON is invalid');
+    throw error;
+  }
   // Only content's top-level byte column is binary. User-authored display JSON
   // may contain any ordinary object, including a key named shellBytes.
   if (table === 'shell_content') {
     if (!row || typeof row !== 'object' || Array.isArray(row) || typeof row.hash !== 'string' || !/^[a-f0-9]{64}$/.test(row.hash)
       || !['executable', 'experience'].includes(row.kind) || !Array.isArray(row.dependencies) || !row.dependencies.every((hash: unknown) => typeof hash === 'string' && /^[a-f0-9]{64}$/.test(hash))
       || !Number.isSafeInteger(row.createdAt) || row.createdAt < 0 || !row.bytes || typeof row.bytes.shellBytes !== 'string' || Object.keys(row.bytes).length !== 1
-      || !validBase64(row.bytes.shellBytes)) throw new ShellUnavailable('Stored content bytes are invalid');
+      || !validBase64(row.bytes.shellBytes)) throw new ShellContentDamaged('Stored content bytes are invalid');
     row.bytes = new Uint8Array(Buffer.from(row.bytes.shellBytes, 'base64'));
   }
   return row as Rows[K];
@@ -83,13 +88,19 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
       const get = async <K extends keyof Rows>(table: K, id: string): Promise<Rows[K] | null> => {
         const row = db.prepare(`SELECT value FROM ${table} WHERE profile=? AND id=?`).get(key, id);
         if (!row) return null;
-        if (typeof row.value !== 'string') throw new ShellUnavailable('Stored shell record is invalid');
+        if (typeof row.value !== 'string') {
+          if (table === 'shell_content') throw new ShellContentDamaged('Stored content value type is invalid');
+          throw new ShellUnavailable('Stored shell record is invalid');
+        }
         const decoded = decode(table, row.value);
-        if (table === 'shell_content' && (decoded as ShellContentRow).hash !== id) throw new ShellUnavailable('Stored content bytes identity changed');
+        if (table === 'shell_content' && (decoded as ShellContentRow).hash !== id) throw new ShellContentDamaged('Stored content bytes identity changed');
         return decoded;
       };
       const list = async <K extends keyof Rows>(table: K): Promise<Rows[K][]> => db.prepare(`SELECT value FROM ${table} WHERE profile=? ORDER BY id`).all(key).map(row => {
-        if (typeof row.value !== 'string') throw new ShellUnavailable('Stored shell record is invalid');
+        if (typeof row.value !== 'string') {
+          if (table === 'shell_content') throw new ShellContentDamaged('Stored content value type is invalid');
+          throw new ShellUnavailable('Stored shell record is invalid');
+        }
         return decode(table, row.value);
       });
       const put = async <K extends keyof Rows>(table: K, id: string, row: Rows[K], insert = false): Promise<void> => {
@@ -168,7 +179,7 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
           return { entries: rows.length, experiences: rows.filter(row => { try { return decode('shell_content', String(row.value)).kind === 'experience'; } catch { return true; } }).length, bytes: rows.reduce((sum, row) => {
             try { return sum + decode('shell_content', String(row.value)).bytes.byteLength; }
             catch (error) {
-              if (!(error instanceof SyntaxError || error instanceof ShellUnavailable && /Stored content bytes/.test(error.message))) throw error;
+              if (!(error instanceof ShellContentDamaged)) throw error;
               return sum + Number(row.bytes);
             }
           }, 0) };
@@ -176,11 +187,11 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
           async listUnreferenced(protectedHashes, limit) { return db.prepare('SELECT id,value FROM shell_content WHERE profile=?').all(key).map(raw => {
             try {
               const row = decode('shell_content', String(raw.value));
-              if (row.hash !== raw.id) throw new ShellUnavailable('Stored content bytes identity changed');
+              if (row.hash !== raw.id) throw new ShellContentDamaged('Stored content bytes identity changed');
               return row;
             }
             catch (error) {
-              if (!(error instanceof SyntaxError || error instanceof ShellUnavailable && /Stored content bytes/.test(error.message))) throw error;
+              if (!(error instanceof ShellContentDamaged)) throw error;
               // The independent primary key is sufficient to remove damaged,
               // unreferenced content. Protected roots are filtered by the owner.
               return { hash: String(raw.id), kind: 'experience' as const, bytes: new Uint8Array(), dependencies: [], createdAt: 0 };

@@ -1,22 +1,21 @@
 import { SHELL_LIMITS } from '@openpane/shell';
 import type { ShellPruneRequest, ShellServerOptions, ShellOperationResult } from './contracts.js';
 import type { ShellProfileRow, ShellTransaction } from './storage.js';
-import { ShellRefusal, ShellUnavailable } from './errors.js';
+import { ShellContentDamaged, ShellRefusal } from './errors.js';
 import { bytes, digest } from './requests.js';
 import { capacity, replay } from './selection.js';
 
-export async function prune(tx: ShellTransaction, row: ShellProfileRow, options: ShellServerOptions, request: ShellPruneRequest): Promise<ShellOperationResult> {
-  const requestDigest = digest({ kind: 'prune', ...request });
-  const prior = await replay(options, tx, row, request.identity, requestDigest);
-  if (prior) return prior;
-  const protectedHashes = new Set<string>([options.builtin.shellArtifactHash]);
+/** Complete protected closure shared by explicit and startup collection. Unknown
+ * dependencies forbid deletion, including when the protected row is absent. */
+export async function collectProtectedContent(tx: ShellTransaction, row: ShellProfileRow, builtinHash: string, options: ShellServerOptions): Promise<{ hashes: Set<string>; complete: boolean }> {
+  const protectedHashes = new Set<string>([builtinHash]);
   const roots = [row.context.revision, row.healthy, row.previousHealthy];
   for (const root of roots) { protectedHashes.add(root.shellArtifactHash); if (root.experienceHash) protectedHashes.add(root.experienceHash); }
   const pins = await tx.pins.list(options.limits.pins + 65);
   if (pins.length > options.limits.pins + 64) throw new ShellRefusal('limit', 'Pin capacity exceeded');
   for (const pin of pins) { protectedHashes.add(pin.hash); pin.dependencies.forEach(hash => protectedHashes.add(hash)); }
-  const operations = await tx.operations.list(row.context.revision.recoveryEpoch, options.limits.operations + 2);
-  if (operations.length > options.limits.operations + 1) throw new ShellRefusal('limit', 'Operation capacity exceeded');
+  const operations = await tx.operations.list(row.context.revision.recoveryEpoch, options.limits.operations + 3);
+  if (operations.length > options.limits.operations + 2) throw new ShellRefusal('limit', 'Operation capacity exceeded');
   for (const operation of operations) if (operation.result.delivery?.participants.some(participant => participant.visual.kind === 'pending' || participant.placement.kind === 'pending')) {
     protectedHashes.add(operation.result.context.revision.shellArtifactHash);
     if (operation.result.context.revision.experienceHash) protectedHashes.add(operation.result.context.revision.experienceHash);
@@ -29,15 +28,24 @@ export async function prune(tx: ShellTransaction, row: ShellProfileRow, options:
     let content;
     try { content = await tx.content.get(queue[index]!); }
     catch (error) {
-      if (!(error instanceof SyntaxError || error instanceof ShellUnavailable && /Stored content bytes/.test(error.message))) throw error;
+      if (!(error instanceof ShellContentDamaged)) throw error;
       // Unknown dependencies of a still-pinned damaged root cannot be deleted.
       damagedProtectedRoot = true; continue;
     }
-    for (const hash of content?.dependencies ?? []) if (!protectedHashes.has(hash)) { protectedHashes.add(hash); queue.push(hash); }
+    if (!content) { damagedProtectedRoot = true; continue; }
+    for (const hash of content.dependencies) if (!protectedHashes.has(hash)) { protectedHashes.add(hash); queue.push(hash); }
   }
+  return { hashes: protectedHashes, complete: !damagedProtectedRoot };
+}
+
+export async function prune(tx: ShellTransaction, row: ShellProfileRow, options: ShellServerOptions, request: ShellPruneRequest): Promise<ShellOperationResult> {
+  const requestDigest = digest({ kind: 'prune', ...request });
+  const prior = await replay(options, tx, row, request.identity, requestDigest);
+  if (prior) return prior;
+  const { hashes: protectedHashes, complete } = await collectProtectedContent(tx, row, options.builtin.shellArtifactHash, options);
   const candidates = await tx.content.listUnreferenced([], options.limits.contents + SHELL_LIMITS.assets + 2);
   if (candidates.length > options.limits.contents + SHELL_LIMITS.assets + 1) throw new ShellRefusal('limit', 'Content enumeration exceeds limit');
-  const removed = damagedProtectedRoot ? [] : [...candidates.filter(content => content.kind === 'executable'), ...candidates.filter(content => content.kind === 'experience').slice(request.keep)].filter(content => !protectedHashes.has(content.hash)).map(content => content.hash);
+  const removed = !complete ? [] : [...candidates.filter(content => content.kind === 'executable'), ...candidates.filter(content => content.kind === 'experience').slice(request.keep)].filter(content => !protectedHashes.has(content.hash)).map(content => content.hash);
   const result: ShellOperationResult = { receipt: { identity: request.identity, sequence: row.context.revision.sequence, outcome: { kind: 'committed' } }, requestDigest, context: row.context, delivery: null, action: null, removed };
   const reservedBytes = bytes(result);
   await capacity(tx, options, reservedBytes);

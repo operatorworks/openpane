@@ -28,3 +28,34 @@ test('large valid content bytes decode without recursive validation',async t=>{
  db.prepare('INSERT INTO shell_content VALUES(?,?,?,?)').run(JSON.stringify(['fixture','profile']),hash,JSON.stringify({hash,kind:'executable',bytes:{shellBytes:bytes.toString('base64')},dependencies:[],createdAt:1}),bytes.length);db.close();
  await f.options.admission.run(f.profile,()=>f.options.store.readSnapshot(f.profile,async tx=>assert.equal((await tx.content.get(hash)).bytes.length,bytes.length)));
 });
+
+test('prune preserves all candidates when a pinned root is missing', async t => {
+ const {f}=await fixture(t), hash='d'.repeat(64), asset='c'.repeat(64);
+ await f.options.admission.run(f.profile,()=>f.options.store.transaction(f.profile,async tx=>{
+  await tx.content.putVerified({hash:asset,kind:'executable',bytes:new Uint8Array([1]),dependencies:[],createdAt:1});
+  await tx.pins.put({owner:'missing-root',hash,kind:'cached',recoveryEpoch:1,generation:1,dependencies:[],seenAt:1000});
+ }));
+ const result=await f.service.prune({identity:f.identity(),keep:0});
+ assert.deepEqual(result.removed,[]);
+ await f.options.admission.run(f.profile,()=>f.options.store.readSnapshot(f.profile,async tx=>assert.ok(await tx.content.get(asset))));
+});
+
+test('prune admits both reserved operation rows at the ordinary operation bound', async t => {
+ const {f}=await fixture(t);
+ for(let i=0;i<4;i++) await f.service.refresh({identity:f.identity(),expectedSequence:0});
+ await f.service.restoreBuiltin({identity:{...f.identity(),operationId:'recovery:1:12345678-1234-4234-8234-123456789abc'},expectedSequence:0,expectedBuiltinRecoveryGeneration:1});
+ f.options.limits.operations=4;
+ const {collectProtectedContent}=await import('../../packages/shell-server/dist/retention.js');
+ await f.options.admission.run(f.profile,()=>f.options.store.transaction(f.profile,async tx=>{
+  assert.equal((await tx.operations.list(1,10)).length,6);
+  assert.equal((await collectProtectedContent(tx,await tx.profile.get(),f.options.builtin.shellArtifactHash,f.options)).complete,true);
+ }));
+ // Retiring an ordinary row leaves capacity for prune, while the bounded scan
+ // must still include all ordinary rows plus both reserved rows.
+ await assert.rejects(f.service.prune({identity:f.identity(),keep:0}), error=>error.reason==='limit');
+ await f.options.admission.run(f.profile,()=>f.options.store.transaction(f.profile,async tx=>{
+  const rows=await tx.operations.list(1,10);
+  await tx.operations.remove(1,rows.find(row=>row.kind==='refresh').identity.operationId);
+ }));
+ await f.service.prune({identity:f.identity(),keep:0});
+});

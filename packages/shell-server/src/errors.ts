@@ -19,3 +19,9 @@ export class ShellSelectionConflict extends ShellRefusal {
 export class ShellInvalidInput extends Error {
   constructor(message: string) { super(message); this.name = 'ShellInvalidInput'; }
 }
+
+/** A stored content row cannot be decoded or disagrees with its independent key.
+ * Only content damage permits signed builtin recovery; storage failures remain fatal. */
+export class ShellContentDamaged extends ShellUnavailable {
+  constructor(message: string) { super(message); this.name = 'ShellContentDamaged'; }
+}

@@ -4,7 +4,8 @@ import { parseExperienceBundle } from '@openpane/shell/experience';
 import type { ShellContext } from '@openpane/shell';
 import type { ShellServerOptions } from './contracts.js';
 import type { ShellProfileRow, ShellTransaction, ShellVerifiedCandidate } from './storage.js';
-import { ShellRefusal, ShellUnavailable } from './errors.js';
+import { ShellContentDamaged, ShellRefusal } from './errors.js';
+import { collectProtectedContent } from './retention.js';
 import { next } from './requests.js';
 import { saveContent, signedContext } from './selection.js';
 import { fence, updateDelivery } from './delivery.js';
@@ -15,7 +16,7 @@ export async function validateStartupContent(tx: ShellTransaction, row: ShellPro
   const read = async (hash: string) => {
     try { return await tx.content.get(hash); }
     catch (error) {
-      if (error instanceof SyntaxError || error instanceof ShellUnavailable && /Stored content bytes/.test(error.message)) return null;
+      if (error instanceof ShellContentDamaged) return null;
       throw error;
     }
   };
@@ -91,35 +92,8 @@ export async function reconcileInstalledExecutable(tx: ShellTransaction, row: Sh
       if (!await tx.profile.compareAndSet(fence(updated), { ...updated, retentionFloor: floor })) throw new ShellRefusal('conflict', 'Installed executable outbox changed');
     }
   }
-  // Retain every dependency of selected/fallback references and document pins.
-  // Never collect content whose damaged protected closure is unknown.
-  const protectedHashes = new Set([builtin.shellArtifactHash]);
-  for (const reference of [updated.context.revision, updated.healthy, updated.previousHealthy]) {
-    protectedHashes.add(reference.shellArtifactHash);
-    if (reference.experienceHash) protectedHashes.add(reference.experienceHash);
-  }
-  const operations = await tx.operations.list(updated.context.revision.recoveryEpoch, options.limits.operations + 3);
-  if (operations.length > options.limits.operations + 2) throw new ShellRefusal('limit', 'Operation capacity exceeded');
-  for (const operation of operations) if (operation.result.delivery?.participants.some(participant => participant.visual.kind === 'pending' || participant.placement.kind === 'pending')) {
-    const reference = operation.result.context.revision;
-    protectedHashes.add(reference.shellArtifactHash);
-    if (reference.experienceHash) protectedHashes.add(reference.experienceHash);
-  }
-  const pins = await tx.pins.list(options.limits.pins + 65);
-  if (pins.length > options.limits.pins + 64) throw new ShellRefusal('limit', 'Pin capacity exceeded');
-  for (const pin of pins) { protectedHashes.add(pin.hash); pin.dependencies.forEach(hash => protectedHashes.add(hash)); }
-  const queue = [...protectedHashes];
-  for (let index = 0; index < queue.length; index++) {
-    if (queue.length > options.limits.contents + options.limits.pins + SHELL_LIMITS.assets + 1) throw new ShellRefusal('limit', 'Dependency graph exceeds limit');
-    let content;
-    try { content = await tx.content.get(queue[index]!); }
-    catch (error) {
-      if (error instanceof SyntaxError || error instanceof ShellUnavailable && /Stored content bytes/.test(error.message)) return updated.context;
-      throw error;
-    }
-    if (!content) return updated.context;
-    for (const dependency of content.dependencies) if (!protectedHashes.has(dependency)) { protectedHashes.add(dependency); queue.push(dependency); }
-  }
+  const { hashes: protectedHashes, complete } = await collectProtectedContent(tx, updated, builtin.shellArtifactHash, options);
+  if (!complete) return updated.context;
   const candidates = await tx.content.listUnreferenced([...protectedHashes], options.limits.contents + SHELL_LIMITS.assets + 2);
   if (candidates.length > options.limits.contents + SHELL_LIMITS.assets + 1) throw new ShellRefusal('limit', 'Content enumeration exceeds limit');
   for (const content of candidates) if (content.kind === 'executable') await tx.content.remove(content.hash);
