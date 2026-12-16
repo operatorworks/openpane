@@ -11,7 +11,7 @@ import { digest, identity, next, requestFence, sameProfile, verifyCandidate } fr
 import { replay, saveContent, select, signedContext } from './selection.js';
 import { acknowledge, fence, livePresence, matchingContext, participantDocument, placement, presenceLifetime, resolvesPlacement, updateDelivery } from './delivery.js';
 import { reconcileInstalledExecutable, validateStartupContent } from './content-recovery.js';
-import { prune } from './retention.js';
+import { listPins, prune } from './retention.js';
 import { publish } from './display/service.js';
 import { readPage } from './display/pages.js';
 import { action } from './display/actions.js';
@@ -37,7 +37,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
   }
   async function depart(tx: ShellTransaction, row: ShellProfileRow, documentId: string, incarnation: string): Promise<void> {
     await tx.presence.depart(documentId, incarnation);
-    for (const pin of await tx.pins.list(options.limits.pins + 65)) if (pin.owner.startsWith(digest([documentId]) + ':')) await tx.pins.release(pin.owner, pin.hash);
+    for (const pin of await listPins(tx, options)) if (pin.owner.startsWith(digest([documentId]) + ':')) await tx.pins.release(pin.owner, pin.hash);
     const deliveries = await tx.deliveries.list(row.context.revision.recoveryEpoch, row.context.cursor.deliveryGeneration);
     let changed = false;
     const updated = deliveries.map(item => {
@@ -73,7 +73,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
         completedRecovery: { restoreId: marker.restoreId, targetSnapshotDigest: marker.targetSnapshotDigest } };
       if (!await tx.profile.compareAndSet(previous ? fence(previous) : null, row)) throw new ShellRefusal('conflict', 'Recovery profile changed');
       if (previous) await tx.deliveries.retire(previous.context.revision.recoveryEpoch);
-      for (const pin of await tx.pins.list(options.limits.pins + 65)) if (pin.recoveryEpoch < marker.targetRecoveryEpoch) await tx.pins.release(pin.owner, pin.hash);
+      for (const pin of await listPins(tx, options)) if (pin.recoveryEpoch < marker.targetRecoveryEpoch) await tx.pins.release(pin.owner, pin.hash);
       await tx.display.retireLeases();
       await tx.outbox.append({ recoveryEpoch: marker.targetRecoveryEpoch, position: 1, kind: 'reset', context });
       const operationIdentity = { ...profile, recoveryEpoch: marker.targetRecoveryEpoch, operationId: marker.restoreId };
@@ -89,7 +89,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
     row = await validateStartupContent(tx, row, builtin, options);
     const presence = await tx.presence.list(options.limits.presence + 1);
     if (presence.length > options.limits.presence) throw new ShellRefusal('limit', 'Presence capacity exceeded');
-    for (const pin of await tx.pins.list(options.limits.pins + 65)) orphanPins.set(pin.owner, options.clock.now() + presenceLifetime);
+    for (const pin of await listPins(tx, options)) orphanPins.set(pin.owner, options.clock.now() + presenceLifetime);
     for (const item of presence) await tx.presence.depart(item.documentId, item.incarnation);
     const deliveries = await tx.deliveries.list(row.context.revision.recoveryEpoch, row.context.cursor.deliveryGeneration);
     if (deliveries.length) await updateDelivery(tx, row, deliveries.map(item => ({ ...item, paint: null, participant: { ...item.participant,
@@ -98,7 +98,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
   });
   async function expire(tx: ShellTransaction, row: ShellProfileRow, retained = new Set<string>()): Promise<void> {
     const sessions = await tx.presence.list(options.limits.presence + 1);
-    for (const pin of await tx.pins.list(options.limits.pins + 65)) {
+    for (const pin of await listPins(tx, options)) {
       const deadline = orphanPins.get(pin.owner);
       const returned = sessions.some(session => pin.owner.startsWith(digest([session.documentId]) + ':'));
       if (deadline !== undefined && !returned && options.clock.now() > deadline) await tx.pins.release(pin.owner, pin.hash);
@@ -224,8 +224,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
         const presence = await tx.presence.get(request.documentId);
         if (!matchingContext(context, row.context) || !livePresence(presence, options.clock.now()) || !presence.visible || presence.incarnation !== request.incarnation) throw new ShellRefusal('conflict', 'Paint does not match current visible document');
         await tx.presence.put({ ...presence, painted: context });
-        const pins = await tx.pins.list(options.limits.pins + 65);
-        if (pins.length > options.limits.pins + 64) throw new ShellRefusal('limit', 'Pin enumeration exceeded');
+        const pins = await listPins(tx, options);
         const released = pins.filter(pin => pin.owner.startsWith(digest([request.documentId]) + ':') && (pin.recoveryEpoch < context.revision.recoveryEpoch || pin.generation <= context.cursor.deliveryGeneration));
         if (pins.length - released.length + 1 > Math.max(options.limits.pins, pins.length)) throw new ShellRefusal('limit', 'Paint pin capacity reached');
         for (const pin of released) await tx.pins.release(pin.owner, pin.hash);

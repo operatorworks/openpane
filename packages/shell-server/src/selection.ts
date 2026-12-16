@@ -1,3 +1,4 @@
+import { listPins, deliveryPinReserve } from './retention.js';
 import { deliveryIdentity } from '@openpane/shell';
 import { receiptCohortLimit } from '@openpane/core';
 import type { ApplyReceipt, UiOperationIdentity } from '@openpane/core';
@@ -94,13 +95,13 @@ export async function select(tx: ShellTransaction, row: ShellProfileRow, options
     placement: item.participant.placement.kind === 'pending' ? { kind: 'failed' as const, transitionId: item.participant.placement.transitionId, reason: 'Newer delivery superseded placement' } : item.participant.placement } })));
   // Builtin has an unconditional retention root. Superseded reserved
   // delivery pins carry no additional protection and must not accumulate.
-  if (reserved) for (const pin of await tx.pins.list(options.limits.pins + 65)) {
+  if (reserved) for (const pin of await listPins(tx, options)) {
     if (pin.kind === 'pending' && pin.owner.endsWith(':builtin')) await tx.pins.release(pin.owner, pin.hash);
   }
-  const pins = await tx.pins.list(options.limits.pins + 65);
+  const pins = await listPins(tx, options);
   const owner = (documentId: string) => digest([documentId]) + ':' + (context.revision.experienceHash ?? 'builtin');
   const additionalPins = sessions.filter(session => !pins.some(pin => pin.owner === owner(session.documentId) && pin.hash === context.revision.shellArtifactHash)).length;
-  if (pins.length + additionalPins > options.limits.pins + (reserved ? 64 : 0)) throw new ShellRefusal('limit', 'Delivery pin capacity reached');
+  if (pins.length + additionalPins > options.limits.pins + (reserved ? deliveryPinReserve : 0)) throw new ShellRefusal('limit', 'Delivery pin capacity reached');
   for (const session of sessions) await tx.pins.put({ owner: owner(session.documentId), hash: context.revision.shellArtifactHash,
     kind: 'pending', recoveryEpoch: revision.recoveryEpoch, generation: context.cursor.deliveryGeneration,
     dependencies: [context.revision.shellArtifactHash, ...(context.revision.experienceHash ? [context.revision.experienceHash] : [])], seenAt: options.clock.now() });

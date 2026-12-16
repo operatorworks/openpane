@@ -5,14 +5,21 @@ import { ShellContentDamaged, ShellRefusal } from './errors.js';
 import { bytes, digest } from './requests.js';
 import { capacity, replay } from './selection.js';
 
+/** Reserved deliveries may retain at most this many pins beyond ordinary capacity. */
+export const deliveryPinReserve = 64;
+export async function listPins(tx: ShellTransaction, options: ShellServerOptions) {
+  const pins = await tx.pins.list(options.limits.pins + deliveryPinReserve + 1);
+  if (pins.length > options.limits.pins + deliveryPinReserve) throw new ShellRefusal('limit', 'Pin capacity exceeded');
+  return pins;
+}
+
 /** Complete protected closure shared by explicit and startup collection. Unknown
  * dependencies forbid deletion, including when the protected row is absent. */
 export async function collectProtectedContent(tx: ShellTransaction, row: ShellProfileRow, builtinHash: string, options: ShellServerOptions): Promise<{ hashes: Set<string>; complete: boolean }> {
   const protectedHashes = new Set<string>([builtinHash]);
   const roots = [row.context.revision, row.healthy, row.previousHealthy];
   for (const root of roots) { protectedHashes.add(root.shellArtifactHash); if (root.experienceHash) protectedHashes.add(root.experienceHash); }
-  const pins = await tx.pins.list(options.limits.pins + 65);
-  if (pins.length > options.limits.pins + 64) throw new ShellRefusal('limit', 'Pin capacity exceeded');
+  const pins = await listPins(tx, options);
   for (const pin of pins) { protectedHashes.add(pin.hash); pin.dependencies.forEach(hash => protectedHashes.add(hash)); }
   const operations = await tx.operations.list(row.context.revision.recoveryEpoch, options.limits.operations + 3);
   if (operations.length > options.limits.operations + 2) throw new ShellRefusal('limit', 'Operation capacity exceeded');

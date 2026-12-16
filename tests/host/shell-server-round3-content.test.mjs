@@ -59,3 +59,14 @@ test('prune admits both reserved operation rows at the ordinary operation bound'
  }));
  await f.service.prune({identity:f.identity(),keep:0});
 });
+
+test('pin overflow fails closed before startup can release a truncated list', async t => {
+ const f=await serviceFixture();t.after(()=>f.close());
+ f.options.limits.pins=1;
+ await f.options.admission.run(f.profile,()=>f.options.store.transaction(f.profile,async tx=>{
+  for(let index=0;index<66;index++)await tx.pins.put({owner:`owner-${index}`,hash:f.options.builtin.shellArtifactHash,kind:'cached',recoveryEpoch:1,generation:1,dependencies:[],seenAt:1000});
+ }));
+ const before=structuredClone(f.state);
+ await assert.rejects(f.restart(),error=>error.reason==='limit');
+ assert.deepEqual(f.state,before);
+});
