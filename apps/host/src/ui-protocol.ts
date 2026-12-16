@@ -19,15 +19,6 @@ export class UiRefusal extends Error {
 export class UiTimeout extends UiRefusal {
   constructor(message: string) { super('unavailable', message); }
 }
-export function requestEpochOf(id: string): string {
-  const prefix = /^(\d+):[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.exec(id)?.[1];
-  if (prefix === undefined) throw new UiRefusal('invalid-input', 'Request ID must be EPOCH:UUID from ui context');
-  return prefix;
-}
-export function checkRequestEpoch(id: string, epoch: number): void {
-  if (requestEpochOf(id) !== String(epoch)) throw new UiRefusal('expired', 'Request epoch expired; inspect ui context');
-}
-
 export type UiRequest = DisplayRequest
   | { readonly op: 'context' | 'schema' }
   | { readonly op: 'targets'; readonly after: string | null }

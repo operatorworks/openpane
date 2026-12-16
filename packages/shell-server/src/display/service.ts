@@ -1,4 +1,4 @@
-import { canonicalJson, copyJson, parseDisplayPublication, sameScope } from '@openpane/core';
+import { copyJson, parseDisplayPublication, sameScope } from '@openpane/core';
 import type { DisplayReceipt } from '@openpane/core';
 import { A2uiError, a2uiLimits, a2uiMessageSurface, a2uiSnapshot, applyA2uiBatch, decodeA2uiSnapshot } from '@openpane/core/a2ui';
 import type { ShellDisplayRequest, ShellServerOptions } from '../contracts.js';
@@ -48,4 +48,3 @@ export async function publish(tx: ShellTransaction, row: ShellProfileRow, option
   if (!await tx.display.insertPublication({ publication, inputDigest, live: surface.kind === 'live', bytes: bytes(publication) }, request.expectedRevision)) throw new ShellRefusal('conflict', 'Surface changed');
   return receipt;
 }
-export function sameBody(left: unknown, right: unknown): boolean { return canonicalJson(left) === canonicalJson(right); }
