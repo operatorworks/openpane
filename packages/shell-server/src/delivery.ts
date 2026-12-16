@@ -5,6 +5,13 @@ import type { ShellOperationResult, ShellPlacementRequest } from './contracts.js
 import type { ShellDeliveryRow, ShellPresenceRow, ShellProfileRow, ShellTransaction } from './storage.js';
 import { ShellRefusal } from './errors.js';
 
+/** Settle only pending outcomes, preserving every terminal outcome. */
+export function settlePending(item: ShellDeliveryRow, visual: 'superseded' | 'departed', reason: string): ShellDeliveryRow {
+  return { ...item, participant: { ...item.participant,
+    visual: item.participant.visual.kind === 'pending' ? { kind: visual } : item.participant.visual,
+    placement: item.participant.placement.kind === 'pending' ? { kind: 'failed', transitionId: item.participant.placement.transitionId, reason } : item.participant.placement } };
+}
+
 export const presenceLifetime = 15_000;
 export const participantDocument = (participant: ApplyReceipt['participants'][number]): string | null => participant.slot.kind === 'document'
   ? participant.slot.context.documentIncarnation : participant.slot.resolved?.documentIncarnation ?? null;

@@ -210,9 +210,6 @@ export function createSqliteShellStore(path: string, assertAdmitted: (profile: U
           async retireOrdinary(requestEpoch) { for (const row of await list('shell_operations')) if (row.requestEpoch <= requestEpoch && !['restoreBuiltin', 'reset'].includes(row.kind)) await remove('shell_operations', canonicalJson([row.identity.recoveryEpoch, row.identity.operationId])); } },
         deliveries: { remove: (epoch, generation, slotId) => remove('shell_deliveries', canonicalJson([epoch, generation, slotId])), async list(epoch, generation) { return (await list('shell_deliveries')).filter(row => row.recoveryEpoch === epoch && row.generation === generation).sort((a, b) => Number(a.slotId) - Number(b.slotId)); },
           put: row => put('shell_deliveries', canonicalJson([row.recoveryEpoch, row.generation, row.slotId]), row),
-          async supersede(epoch, generation) { for (const row of await tx.deliveries.list(epoch, generation)) await tx.deliveries.put({ ...row, participant: { ...row.participant,
-            visual: row.participant.visual.kind === 'pending' ? { kind: 'superseded' } : row.participant.visual,
-            placement: row.participant.placement.kind === 'pending' ? { kind: 'failed', transitionId: row.participant.placement.transitionId, reason: 'Superseded' } : row.participant.placement } }); },
           async retire(epoch) { for (const row of await list('shell_deliveries')) if (row.recoveryEpoch === epoch) await remove('shell_deliveries', canonicalJson([row.recoveryEpoch, row.generation, row.slotId])); } },
         presence: { get: id => get('shell_presence', id), async list(limit) {
           // Frozen receipt order follows document admission, as in the source owner.

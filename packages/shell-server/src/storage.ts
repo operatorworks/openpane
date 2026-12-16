@@ -40,13 +40,11 @@ export interface ShellDeliveryRow {
   readonly operationId: string;
   readonly slotId: string;
   readonly participant: ApplyReceipt['participants'][number];
-  readonly paint: { readonly documentId: string; readonly incarnation: string; readonly context: ShellContext } | null;
 }
 export interface ShellPresenceRow {
   readonly recoveryEpoch: number;
   readonly documentId: string;
   readonly incarnation: string;
-  readonly processId: string;
   readonly context: WindowContext;
   readonly display: DisplaySubscription | null;
   readonly visible: boolean;
@@ -58,7 +56,7 @@ export interface ShellPresenceRow {
 export interface ShellPinRow {
   readonly owner: string;
   readonly hash: string;
-  readonly kind: 'cached' | 'pending' | 'staging';
+  readonly kind: 'cached' | 'pending';
   readonly recoveryEpoch: number;
   readonly generation: number;
   readonly dependencies: readonly string[];
@@ -93,7 +91,7 @@ export interface ShellTransaction {
     remove(recoveryEpoch: number, operationId: string): Promise<void>;
     retireOrdinary(requestEpoch: number): Promise<void>;
   };
-  readonly deliveries: ShellSnapshot['deliveries'] & { remove(recoveryEpoch: number, generation: number, slotId: string): Promise<void>; put(row: ShellDeliveryRow): Promise<void>; supersede(recoveryEpoch: number, generation: number): Promise<void>; retire(recoveryEpoch: number): Promise<void> };
+  readonly deliveries: ShellSnapshot['deliveries'] & { remove(recoveryEpoch: number, generation: number, slotId: string): Promise<void>; put(row: ShellDeliveryRow): Promise<void>; retire(recoveryEpoch: number): Promise<void> };
   readonly presence: ShellSnapshot['presence'] & { recordHighest(brokerInstance: string, label: string, sequence: number): Promise<void>; put(row: ShellPresenceRow): Promise<void>; depart(documentId: string, incarnation: string): Promise<void> };
   readonly pins: ShellSnapshot['pins'] & { put(row: ShellPinRow): Promise<void>; release(owner: string, hash: string): Promise<void> };
   readonly outbox: ShellSnapshot['outbox'] & { append(row: ShellOutboxRow): Promise<void>; compact(recoveryEpoch: number, floor: number): Promise<void> };

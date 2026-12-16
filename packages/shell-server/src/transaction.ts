@@ -18,7 +18,7 @@ const readMethods = {
 const writeMethods = {
   profile: { compareAndSet: true }, content: { putVerified: true, remove: true },
   operations: { insert: true, updateDelivery: true, remove: true, retireOrdinary: true },
-  deliveries: { remove: true, put: true, supersede: true, retire: true },
+  deliveries: { remove: true, put: true, retire: true },
   presence: { recordHighest: true, put: true, depart: true }, pins: { put: true, release: true }, outbox: { append: true, compact: true },
   display: { putLease: true, removeExpiredLeases: true, insertPublication: true, insertAction: true, bindAction: true, compact: true, retireLeases: true },
 } satisfies { readonly [K in keyof ShellTransaction]: { readonly [M in Exclude<keyof ShellTransaction[K], keyof ShellSnapshot[K]>]: true } };

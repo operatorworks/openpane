@@ -8,7 +8,7 @@ import { ShellContentDamaged, ShellRefusal } from './errors.js';
 import { collectProtectedContent } from './retention.js';
 import { next } from './requests.js';
 import { saveContent, signedContext } from './selection.js';
-import { fence, updateDelivery } from './delivery.js';
+import { settlePending, fence, updateDelivery } from './delivery.js';
 
 /** Content damage is repairable; database/admission failures still abort startup.
  * Check every root and its bounded dependency closure before publishing state. */
@@ -62,9 +62,7 @@ export async function validateStartupContent(tx: ShellTransaction, row: ShellPro
   if (!await tx.profile.compareAndSet(fence(row), updated)) throw new ShellRefusal('conflict', 'Startup content recovery selection changed');
   if (!selectedValid) {
     const older = await tx.deliveries.list(row.context.revision.recoveryEpoch, row.context.cursor.deliveryGeneration);
-    if (older.length) await updateDelivery(tx, updated, older.map(item => ({ ...item, participant: { ...item.participant,
-      visual: item.participant.visual.kind === 'pending' ? { kind: 'superseded' as const } : item.participant.visual,
-      placement: item.participant.placement.kind === 'pending' ? { kind: 'failed' as const, transitionId: item.participant.placement.transitionId, reason: 'Startup fallback superseded placement' } : item.participant.placement } })));
+    if (older.length) await updateDelivery(tx, updated, older.map(item => settlePending(item, 'superseded', 'Startup fallback superseded placement')));
     await tx.outbox.append({ recoveryEpoch: context.revision.recoveryEpoch, position: context.cursor.position, kind: 'change', context });
   }
   return updated;
@@ -82,9 +80,7 @@ export async function reconcileInstalledExecutable(tx: ShellTransaction, row: Sh
     updated = { ...row, context };
     if (!await tx.profile.compareAndSet(fence(row), updated)) throw new ShellRefusal('conflict', 'Installed executable selection changed');
     const older = await tx.deliveries.list(previous.revision.recoveryEpoch, previous.cursor.deliveryGeneration);
-    if (older.length) await updateDelivery(tx, updated, older.map(item => ({ ...item, participant: { ...item.participant,
-      visual: item.participant.visual.kind === 'pending' ? { kind: 'superseded' as const } : item.participant.visual,
-      placement: item.participant.placement.kind === 'pending' ? { kind: 'failed' as const, transitionId: item.participant.placement.transitionId, reason: 'Installed executable superseded placement' } : item.participant.placement } })));
+    if (older.length) await updateDelivery(tx, updated, older.map(item => settlePending(item, 'superseded', 'Installed executable superseded placement')));
     await tx.outbox.append({ recoveryEpoch: context.revision.recoveryEpoch, position: context.cursor.position, kind: 'change', context });
     const floor = Math.max(row.retentionFloor, context.cursor.position - options.limits.outbox);
     if (floor > row.retentionFloor) {

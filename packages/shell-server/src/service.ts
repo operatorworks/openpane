@@ -9,7 +9,7 @@ import type { ShellProfileRow, ShellSnapshot, ShellTransaction } from './storage
 import { ShellRefusal, ShellUnavailable } from './errors.js';
 import { digest, identity, next, requestFence, sameProfile, verifyCandidate } from './requests.js';
 import { replay, saveContent, select, signedContext } from './selection.js';
-import { acknowledge, fence, livePresence, matchingContext, participantDocument, placement, presenceLifetime, resolvesPlacement, updateDelivery } from './delivery.js';
+import { settlePending, acknowledge, fence, livePresence, matchingContext, participantDocument, placement, presenceLifetime, resolvesPlacement, updateDelivery } from './delivery.js';
 import { reconcileInstalledExecutable, validateStartupContent } from './content-recovery.js';
 import { listPins, prune } from './retention.js';
 import { publish } from './display/service.js';
@@ -45,8 +45,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
       const owns = participantDocument(item.participant) === incarnation || slot.kind === 'transition' && !slot.resolved && slot.source.documentIncarnation === incarnation;
       if (!owns || item.participant.visual.kind !== 'pending') return item;
       changed = true;
-      return { ...item, participant: { ...item.participant, visual: { kind: 'departed' as const }, placement: item.participant.placement.kind === 'pending'
-        ? { kind: 'failed' as const, transitionId: item.participant.placement.transitionId, reason: 'Placement document departed' } : item.participant.placement } };
+      return settlePending(item, 'departed', 'Placement document departed');
     });
     if (changed) await updateDelivery(tx, row, updated);
   }
@@ -92,9 +91,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
     for (const pin of await listPins(tx, options)) orphanPins.set(pin.owner, options.clock.now() + presenceLifetime);
     for (const item of presence) await tx.presence.depart(item.documentId, item.incarnation);
     const deliveries = await tx.deliveries.list(row.context.revision.recoveryEpoch, row.context.cursor.deliveryGeneration);
-    if (deliveries.length) await updateDelivery(tx, row, deliveries.map(item => ({ ...item, paint: null, participant: { ...item.participant,
-      visual: item.participant.visual.kind === 'pending' ? { kind: 'departed' as const } : item.participant.visual,
-      placement: item.participant.placement.kind === 'pending' ? { kind: 'failed' as const, transitionId: item.participant.placement.transitionId, reason: 'Placement process departed before confirmation' } : item.participant.placement } })));
+    if (deliveries.length) await updateDelivery(tx, row, deliveries.map(item => settlePending(item, 'departed', 'Placement process departed before confirmation')));
   });
   async function expire(tx: ShellTransaction, row: ShellProfileRow, retained = new Set<string>()): Promise<void> {
     const sessions = await tx.presence.list(options.limits.presence + 1);
@@ -114,7 +111,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
     if (!previous && sessions.length >= options.limits.presence) throw new ShellRefusal('limit', 'Presence capacity reached');
     for (const session of sessions) if (session.documentId !== request.documentId && session.context.brokerInstance === request.context.brokerInstance && session.context.label === request.context.label) await depart(tx, row, session.documentId, session.incarnation);
     await tx.presence.recordHighest(request.context.brokerInstance, request.context.label, request.presenceSequence);
-    await tx.presence.put({ recoveryEpoch: request.recoveryEpoch, documentId: request.documentId, incarnation: request.incarnation, processId: 'active', context: request.context,
+    await tx.presence.put({ recoveryEpoch: request.recoveryEpoch, documentId: request.documentId, incarnation: request.incarnation, context: request.context,
       visible: request.visible, nativePlacement: request.nativePlacement, display: request.visible ? request.display : null, presenceSequence: request.presenceSequence, seenAt: options.clock.now(), painted: previous?.painted ?? null });
   }
   const service: ShellService = {
@@ -308,9 +305,7 @@ export async function createShellService(options: ShellServerOptions): Promise<S
       const deliveries = await tx.deliveries.list(row.context.revision.recoveryEpoch, row.context.cursor.deliveryGeneration);
       const activeOperation = deliveries[0] ? await tx.operations.get(deliveries[0].recoveryEpoch, deliveries[0].operationId) : null;
       if (!request.abandonWaits && activeOperation?.kind !== 'restoreBuiltin' && deliveries.some(item => item.participant.visual.kind === 'pending' || item.participant.placement.kind === 'pending')) throw new ShellRefusal('conflict', 'Visual deliveries are pending. Wait for confirmation or explicitly use --abandon-waits.');
-      if (request.abandonWaits && deliveries.length) await updateDelivery(tx, row, deliveries.map(item => ({ ...item, participant: { ...item.participant,
-        visual: item.participant.visual.kind === 'pending' ? { kind: 'departed' as const } : item.participant.visual,
-        placement: item.participant.placement.kind === 'pending' ? { kind: 'failed' as const, transitionId: item.participant.placement.transitionId, reason: 'Compaction abandoned placement' } : item.participant.placement } })));
+      if (request.abandonWaits && deliveries.length) await updateDelivery(tx, row, deliveries.map(item => settlePending(item, 'departed', 'Compaction abandoned placement')));
       const requestEpoch = next(row.requestEpoch);
       for (const operation of await tx.operations.list(row.context.revision.recoveryEpoch, options.limits.operations + 2)) {
         if (operation.kind === 'restoreBuiltin' || operation.kind === 'reset' || !operation.result.delivery) continue;

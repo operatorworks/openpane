@@ -66,15 +66,6 @@ export function memoryConnection(state, { fault = () => {}, dropOutbox = false }
           retireOrdinary: epoch => write('retire', () => { for (const [id, row] of current.operations) if (row.requestEpoch <= epoch && !['restoreBuiltin', 'reset'].includes(row.kind)) current.operations.delete(id); }) },
         deliveries: { remove: (epoch, generation, slotId) => write('removeDelivery', () => current.deliveries.delete(`${epoch}:${generation}:${slotId}`)), list: (epoch, generation) => clone([...current.deliveries.values()].filter(row => row.recoveryEpoch === epoch && row.generation === generation).sort((a, b) => Number(a.slotId) - Number(b.slotId))),
           put: row => write('delivery', () => current.deliveries.set(`${row.recoveryEpoch}:${row.generation}:${row.slotId}`, structuredClone(row))),
-          supersede: (epoch, generation) => write('supersede', () => {
-            for (const [id, row] of current.deliveries) if (row.recoveryEpoch === epoch && row.generation === generation) {
-              const participant = { ...row.participant, visual: row.participant.visual.kind === 'pending' ? { kind: 'superseded' } : row.participant.visual,
-                placement: row.participant.placement.kind === 'pending' ? { kind: 'failed', transitionId: row.participant.placement.transitionId, reason: 'Superseded' } : row.participant.placement };
-              current.deliveries.set(id, { ...row, participant });
-              const operation = current.operations.get(`${epoch}:${row.operationId}`);
-              if (operation?.result.delivery) { const participants = operation.result.delivery.participants.map((prior, index) => String(index) === row.slotId ? participant : prior); operation.result = { ...operation.result, delivery: { ...operation.result.delivery, participants } }; }
-            }
-          }),
           retire: epoch => write('retireDeliveries', () => { for (const [id, row] of current.deliveries) if (row.recoveryEpoch === epoch) current.deliveries.delete(id); }) },
         presence: { get: id => clone(current.presence.get(id) ?? null), highest: (broker, label) => clone(current.highest.get(`${broker}:${label}`) ?? null), list: limit => clone([...current.presence.values()].slice(0, limit)),
           recordHighest: (broker, label, sequence) => write('highest', () => current.highest.set(`${broker}:${label}`, sequence)),
