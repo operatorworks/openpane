@@ -1,3 +1,5 @@
+Historical O3b working note; superseded. See docs/review/o3b-known-issues.md.
+
 # O3b stop: publication integrity and retained receipt parity
 
 Status: maintainer decision implemented; public-owner regression and both adapter integrity suites pass.

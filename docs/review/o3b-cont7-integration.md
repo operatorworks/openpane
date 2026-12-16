@@ -1,3 +1,5 @@
+Historical O3b working note; superseded. See docs/review/o3b-known-issues.md.
+
 # Public owner integration and qualification
 
 The display integrity decision is implemented and the original rejection

@@ -1,3 +1,5 @@
+Historical O3b working note; superseded. See docs/review/o3b-known-issues.md.
+
 # S1 source parity and transaction boundary
 
 The storage contract describes one domain, with no SQL or host service wire

@@ -1,3 +1,5 @@
+Historical O3b working note; superseded. See docs/review/o3b-known-issues.md.
+
 # Signed recovery caller parity
 
 Migrating the native recovery regressions to the public service exposed clear

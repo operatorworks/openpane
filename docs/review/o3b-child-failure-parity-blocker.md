@@ -1,3 +1,5 @@
+Historical O3b working note; superseded. See docs/review/o3b-known-issues.md.
+
 # O3b stop: native relay drops an existing child's failed visual result
 
 Status: reproduced during S4 source-port regression migration; S4 is not accepted.

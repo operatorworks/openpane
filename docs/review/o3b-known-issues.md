@@ -53,3 +53,43 @@
 - Reproduction: provision the intended private overlay listener and run the browser integration suite against its matching configured origin.
 - Why it is left: no provisioned overlay listener is available. Production origin admission stays restricted.
 - Suggested follow-up: qualify the configured origin with the provisioned listener.
+
+## Maintainability follow-up M1: retained journal organization and scan cost
+
+- Severity: minor (maintainability opus 6, remaining part).
+- Path: apps/host/src/ui-authority.ts.
+- Confirmation: authority, fresh-journal creation and journal replacement each implement durable temporary-file replacement; every journal operation calls readJournal and validates the complete bounded file. The journal contract comment has been moved onto ShellActionJournalPort.
+- Why it is left: extracting persistence and introducing cached indexes changes authority lifecycle and failure handling beyond this small-fix pass. The existing 64 MiB bound deliberately refuses admission rather than forgetting effects; repeated validation remains a bounded performance tradeoff, not permission to retire admissions.
+- Suggested follow-up: isolate durable replacement and journal ownership with crash/ownership tests before considering indexes. Preserve external authority, definite-rejection retry claims and fail-closed uncertainty.
+
+## Maintainability follow-up M2: unused display publication port
+
+- Severity: minor (maintainability opus 9).
+- Path: packages/shell-server/src/display/storage.ts, conformance.ts and adapters.
+- Confirmation: DisplayStorageSnapshot.publication is called by storage conformance only; service reads use latest, after and snapshot.
+- Why it is left: removing this public method also changes independent adapter qualification. It is separate from the corrected transaction access maps.
+- Suggested follow-up: qualify retained history through after/snapshot/latest, then remove the unused port method and adapter exposure together. Keep internal receipt/history integrity checks.
+
+## Maintainability follow-up M3: decode display CLI intents once
+
+- Severity: important (maintainability agy 3); minor (maintainability sol 7).
+- Path: packages/shell-server/src/argv.ts, apps/host/src/ui-cli.ts and ui-display-cli.ts.
+- Confirmation: decodeUiArgv accepts missing publication IDs and nonnumeric expected revisions into the display intent. An instrumented stdin callback runs before runDisplayCli refuses the nonnumeric revision. The host also serializes and reparses the already decoded context and scope through an untyped flag bag. The unused requestEpochOf, checkRequestEpoch and sameBody exports have been removed.
+- Why it is left: the complete remedy is a coordinated typed display-intent and transport change, rather than a second partial validation layer. Invalid input still refuses before any socket request or command admission, but can unnecessarily wait for stdin.
+- Suggested follow-up: decode all required IDs, revisions and cursors into discriminated display intents in the shared decoder; pass context/scope directly, leaving body input with the host. Add missing-flag and no-stdin-before-refusal regressions.
+
+## Maintainability follow-up M4: obsolete snapshot change projection
+
+- Severity: minor (maintainability agy 8).
+- Path: packages/core/src/ui-state.ts and packages/shell/src/ui-delivery.ts.
+- Confirmation: UiClientSnapshot still requires change, while ShellUiClientSnapshot omits it; parseShellUiClientSnapshot inserts change: 0 only to satisfy its private projection parser and immediately strips it. No rendering consumer reads that counter.
+- Why it is left: this is an independent shared projection-contract cleanup, outside the recovery and adapter fixes.
+- Suggested follow-up: remove the obsolete field and synthetic parser shim together, preserving signed-context checks and wakeToken behavior.
+
+## Maintainability follow-up M5: encode required request authority in types
+
+- Severity: minor (maintainability agy 9).
+- Path: apps/host/src/ui-protocol.ts and ui-service.ts.
+- Confirmation: UiAuthorizedRequest makes authority optional for every variant, although parseUiRequest requires it for non-query operations and rejects extra query fields. The service retains its runtime missing-authority refusal.
+- Why it is left: runtime parsing and admission remain fail-closed; the finding concerns compile-time invalid states and deserves a separate protocol type correction.
+- Suggested follow-up: split query and authorized operation variants, with required ShellContext only for operations. Preserve parser rejection and all service authorization checks.

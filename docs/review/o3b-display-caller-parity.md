@@ -1,3 +1,5 @@
+Historical O3b working note; superseded. See docs/review/o3b-known-issues.md.
+
 # Display caller source parity
 
 The migrated public-owner display regressions retain independently observed SQL

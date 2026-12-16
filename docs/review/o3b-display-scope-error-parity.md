@@ -1,3 +1,5 @@
+Historical O3b working note; superseded. See docs/review/o3b-known-issues.md.
+
 # Display scope refusal parity
 
 The migrated packaged CLI regression expects foreign scope to return

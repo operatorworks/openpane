@@ -1,3 +1,5 @@
+Historical O3b working note; superseded. See docs/review/o3b-known-issues.md.
+
 # O3b stop: action admission can be rolled back independently of its effect
 
 Status: ownership decision implemented; original reproduction and retained-journal variants pass. Local caller migration remains a separate gate.

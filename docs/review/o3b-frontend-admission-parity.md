@@ -1,3 +1,5 @@
+Historical O3b working note; superseded. See docs/review/o3b-known-issues.md.
+
 # Frontend actor ordering during asynchronous admission
 
 The admission extraction added an unconditional actor check before the original

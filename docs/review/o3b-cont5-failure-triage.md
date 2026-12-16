@@ -1,3 +1,5 @@
+Historical O3b working note; superseded. See docs/review/o3b-known-issues.md.
+
 # Continuation 5 verifier triage
 
 The saved interrupted run reports 5,378 tests: 4,885 pass, 464 fail,

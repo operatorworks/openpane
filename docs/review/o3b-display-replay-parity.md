@@ -1,3 +1,5 @@
+Historical O3b working note; superseded. See docs/review/o3b-known-issues.md.
+
 # Retained publication replay before request retirement
 
 While qualifying receipt restoration, the public service refused status for a

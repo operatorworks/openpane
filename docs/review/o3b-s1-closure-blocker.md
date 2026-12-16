@@ -1,3 +1,5 @@
+Historical O3b working note; superseded. See docs/review/o3b-known-issues.md.
+
 # O3b S1 resource-contract resolution
 
 The OpenPane maintainer resolved the resource-contract stop. Signed inventories

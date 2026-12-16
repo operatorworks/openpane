@@ -1,3 +1,5 @@
+Historical O3b working note; superseded. See docs/review/o3b-known-issues.md.
+
 # O3b stop: selected-content startup recovery was not extracted
 
 Status: maintainer decision implemented for startup content recovery; caller and package gates remain separate.

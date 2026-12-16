@@ -1,3 +1,5 @@
+Historical O3b working note; superseded. See docs/review/o3b-known-issues.md.
+
 # Public owner qualification against the remaining UiStore regressions
 
 The remaining 49 UiStore tests now use the public asynchronous service and

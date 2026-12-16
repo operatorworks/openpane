@@ -1,3 +1,5 @@
+Historical O3b working note; superseded. See docs/review/o3b-known-issues.md.
+
 # Recovery epoch fences for relay and compaction
 
 A disposable contract probe found that relay's main request and compaction
