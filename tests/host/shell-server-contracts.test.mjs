@@ -144,3 +144,27 @@ test('connection cannot be touched without admission', async () => {
   await assert.rejects(store.readSnapshot(profile, async () => {}), /Admission required/);
   await store.close();
 });
+
+test('class repository methods retain their receiver and transaction guards', async () => {
+  const { createTransactionStore } = await import('@openpane/shell-server');
+  class ProfileRepository {
+    value = null;
+    async get() { return this.value; }
+    async compareAndSet(_expected, value) { this.value = value; return true; }
+  }
+  const repository = new ProfileRepository();
+  const store = createTransactionStore({ async begin() { return { profile: repository }; }, async commit() {}, async rollback() {}, async close() {} }, () => {});
+  try {
+    let escaped;
+    await store.transaction(profile, async tx => {
+      escaped = tx.profile;
+      assert.equal(await tx.profile.get(), null);
+      await tx.profile.compareAndSet(null, { value: 42 });
+    });
+    await store.readSnapshot(profile, async tx => {
+      assert.equal(tx.profile.compareAndSet, undefined);
+      assert.deepEqual(await tx.profile.get(), { value: 42 });
+    });
+    await assert.rejects(escaped.get(), /ended/);
+  } finally { await store.close(); }
+});
