@@ -8,7 +8,7 @@ import { ShellContentDamaged, ShellRefusal } from './errors.js';
 import { collectProtectedContent } from './retention.js';
 import { next } from './requests.js';
 import { saveContent, signedContext } from './selection.js';
-import { settlePending, fence, updateDelivery } from './delivery.js';
+import { publishSelectionChange, fence } from './delivery.js';
 
 /** Content damage is repairable; database/admission failures still abort startup.
  * Check every root and its bounded dependency closure before publishing state. */
@@ -60,11 +60,7 @@ export async function validateStartupContent(tx: ShellTransaction, row: ShellPro
     fault: selectedValid ? 'An unsupported or unavailable fallback appearance reference was reset to builtin; the selected appearance is unchanged. Saved conversations and surfaces are unchanged.'
       : 'A missing or invalid experience reference (including unsupported versions) was restored to builtin. Reapply verified content to repair; saved conversations and surfaces are unchanged.' };
   if (!await tx.profile.compareAndSet(fence(row), updated)) throw new ShellRefusal('conflict', 'Startup content recovery selection changed');
-  if (!selectedValid) {
-    const older = await tx.deliveries.list(row.context.revision.recoveryEpoch, row.context.cursor.deliveryGeneration);
-    if (older.length) await updateDelivery(tx, updated, older.map(item => settlePending(item, 'superseded', 'Startup fallback superseded placement')));
-    await tx.outbox.append({ recoveryEpoch: context.revision.recoveryEpoch, position: context.cursor.position, kind: 'change', context });
-  }
+  if (!selectedValid) return publishSelectionChange(tx, row, updated, options, 'Startup fallback superseded placement');
   return updated;
 }
 
@@ -79,14 +75,7 @@ export async function reconcileInstalledExecutable(tx: ShellTransaction, row: Sh
       next(previous.cursor.position), builtin.shellArtifactHash, previous.revision.experienceHash);
     updated = { ...row, context };
     if (!await tx.profile.compareAndSet(fence(row), updated)) throw new ShellRefusal('conflict', 'Installed executable selection changed');
-    const older = await tx.deliveries.list(previous.revision.recoveryEpoch, previous.cursor.deliveryGeneration);
-    if (older.length) await updateDelivery(tx, updated, older.map(item => settlePending(item, 'superseded', 'Installed executable superseded placement')));
-    await tx.outbox.append({ recoveryEpoch: context.revision.recoveryEpoch, position: context.cursor.position, kind: 'change', context });
-    const floor = Math.max(row.retentionFloor, context.cursor.position - options.limits.outbox);
-    if (floor > row.retentionFloor) {
-      await tx.outbox.compact(context.revision.recoveryEpoch, floor);
-      if (!await tx.profile.compareAndSet(fence(updated), { ...updated, retentionFloor: floor })) throw new ShellRefusal('conflict', 'Installed executable outbox changed');
-    }
+    updated = await publishSelectionChange(tx, row, updated, options, 'Installed executable superseded placement');
   }
   const { hashes: protectedHashes, complete } = await collectProtectedContent(tx, updated, builtin.shellArtifactHash, options);
   if (!complete) return updated.context;

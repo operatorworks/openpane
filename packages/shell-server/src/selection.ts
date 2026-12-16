@@ -8,7 +8,7 @@ import type { ShellOperationResult, ShellServerOptions } from './contracts.js';
 import type { ShellProfileRow, ShellSnapshot, ShellTransaction, ShellVerifiedCandidate } from './storage.js';
 import { ShellRefusal, ShellSelectionConflict } from './errors.js';
 import { bytes, digest, next, requestFence } from './requests.js';
-import { settlePending, fence, livePresence, receiptStatus, updateDelivery } from './delivery.js';
+import { publishSelectionChange, fence, livePresence, receiptStatus } from './delivery.js';
 import { randomUUID } from 'node:crypto';
 
 export async function replay(options: ShellServerOptions, snapshot: ShellSnapshot, row: ShellProfileRow, identity: UiOperationIdentity, requestDigest?: string): Promise<ShellOperationResult | null> {
@@ -89,8 +89,6 @@ export async function select(tx: ShellTransaction, row: ShellProfileRow, options
   if (!reserved) await capacity(tx, options, reservedBytes);
   const updated = { ...row, fault: kind === 'refresh' ? row.fault ?? null : null, context, previousHealthy: row.healthy, builtinRecoveryGeneration: reserved ? next(row.builtinRecoveryGeneration) : row.builtinRecoveryGeneration };
   if (!await tx.profile.compareAndSet(fence(row), updated)) throw new ShellRefusal('conflict', 'Selection changed');
-  const older = await tx.deliveries.list(revision.recoveryEpoch, previous.cursor.deliveryGeneration);
-  if (older.length) await updateDelivery(tx, updated, older.map(item => settlePending(item, 'superseded', 'Newer delivery superseded placement')));
   // Builtin has an unconditional retention root. Superseded reserved
   // delivery pins carry no additional protection and must not accumulate.
   if (reserved) for (const pin of await listPins(tx, options)) {
@@ -106,11 +104,6 @@ export async function select(tx: ShellTransaction, row: ShellProfileRow, options
   for (const [index, participant] of participants.entries()) await tx.deliveries.put({ recoveryEpoch: revision.recoveryEpoch, generation: context.cursor.deliveryGeneration,
     operationId: identity.operationId, slotId: String(index), participant });
   await tx.operations.insert({ identity, kind, requestEpoch: row.requestEpoch, requestDigest, result, reservedBytes });
-  await tx.outbox.append({ recoveryEpoch: revision.recoveryEpoch, position: context.cursor.position, kind: 'change', context });
-  const floor = Math.max(row.retentionFloor, context.cursor.position - options.limits.outbox);
-  if (floor > row.retentionFloor) {
-    await tx.outbox.compact(revision.recoveryEpoch, floor);
-    if (!await tx.profile.compareAndSet(fence(updated), { ...updated, retentionFloor: floor })) throw new ShellRefusal('conflict', 'Outbox changed');
-  }
+  await publishSelectionChange(tx, row, updated, options, 'Newer delivery superseded placement');
   return result;
 }

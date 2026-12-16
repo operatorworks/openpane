@@ -165,3 +165,14 @@ for (const kind of ['typed damage', 'message collision', 'syntax failure']) test
     assert.equal((await f.service.context(f.profile)).revision.experienceHash, bundle.digest);
   }
 });
+
+test('startup fallback compacts the outbox and advances the durable retention floor', async t => {
+ const f=await serviceFixture();t.after(()=>f.close());f.options.limits.outbox=1;
+ const bundle=experienceBundle({id:'fallback-outbox'});
+ await f.service.select({identity:f.identity(),expectedSequence:0,candidate:f.candidate(bundle)});
+ const state=f.state.values().next().value;state.content.delete(bundle.digest);
+ await f.restart();
+ const recovered=f.state.values().next().value;
+ assert.equal(recovered.profile.retentionFloor,recovered.profile.context.cursor.position-1);
+ assert.ok(recovered.outbox.every(row=>row.position>recovered.profile.retentionFloor));
+});

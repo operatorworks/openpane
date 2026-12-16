@@ -1,7 +1,7 @@
 import { canonicalJson, sameScope } from '@openpane/core';
 import type { ApplyReceipt, NativePlacementTarget, UiAcknowledgement } from '@openpane/core';
 import type { ShellContext } from '@openpane/shell';
-import type { ShellOperationResult, ShellPlacementRequest } from './contracts.js';
+import type { ShellOperationResult, ShellPlacementRequest, ShellServerOptions } from './contracts.js';
 import type { ShellDeliveryRow, ShellPresenceRow, ShellProfileRow, ShellTransaction } from './storage.js';
 import { ShellRefusal } from './errors.js';
 
@@ -10,6 +10,20 @@ export function settlePending(item: ShellDeliveryRow, visual: 'superseded' | 'de
   return { ...item, participant: { ...item.participant,
     visual: item.participant.visual.kind === 'pending' ? { kind: visual } : item.participant.visual,
     placement: item.participant.placement.kind === 'pending' ? { kind: 'failed', transitionId: item.participant.placement.transitionId, reason } : item.participant.placement } };
+}
+
+/** Publish and bound a selection change in the same transaction as its row. */
+export async function publishSelectionChange(tx: ShellTransaction, previous: ShellProfileRow, updated: ShellProfileRow, options: ShellServerOptions, reason: string): Promise<ShellProfileRow> {
+  const context = updated.context;
+  const older = await tx.deliveries.list(previous.context.revision.recoveryEpoch, previous.context.cursor.deliveryGeneration);
+  if (older.length) await updateDelivery(tx, updated, older.map(item => settlePending(item, 'superseded', reason)));
+  await tx.outbox.append({ recoveryEpoch: context.revision.recoveryEpoch, position: context.cursor.position, kind: 'change', context });
+  const floor = Math.max(updated.retentionFloor, context.cursor.position - options.limits.outbox);
+  if (floor <= updated.retentionFloor) return updated;
+  await tx.outbox.compact(context.revision.recoveryEpoch, floor);
+  const compacted = { ...updated, retentionFloor: floor };
+  if (!await tx.profile.compareAndSet(fence(updated), compacted)) throw new ShellRefusal('conflict', 'Outbox changed');
+  return compacted;
 }
 
 export const presenceLifetime = 15_000;
