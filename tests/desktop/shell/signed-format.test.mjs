@@ -432,7 +432,7 @@ test('stylesheet references to declared inert assets resolve without interpretin
     { path: 'asset.txt', mime: 'text/plain', bytes: Uint8Array.from([0xff]), kind: 'file', redirected: false },
     { path: 'styles/client', mime: 'application/octet-stream', bytes: Uint8Array.from([0xff]), kind: 'file', redirected: false },
   ];
-  assert.equal(verifyStylesheet('body { background: url(../asset.txt); mask: url(client?no-inline#part); }', extras).size, 4);
+  for (const name of ['url', 'URL', 'Url']) assert.equal(verifyStylesheet(`body { background: ${name}(../asset.txt?no-inline#part); mask: ${name}(client?no-inline#part); }`, extras).size, 4);
   for (const url of ['missing.txt', 'missing', '../../asset.txt', 'data:,client']) {
     assert.throws(() => verifyStylesheet(`body { background: url(${url}); }`, extras));
   }
