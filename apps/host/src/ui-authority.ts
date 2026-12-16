@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { generateKeyPairSync, createPrivateKey, createPublicKey, randomUUID, sign } from 'node:crypto';
 import { closeSync, constants, copyFileSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { canonicalJson, parseCommand } from '@openpane/core';
+import { canonicalJson, parseCommand, parseUiActionIdentity } from '@openpane/core';
 import { a2uiCommandId } from '@openpane/core/a2ui';
 import type { UiProfileIdentity } from '@openpane/core';
 import { count, hex, identifier, record } from '@openpane/core/decode';
@@ -135,6 +135,8 @@ export function openUiAuthority(directory: string, installationId: string, purpo
     record(row, ['control', 'action', 'semanticDigest', 'admission']);
     if (!['uncertain', 'not-admitted'].includes(row.admission)) throw new Error('Invalid retained admission outcome');
     record(row.action, ['operationIdentity', 'recoveryEpoch', 'scope', 'actionId', 'surfaceId', 'componentId', 'revision', 'actor', 'digest', 'command', 'result', 'bytes', 'createdAt']);
+    const identity = parseUiActionIdentity(row.action.operationIdentity);
+    if (identity.actionId !== row.action.actionId || identity.surfaceId !== row.action.surfaceId || identity.surfaceRevision !== row.action.revision || canonicalJson(identity.scope) !== canonicalJson(row.action.scope)) throw new Error('Invalid retained action identity');
     count(row.action.recoveryEpoch); count(row.action.bytes); count(row.action.createdAt); identifier(row.action.operationIdentity.operationId, 128);
     count(row.action.operationIdentity.recoveryEpoch);
     if (row.action.operationIdentity.recoveryEpoch !== row.action.recoveryEpoch) throw new Error('Invalid retained action epoch');

@@ -221,7 +221,7 @@ test('retained journal public conformance survives owner restart independently o
   const { a2uiCommandId } = await import('@openpane/core/a2ui');
   const profile = authority.profile, actionId = randomUUID();
   const row = { admission: 'uncertain', control: { scope, surfaceId: 'survey', publicationId: randomUUID(), componentId: 'submit', surfaceRevision: 1 }, semanticDigest: 'a'.repeat(64),
-    action: { operationIdentity: { ...profile, recoveryEpoch: 1, operationId: `1:${randomUUID()}` }, recoveryEpoch: 1, scope, actionId, surfaceId: 'survey', componentId: 'submit', revision: 1, actor: 'actor', digest: 'b'.repeat(64),
+    action: { operationIdentity: { ...profile, recoveryEpoch: 1, operationId: `1:${randomUUID()}`, scope, surfaceId: 'survey', surfaceRevision: 1, actionId }, recoveryEpoch: 1, scope, actionId, surfaceId: 'survey', componentId: 'submit', revision: 1, actor: 'actor', digest: 'b'.repeat(64),
       command: { version: 1, scope, clientCommandId: a2uiCommandId(actionId), body: { kind: 'send', text: 'fixture' } }, result: null, bytes: 4096, createdAt: 1000 } };
   await runActionJournalConformance({ profile, admission: authority.admission, journal: authority.actionJournal, async reopen() {
     await server.close(); await authority.close(); owner.close(); owner = ownDirectory(directory); authority = openUiAuthority(directory, 'fixture'); server = await open();
@@ -230,7 +230,7 @@ test('retained journal public conformance survives owner restart independently o
   const journalBytes = await readFile(join(directory, 'ui-action-admissions.json'));
   for (const invalid of ['actor', 'result', 'binding']) {
     const id = randomUUID(), candidate = structuredClone(row);
-    candidate.action.actionId = id; candidate.action.command.clientCommandId = a2uiCommandId(id);
+    candidate.action.actionId = id; candidate.action.operationIdentity.actionId = id; candidate.action.command.clientCommandId = a2uiCommandId(id);
     candidate.control.publicationId = randomUUID();
     if (invalid === 'actor') candidate.action.actor = 'x'.repeat(205);
     if (invalid === 'result') candidate.action.result = {};
@@ -333,4 +333,20 @@ test('FIX2 recovery retires high-generation pins from the previous epoch',async 
  const live=await f.restore(snapshot,'restore-pins');
  await live.service.present({...main,recoveryEpoch:2,presenceSequence:2});
  const restoredDb=new DatabaseSync(f.path);try{assert.equal(restoredDb.prepare('SELECT count(*) AS count FROM shell_pins').get().count,0);}finally{restoredDb.close();}
+});
+
+for (const field of ['scope', 'surfaceId', 'surfaceRevision', 'actionId']) test(`startup refuses retained action identity missing ${field}`, async t => {
+ const f=await fixture(t), context=await f.service.context(f.profile);
+ await f.service.publishDisplay({identity:f.identity(context),scope,expectedRevision:0,operations:[create()]});
+ await f.service.present({profile:f.profile,recoveryEpoch:1,documentId:'main',incarnation:'main',presenceSequence:1,visible:true,nativePlacement:false,placement:null,
+  display:{identity:{...f.profile,recoveryEpoch:1},scope,subscriptionId:'sub',cursor:null},
+  context:{hostId:'fixture',profileId:f.profile.profileId,role:'main',brokerInstance:'fixture',label:'main',documentIncarnation:'main',viewId:'main'}});
+ await f.service.action({identity:{...f.identity(context),scope,surfaceId:'survey',surfaceRevision:1,actionId:randomUUID()},componentId:'submit',value:'Edited',documentId:'main',incarnation:'main',subscriptionId:'sub'},
+  {async receipt(){return null;},async submit(){return {kind:'send-awaiting-confirmation'};}});
+ await f.close();
+ const path=join(f.directory,'ui-action-admissions.json'), journal=JSON.parse(await readFile(path,'utf8'));
+ delete journal.rows[0].action.operationIdentity[field];
+ const damaged=JSON.stringify(journal);await writeFile(path,damaged);
+ await assert.rejects(f.open());
+ assert.equal(await readFile(path,'utf8'),damaged);
 });
