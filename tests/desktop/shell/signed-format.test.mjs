@@ -193,6 +193,38 @@ test('closed executable rejects unbundled dependencies, workers and malformed UT
   validateClosedExecutable(new TextEncoder().encode("const unicode = '☃😀'; export { unicode }; // import('not code')"));
 });
 
+for (const [name, input] of [
+  ['Uint8Array', bytes => new Uint8Array(bytes)],
+  ['Buffer', bytes => Buffer.from(bytes)],
+  ['subarray', bytes => { const backing = new Uint8Array(bytes.length + 8); backing.set(bytes, 4); return backing.subarray(4, 4 + bytes.length); }],
+]) test(`closed executable rechecks changed ${name} bytes after successful validation`, async () => {
+  const { validateClosedExecutable } = await import('@openpane/shell');
+  const valid = new TextEncoder().encode(`const subject${name} = Object;`);
+  const invalid = new TextEncoder().encode(`const subject${name} = Worker;`);
+  assert.equal(valid.length, invalid.length);
+  const bytes = input(valid);
+  validateClosedExecutable(bytes);
+  validateClosedExecutable(input(valid));
+  bytes.set(invalid);
+  for (let attempt = 0; attempt < 2; attempt++) assert.throws(() => validateClosedExecutable(bytes), /workers are unsupported/);
+  validateClosedExecutable(valid);
+  bytes.set(valid);
+  validateClosedExecutable(bytes);
+  bytes[bytes.length - 1] = 0xff;
+  for (let attempt = 0; attempt < 2; attempt++) assert.throws(() => validateClosedExecutable(bytes), /Invalid shell UTF-8/);
+});
+
+test('closed executable retains validation rules while switching successful inputs', async () => {
+  const { validateClosedExecutable } = await import('@openpane/shell');
+  for (const source of ['const subject = Object;', 'const subject = Number;', 'const subject = Object;']) {
+    const bytes = new TextEncoder().encode(source);
+    validateClosedExecutable(bytes);
+    validateClosedExecutable(bytes.slice());
+    bytes[bytes.length - 1] = 0x23;
+    for (let attempt = 0; attempt < 2; attempt++) assert.throws(() => validateClosedExecutable(bytes), SyntaxError);
+  }
+});
+
 test('closed executable refuses worker references before aliasing', async () => {
   const { validateClosedExecutable } = await import('@openpane/shell');
   const check = source => validateClosedExecutable(new TextEncoder().encode(source));
