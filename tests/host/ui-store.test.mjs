@@ -144,6 +144,8 @@ test('cohort over 32 windows refuses before selection instead of truncating rend
 });
 
 test('metadata capacity reserves late failure bytes and never prevents builtin recovery', async t => {
+  // Saturating capacity must not expire the receipt's live document cohort.
+  const now = Date.now(); t.mock.method(Date, 'now', () => now);
   const f = await fixture(t);
   const windows = Array.from({ length: 32 }, (_, index) => ({ ...f.window(String(index)), viewId: 'view-' + 'x'.repeat(190) }));
   for (const window of windows) await f.state(window);
