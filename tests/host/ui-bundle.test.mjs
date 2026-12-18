@@ -4,7 +4,9 @@ import test from 'node:test';
 import { mkdtemp, writeFile, symlink, rm, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createExperienceBundle, parseExperienceBundle, readExperienceDirectory, scopeExperienceCss, sha256 } from '../../apps/host/build/tsc/experience-bundle.js';
+import { readExperienceDirectory } from '../../apps/host/build/tsc/experience-bundle.js';
+import { sha256 } from '@openpane/shell';
+import { createExperienceBundle, parseExperienceBundle, scopeExperienceCss } from '@openpane/shell/experience';
 const manifest = () => ({ schemaVersion: 2, id: 'test', label: 'Test experience', theme: { density: 'comfortable', mode: 'system', light: {}, dark: {} }, presentation: { home: { kind: 'stack', panes: ['conversations', 'conversation'] }, transcript: 'bubbles', navigation: 'rail', chats: 'inline', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } }, stylesheet: null, assets: [] });
 function bundle(css = '[data-openpane-part="button"] { color: #123456; border: 1px outset #ffffff; }') {
   const value = manifest(); value.stylesheet = 'style.css'; value.assets.push({ name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(css), sha256: sha256(css) });
@@ -20,7 +22,7 @@ test('immutable bundles bind exact stylesheet and inventory bytes to their diges
 });
 test('CSS AST scopes every selector and recursively scopes allowed at-rules', () => {
   const value = bundle('@media (prefers-color-scheme: dark) { @supports (color: #000000) { [data-openpane-part="button"]:hover, [data-openpane-part="header"] > [data-openpane-part="button"] { color: #abcdef; } } }');
-  const scoped = scopeExperienceCss(value.stylesheet, value.digest, new Set());
+  const scoped = scopeExperienceCss(value.stylesheet, value.digest, new Set(), name => name);
   assert.equal((scoped.match(/data-openpane-experience/g) ?? []).length, 2);
   assert.ok(scoped.includes(value.digest));
   assert.doesNotThrow(() => bundle('[data-openpane-part="butto\\6e"] { color: #123456; }'));

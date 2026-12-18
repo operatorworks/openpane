@@ -16,6 +16,7 @@ export function displayPageNeedsFollowUp(page: DisplayPage): boolean {
 interface Stage { readonly id: string; readonly highWater: number; readonly publications: Map<string, DisplayPublication>; readonly ids: Set<string> }
 /** One subscription belongs to one profile, scope and document-local generation. */
 export class DisplayClient {
+  private recoveryEpoch: number | null = null;
   private profileId: string | null = null;
   private hostId: string | null = null;
   private selected: ConversationScope | null = null;
@@ -26,9 +27,9 @@ export class DisplayClient {
   getSnapshot(): DisplayView { return this.view; }
   subscription(): DisplaySubscription | null { return this.current; }
   needsPaging(): boolean { return this.view.kind === 'loading'; }
-  profile(profileId: string, hostId: string): boolean {
-    if (this.profileId === profileId && this.hostId === hostId) return false;
-    this.profileId = profileId; this.hostId = hostId; this.reset(this.selected, false); return true;
+  profile(profileId: string, hostId: string, recoveryEpoch: number): boolean {
+    if (this.profileId === profileId && this.hostId === hostId && this.recoveryEpoch === recoveryEpoch) return false;
+    this.recoveryEpoch = recoveryEpoch; this.profileId = profileId; this.hostId = hostId; this.reset(this.selected, false); return true;
   }
   select(scope: ConversationScope | null): boolean {
     if (scope === null ? this.selected === null : this.selected !== null && sameScope(scope, this.selected)) return false;
@@ -44,14 +45,15 @@ export class DisplayClient {
     if (this.hostId !== null && scope.hostId !== this.hostId) {
       this.current = null; this.view = { kind: 'unavailable', scope, publications: [], subscriptionId: null, reason: 'This chat belongs to another host. Reconnect to view its surfaces.' }; return;
     }
-    this.current = { scope, subscriptionId: crypto.randomUUID(), cursor: null };
+    if (this.profileId === null || this.hostId === null || this.recoveryEpoch === null) { this.current = null; this.view = { kind: 'loading', scope, publications: [], subscriptionId: crypto.randomUUID() }; return; }
+    this.current = { identity: { installationId: this.hostId!, profileId: this.profileId!, recoveryEpoch: this.recoveryEpoch! }, scope, subscriptionId: crypto.randomUUID(), cursor: null };
     this.view = { kind: 'loading', scope, publications, subscriptionId: this.current.subscriptionId };
   }
   accept(delivery: DisplayDelivery | null): boolean {
     const current = this.current;
     if (!delivery || !current) return false;
     const identity = delivery.kind === 'page' ? delivery.page : delivery;
-    if (!sameScope(identity.scope, current.scope) || identity.subscriptionId !== current.subscriptionId || canonicalJson(identity.from) !== canonicalJson(current.cursor)) return false;
+    if (canonicalJson(identity.identity) !== canonicalJson(current.identity) || !sameScope(identity.scope, current.scope) || identity.subscriptionId !== current.subscriptionId || canonicalJson(identity.from) !== canonicalJson(current.cursor)) return false;
     const { scope, subscriptionId, cursor } = current;
     const existing = this.view.kind === 'none' ? [] : this.view.publications;
     if (delivery.kind === 'unavailable') {

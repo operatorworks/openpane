@@ -1,6 +1,7 @@
 mod intents;
 mod types;
 mod ui;
+use crate::ui_delivery::{self, DeliveryOrder};
 pub use types::Command;
 use types::UiRecoveryContext;
 
@@ -44,7 +45,7 @@ struct PendingRecovery {
 }
 struct RecoveryFloor {
     context: UiRecoveryContext,
-    delivery_generation: u64,
+    order: DeliveryOrder,
 }
 struct Broker {
     storage: Storage,
@@ -205,11 +206,11 @@ impl Broker {
         }
         Ok(RecoveryAdmission::Cancelled)
     }
-    fn bound_recovery_floor(&self) -> Option<u64> {
+    fn bound_recovery_floor(&self) -> Option<DeliveryOrder> {
         self.recovery_floor
             .as_ref()
             .filter(|floor| self.host.as_ref() == Some(&floor.context))
-            .map(|floor| floor.delivery_generation)
+            .map(|floor| floor.order)
     }
     fn visual_builtin(&self) -> bool {
         self.recovery.is_some() || self.snapshot.is_none() && self.bound_recovery_floor().is_some()
@@ -225,7 +226,7 @@ impl Broker {
     fn confirm_restore(
         &mut self,
         sequence: u64,
-        delivery_generation: u64,
+        authority: Value,
         expected: UiRecoveryContext,
     ) -> Result<bool, &'static str> {
         if self.host.as_ref().is_some_and(|bound| bound != &expected) {
@@ -241,25 +242,33 @@ impl Broker {
         if pending.context.as_ref() != Some(&expected) {
             return Err("unscoped-recovery");
         }
+        let delivery = ui_delivery::context(&authority)?;
+        if delivery.installation_id != expected.host_id
+            || delivery.profile_id != expected.profile_id
+        {
+            return Err("wrong-host");
+        }
+        let cached = self
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| ui_delivery::snapshot(snapshot).ok());
+        if cached
+            .as_ref()
+            .is_some_and(|cached| cached.order.recovery_epoch > delivery.order.recovery_epoch)
+        {
+            return Ok(false);
+        }
         self.recovery = None;
-        let generation = self
+        let order = self
             .recovery_floor
             .as_ref()
             .filter(|floor| floor.context == expected)
-            .map_or(delivery_generation, |floor| {
-                floor.delivery_generation.max(delivery_generation)
-            });
+            .map_or(delivery.order, |floor| floor.order.max(delivery.order));
         self.recovery_floor = Some(RecoveryFloor {
             context: expected,
-            delivery_generation: generation,
+            order,
         });
-        if self
-            .snapshot
-            .as_ref()
-            .and_then(|snapshot| snapshot.pointer("/selection/deliveryGeneration"))
-            .and_then(Value::as_u64)
-            .is_none_or(|cached| cached < generation)
-        {
+        if cached.is_none_or(|cached| cached.order < order) {
             self.snapshot = None;
             self.child_snapshots.clear();
         }
@@ -280,13 +289,38 @@ impl Broker {
         snapshot: Value,
         children: BTreeMap<String, Value>,
     ) -> Result<bool, &'static str> {
-        let generation = snapshot
-            .pointer("/selection/deliveryGeneration")
-            .and_then(Value::as_u64)
-            .ok_or("invalid-ui-state")?;
-        let floor = self.bound_recovery_floor().unwrap_or(0);
-        if generation < floor {
+        let delivery = ui_delivery::snapshot(&snapshot)?;
+        let host = self.host.as_ref().ok_or("ui-context-not-bound")?;
+        if delivery.installation_id != host.host_id || delivery.profile_id != host.profile_id {
+            return Err("wrong-host");
+        }
+        if self
+            .bound_recovery_floor()
+            .is_some_and(|floor| delivery.order < floor)
+        {
             return Ok(false);
+        }
+        let previous_epoch = self
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| ui_delivery::snapshot(snapshot).ok())
+            .map(|cached| cached.order.recovery_epoch)
+            .into_iter()
+            .chain(
+                self.bound_recovery_floor()
+                    .map(|floor| floor.recovery_epoch),
+            )
+            .max();
+        if let Some(previous_epoch) = previous_epoch {
+            if delivery.order.recovery_epoch < previous_epoch {
+                return Ok(false);
+            }
+            if delivery.order.recovery_epoch > previous_epoch {
+                self.recovery_cancelled_through = self.recovery_sequence;
+                self.recovery = None;
+                self.recovery_floor = None;
+                self.reports.clear();
+            }
         }
         self.child_snapshots = children;
         self.snapshot = Some(snapshot);
@@ -1256,11 +1290,11 @@ impl ChatWindows {
             Command::ConfirmRecovery {
                 incarnation,
                 sequence,
-                delivery_generation,
+                authority,
                 expected_context,
             } => {
                 self.require_main(broker, label, &incarnation)?;
-                if broker.confirm_restore(sequence, delivery_generation, expected_context)? {
+                if broker.confirm_restore(sequence, authority, expected_context)? {
                     broker.notify_child_cache(app);
                 }
                 Ok(json!({"ok":true}))
@@ -1461,13 +1495,58 @@ pub async fn desktop_window(
 
 #[cfg(test)]
 mod admission_tests {
+    fn authority(host: &UiRecoveryContext, epoch: u64, generation: u64) -> Value {
+        json!({"revision":{"version":1,"installationId":host.host_id,"profileId":host.profile_id,"recoveryEpoch":epoch,"sequence":0,"shellArtifactHash":"a".repeat(64),"experienceHash":null,"contractVersions":{"core":1,"shell":1,"bridge":1},"signature":"b".repeat(128)},"cursor":{"position":1,"deliveryGeneration":generation}})
+    }
+    fn snapshot(host: &UiRecoveryContext, epoch: u64, generation: u64) -> Value {
+        json!({"version":1,"context":authority(host,epoch,generation),"requestEpoch":1,"recoveryGeneration":1,"wakeToken":{"instance":"fixture","counter":0},"selection":{"revision":0,"deliveryGeneration":generation,"selected":{"kind":"builtin"},"previousHealthy":{"kind":"builtin"}},"bundle":null,"envelope":null,"fault":null,"transitions":[],"display":null})
+    }
+
     fn confirm(broker: &mut super::Broker, sequence: u64, generation: u64) {
         let host = broker.host.clone().unwrap();
         broker.scope_recovery(sequence, host.clone(), true).unwrap();
-        broker.confirm_restore(sequence, generation, host).unwrap();
+        broker
+            .confirm_restore(sequence, authority(&host, 1, generation), host)
+            .unwrap();
     }
 
     use super::*;
+
+    #[test]
+    fn higher_epoch_snapshot_retires_old_floors_and_pending_recovery() {
+        let directory =
+            std::env::temp_dir().join(format!("openpane-epoch-{}", uuid::Uuid::new_v4()));
+        let windows = ChatWindows::new(None, &directory, true);
+        {
+            let mut guard = windows.broker.lock().unwrap();
+            let broker = guard.as_mut().unwrap();
+            broker
+                .bind_host("fixture".into(), "profile".into())
+                .unwrap();
+            let host = broker.host.clone().unwrap();
+            broker.request_restore(None, None).unwrap();
+            confirm(broker, broker.recovery_sequence, 500);
+            assert!(broker.snapshot.is_none());
+            broker.request_restore(None, None).unwrap();
+            assert!(broker
+                .publish_snapshot(snapshot(&host, 2, 1), BTreeMap::new())
+                .unwrap());
+            assert!(broker.recovery.is_none());
+            assert!(broker.recovery_floor.is_none());
+            assert!(!broker
+                .publish_snapshot(snapshot(&host, 1, 999), BTreeMap::new())
+                .unwrap());
+            assert_eq!(
+                ui_delivery::snapshot(broker.snapshot.as_ref().unwrap())
+                    .unwrap()
+                    .order
+                    .recovery_epoch,
+                2
+            );
+        }
+        drop(windows);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
 
     #[test]
     fn cancellation_accepts_both_fresh_and_prior_terminal_command_shapes() {
@@ -2480,7 +2559,7 @@ mod admission_tests {
             assert!(broker.snapshot.is_some());
             assert!(!broker
                 .publish_snapshot(
-                    json!({"selection":{"deliveryGeneration":1}}),
+                    snapshot(broker.host.as_ref().unwrap(), 1, 1),
                     BTreeMap::new()
                 )
                 .unwrap());
@@ -2489,7 +2568,7 @@ mod admission_tests {
             let current = broker.recovery_sequence;
             assert!(broker
                 .publish_snapshot(
-                    json!({"selection":{"deliveryGeneration":5}}),
+                    snapshot(broker.host.as_ref().unwrap(), 1, 5),
                     BTreeMap::new()
                 )
                 .unwrap());
@@ -2500,7 +2579,7 @@ mod admission_tests {
             );
             assert!(!broker
                 .publish_snapshot(
-                    json!({"selection":{"deliveryGeneration":3}}),
+                    snapshot(broker.host.as_ref().unwrap(), 1, 3),
                     BTreeMap::new()
                 )
                 .unwrap());
@@ -2545,7 +2624,9 @@ mod admission_tests {
                 broker.scope_recovery(first, a.clone(), true).unwrap(),
                 RecoveryAdmission::Accepted
             );
-            assert!(!broker.confirm_restore(first, 2, a.clone()).unwrap());
+            assert!(!broker
+                .confirm_restore(first, authority(&a, 1, 2), a.clone())
+                .unwrap());
             assert_eq!(broker.recovery.as_ref().unwrap().sequence, second);
             confirm(broker, second, 3);
             assert_eq!(
@@ -2629,7 +2710,9 @@ mod admission_tests {
                     broker.scope_recovery(latest, a.clone(), false).unwrap(),
                     RecoveryAdmission::Accepted
                 );
-                assert!(!broker.confirm_restore(cancelled, 5, a).unwrap());
+                assert!(!broker
+                    .confirm_restore(cancelled, authority(&a, 1, 5), a)
+                    .unwrap());
                 assert_eq!(broker.recovery.as_ref().unwrap().sequence, latest);
                 assert!(broker.recovery_cancelled(cancelled).unwrap());
                 assert!(!broker.recovery_cancelled(latest).unwrap());
@@ -2702,7 +2785,7 @@ mod admission_tests {
                 "a delayed unscoped reply cannot claim a cancelled request for B"
             );
             assert_eq!(
-                broker.confirm_restore(sequence, 5, a.clone()),
+                broker.confirm_restore(sequence, authority(&a, 1, 5), a.clone()),
                 Err("wrong-host")
             );
             assert_eq!(
@@ -2712,7 +2795,7 @@ mod admission_tests {
             );
             assert!(broker
                 .publish_snapshot(
-                    json!({"selection":{"deliveryGeneration":0}}),
+                    snapshot(broker.host.as_ref().unwrap(), 1, 0),
                     BTreeMap::new()
                 )
                 .unwrap());
@@ -2737,7 +2820,7 @@ mod admission_tests {
             broker.bind_host("a".into(), "profile-a".into()).unwrap();
             broker
                 .publish_snapshot(
-                    json!({"selection":{"deliveryGeneration":1}}),
+                    snapshot(broker.host.as_ref().unwrap(), 1, 1),
                     BTreeMap::new(),
                 )
                 .unwrap();
@@ -2754,14 +2837,14 @@ mod admission_tests {
             );
             assert!(!broker
                 .publish_snapshot(
-                    json!({"selection":{"deliveryGeneration":1}}),
+                    snapshot(broker.host.as_ref().unwrap(), 1, 1),
                     BTreeMap::new()
                 )
                 .unwrap());
             assert!(broker.visual_builtin());
             assert!(broker
                 .publish_snapshot(
-                    json!({"selection":{"deliveryGeneration":3}}),
+                    snapshot(broker.host.as_ref().unwrap(), 1, 3),
                     BTreeMap::new()
                 )
                 .unwrap());
@@ -2797,7 +2880,14 @@ mod admission_tests {
             broker
                 .confirm_restore(
                     broker.recovery_sequence,
-                    5,
+                    authority(
+                        &UiRecoveryContext {
+                            host_id: "host-a".into(),
+                            profile_id: "profile-a".into(),
+                        },
+                        1,
+                        5,
+                    ),
                     UiRecoveryContext {
                         host_id: "host-a".into(),
                         profile_id: "profile-a".into(),
@@ -2809,7 +2899,7 @@ mod admission_tests {
                 .unwrap();
             assert!(broker
                 .publish_snapshot(
-                    json!({"selection":{"deliveryGeneration":0}}),
+                    snapshot(broker.host.as_ref().unwrap(), 1, 0),
                     BTreeMap::new()
                 )
                 .unwrap());
@@ -2826,7 +2916,14 @@ mod admission_tests {
             assert_eq!(
                 broker.confirm_restore(
                     sequence,
-                    7,
+                    authority(
+                        &UiRecoveryContext {
+                            host_id: "host-a".into(),
+                            profile_id: "profile-a".into()
+                        },
+                        1,
+                        7
+                    ),
                     UiRecoveryContext {
                         host_id: "host-a".into(),
                         profile_id: "profile-a".into()
@@ -2838,7 +2935,14 @@ mod admission_tests {
             assert!(broker
                 .confirm_restore(
                     sequence,
-                    1,
+                    authority(
+                        &UiRecoveryContext {
+                            host_id: "host-b".into(),
+                            profile_id: "profile-b".into()
+                        },
+                        1,
+                        1
+                    ),
                     UiRecoveryContext {
                         host_id: "host-b".into(),
                         profile_id: "profile-b".into()
@@ -2860,7 +2964,7 @@ mod admission_tests {
             );
             assert!(!broker
                 .publish_snapshot(
-                    json!({"selection":{"deliveryGeneration":0}}),
+                    snapshot(broker.host.as_ref().unwrap(), 1, 0),
                     BTreeMap::new()
                 )
                 .unwrap());

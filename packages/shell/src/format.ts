@@ -30,10 +30,18 @@ export interface ShellReleaseV1 {
 }
 export function shellPath(value: unknown): string {
   const path = identifier(value, 240);
-  if (!/^[a-zA-Z0-9_-][a-zA-Z0-9._/-]*$/.test(path) || path.split('/').some(part => !part || part === '.' || part === '..' || part.endsWith('.'))) throw new Error('Unsafe shell path');
+  if (!/^[a-zA-Z0-9_-][a-zA-Z0-9._/-]*$/.test(path) || path.split('/').some(part => !part || part.startsWith('.') || part.endsWith('.'))) throw new Error('Unsafe shell path');
   return path;
 }
-const mimeByExtension: Readonly<Record<string, string>> = Object.freeze({ js: 'text/javascript', css: 'text/css', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', woff2: 'font/woff2', json: 'application/json' });
+const mimeByExtension: Readonly<Record<string, string>> = Object.freeze({ js: 'text/javascript', css: 'text/css', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', woff2: 'font/woff2', json: 'application/json', txt: 'text/plain' });
+/** MIME is determined only by the final segment of a safe inventory path.
+ * Extensionless and plain text resources are inert, including script-like bytes. */
+export function shellAssetMime(path: string): string | undefined {
+  const segment = shellPath(path).split('/').at(-1)!;
+  if (!segment.includes('.')) return 'application/octet-stream';
+  const extension = segment.slice(segment.lastIndexOf('.') + 1);
+  return Object.hasOwn(mimeByExtension, extension) ? mimeByExtension[extension] : undefined;
+}
 const binarySignatures: Readonly<Record<string, readonly number[]>> = Object.freeze({
   'image/png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
   'image/jpeg': [0xff, 0xd8, 0xff],
@@ -52,8 +60,7 @@ export function parseShellArtifact(value: unknown): ShellArtifactV1 {
     // Case-folding avoids aliasing on the native default case-insensitive filesystem.
     if (seen.has(path.toLowerCase())) throw new Error('Duplicate shell path');
     seen.add(path.toLowerCase());
-    const extension = /\.([^.]+)$/.exec(path.split('/').at(-1)!)?.[1];
-    const mime = extension && Object.hasOwn(mimeByExtension, extension) ? mimeByExtension[extension] : undefined;
+    const mime = shellAssetMime(path);
     if (!mime || asset.mime !== mime) throw new Error('Shell asset MIME mismatch');
     total += bytes;
     if (bytes > SHELL_LIMITS.assetBytes || total > SHELL_LIMITS.totalBytes) throw new Error('Shell bytes exceed limit');

@@ -154,7 +154,7 @@ test('signed descriptor preserves asset order and pins the library digest', () =
   assert.throws(() => verifyShellRelease({ ...signed, signature: '0'.repeat(128) }, releaseKey.hex));
 });
 test('only trusted parsing and matching signed digest construct immutable VerifiedExperience', async () => {
-  const { createExperienceBundle, parseExperienceBundle } = await import('../../../apps/host/build/tsc/experience-bundle.js');
+  const { createExperienceBundle, parseExperienceBundle } = await import('@openpane/shell/experience');
   const manifest = { schemaVersion: 2, id: 'example', label: 'Example', theme: { density: 'comfortable', mode: 'system', light: {}, dark: {} },
     presentation: { home: { kind: 'stack', panes: ['conversations', 'conversation'] }, transcript: 'bubbles', navigation: 'rail', chats: 'inline', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } }, stylesheet: null, assets: [] };
   const bundle = createExperienceBundle(manifest, null, []), selected = revision({ experienceHash: bundle.digest });
@@ -191,6 +191,38 @@ test('closed executable rejects unbundled dependencies, workers and malformed UT
   for (const source of ["import 'remote';", "export * from './other.js';", "export { x } from './other.js';", "const next = import('./other.js');", "new Worker('worker.js');", "new globalThis.SharedWorker('worker.js');", "importScripts('worker.js');"]) assert.throws(() => validateClosedExecutable(new TextEncoder().encode(source)));
   for (const invalid of [[0xff], [0xc0, 0x80], [0xe0, 0x80, 0x80], [0xed, 0xa0, 0x80], [0xf4, 0x90, 0x80, 0x80]]) assert.throws(() => validateClosedExecutable(Uint8Array.from(invalid)));
   validateClosedExecutable(new TextEncoder().encode("const unicode = '☃😀'; export { unicode }; // import('not code')"));
+});
+
+for (const [name, input] of [
+  ['Uint8Array', bytes => new Uint8Array(bytes)],
+  ['Buffer', bytes => Buffer.from(bytes)],
+  ['subarray', bytes => { const backing = new Uint8Array(bytes.length + 8); backing.set(bytes, 4); return backing.subarray(4, 4 + bytes.length); }],
+]) test(`closed executable rechecks changed ${name} bytes after successful validation`, async () => {
+  const { validateClosedExecutable } = await import('@openpane/shell');
+  const valid = new TextEncoder().encode(`const subject${name} = Object;`);
+  const invalid = new TextEncoder().encode(`const subject${name} = Worker;`);
+  assert.equal(valid.length, invalid.length);
+  const bytes = input(valid);
+  validateClosedExecutable(bytes);
+  validateClosedExecutable(input(valid));
+  bytes.set(invalid);
+  for (let attempt = 0; attempt < 2; attempt++) assert.throws(() => validateClosedExecutable(bytes), /workers are unsupported/);
+  validateClosedExecutable(valid);
+  bytes.set(valid);
+  validateClosedExecutable(bytes);
+  bytes[bytes.length - 1] = 0xff;
+  for (let attempt = 0; attempt < 2; attempt++) assert.throws(() => validateClosedExecutable(bytes), /Invalid shell UTF-8/);
+});
+
+test('closed executable retains validation rules while switching successful inputs', async () => {
+  const { validateClosedExecutable } = await import('@openpane/shell');
+  for (const source of ['const subject = Object;', 'const subject = Number;', 'const subject = Object;']) {
+    const bytes = new TextEncoder().encode(source);
+    validateClosedExecutable(bytes);
+    validateClosedExecutable(bytes.slice());
+    bytes[bytes.length - 1] = 0x23;
+    for (let attempt = 0; attempt < 2; attempt++) assert.throws(() => validateClosedExecutable(bytes), SyntaxError);
+  }
 });
 
 test('closed executable refuses worker references before aliasing', async () => {
@@ -399,5 +431,50 @@ test('public window geometry matches native and experience boundaries', () => {
   }
   for (const geometry of [{ width: 359, height: 660 }, { width: 1601, height: 660 }, { width: 2000, height: 660 }, { width: 600, height: 479 }, { width: 600, height: 1201 }]) {
     assert.throws(() => validateWindowRequest({ ...request, geometry }, profile), /window policy/);
+  }
+});
+
+for (const [path, mime] of [['asset.txt', 'text/plain'], ['nested.dir/client', 'application/octet-stream']]) {
+  test(`inert ${path} is signed, byte checked, and cannot become the entry`, () => {
+    // Deliberately neither valid JS nor UTF-8: inert resources are never decoded.
+    const data = Uint8Array.from([0xff, 0, 0x7b, 0x3b]);
+    const file = { path, mime, bytes: data, kind: 'file', redirected: false };
+    const artifact = descriptor();
+    artifact.assets.push({ path, mime, bytes: data.length, sha256: sha256(data) });
+    const signed = { artifact, artifactHash: artifactHash(artifact), signature: sign(null, artifactSigningBytes(artifact), releaseKey.privateKey).toString('hex') };
+    assert.deepEqual(verifyShellRelease(signed, releaseKey.hex).artifact, artifact);
+    assert.deepEqual(verifyShellAssets(artifact, [...resources(), file]).get(path), data);
+    assert.throws(() => verifyShellAssets(artifact, [...resources(), { ...file, bytes: data.map(b => b ^ 1) }]), /hash/);
+    assert.throws(() => parseShellArtifact({ ...artifact, entry: path }), /one executable entry/);
+    assert.throws(() => parseShellArtifact({ ...artifact, assets: [artifact.assets[1]], entry: path }), /one executable entry/);
+    for (const wrong of ['text/javascript', 'text/css', 'application/json']) {
+      assert.throws(() => parseShellArtifact({ ...artifact, assets: [artifact.assets[0], { ...artifact.assets[1], mime: wrong }] }), /MIME/);
+    }
+  });
+}
+test('unknown extensions remain refused even when declared inert', () => {
+  for (const path of ['asset.bin', 'asset.unknown', 'asset.TXT', 'dir.txt/client.unknown']) {
+    for (const mime of ['application/octet-stream', 'text/plain']) {
+      assert.throws(() => parseShellArtifact({ ...descriptor(), assets: [...descriptor().assets, { path, mime, bytes: 0, sha256: sha256('') }] }), /MIME/);
+    }
+  }
+});
+test('stylesheet references to declared inert assets resolve without interpreting their bytes', () => {
+  const extras = [
+    { path: 'asset.txt', mime: 'text/plain', bytes: Uint8Array.from([0xff]), kind: 'file', redirected: false },
+    { path: 'styles/client', mime: 'application/octet-stream', bytes: Uint8Array.from([0xff]), kind: 'file', redirected: false },
+  ];
+  for (const name of ['url', 'URL', 'Url']) assert.equal(verifyStylesheet(`body { background: ${name}(../asset.txt?no-inline#part); mask: ${name}(client?no-inline#part); }`, extras).size, 4);
+  for (const url of ['missing.txt', 'missing', '../../asset.txt', 'data:,client']) {
+    assert.throws(() => verifyStylesheet(`body { background: url(${url}); }`, extras));
+  }
+});
+
+test('nested dotfiles cannot disagree with served resource MIME', () => {
+  for (const path of ['sub/.txt', 'sub/.js', 'sub/.hidden']) assert.throws(() => parseShellArtifact({ ...descriptor(), assets: [...descriptor().assets, { path, mime: 'text/plain', bytes: 0, sha256: sha256('') }] }), /Unsafe shell path/);
+});
+test('CSS terminal dot segments are directory URLs and never inventory files', () => {
+  for (const path of ['../asset.txt/.', '../asset.txt/child/..']) for (const quote of ['', "'", '"']) {
+    assert.throws(() => verifyStylesheet(`body { background: url(${quote}${path}${quote}); }`, [{path:'asset.txt', mime:'text/plain', bytes:new Uint8Array(), kind:'file', redirected:false}]), /Directory shell CSS reference/);
   }
 });

@@ -135,3 +135,69 @@ test('ExperienceScope renders on the server without DOM globals', async () => {
   const html = renderToStaticMarkup(React.createElement(ExperienceScope, { connection: transport, stageExperience: async () => null }, React.createElement('p', null, 'SSR child')));
   assert.match(html, /SSR child/);
 });
+
+test('FIX2 surface retry retains operation identity across request compaction and presence renewal', async t => {
+  const { fixtureCheckpoints, fixtures } = await import('../a2ui/browser-harness.mjs');
+  const publication = fixtureCheckpoints(fixtures[0])[0].publication;
+  const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
+    import React from 'react'; import {createRoot} from 'react-dom/client';
+    import {ConversationView} from './packages/react/src/application/ConversationView.tsx';
+    import {DisplayTransportContext} from './packages/react/src/application/display-state.ts';
+    import {fixtureCapabilities,fixturePresentation} from './tests/application/reference-conversation.jsx';
+    const publication=${JSON.stringify(publication)}, scope=publication.scope;
+    const view={draft:'',outbox:[],submitting:[],connection:{kind:'connected'},document:{receipts:{},decisions:{},domain:{messages:[],currentRun:null}}};
+    const store={getSnapshot:()=>view,subscribe:()=>()=>{},setDraft:async()=>{}};
+    const active={scope,viewId:'v1',store,agent:{commands:['send'],label:'Fixture',availability:{kind:'ready'},imageInput:{kind:'unsupported',reason:'No images'}}};
+    const windowContext={hostId:scope.hostId,profileId:'profile',role:'main',brokerInstance:'browser',label:'main',documentIncarnation:'first',viewId:'v1'};
+    let snapshot={deliveryContext:JSON.stringify(windowContext),state:{context:{revision:{installationId:scope.hostId,profileId:'profile',recoveryEpoch:1}},requestEpoch:1},displayView:{kind:'ready',scope,publications:[publication],subscriptionId:'first-sub'}};
+    const listeners=new Set();const transport={subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},getSnapshot:()=>snapshot,selectScope(){},refreshDisplay(){}};
+    globalThis.calls=[];
+    const actions={capabilities:{...fixtureCapabilities,displayRead:{kind:'available'},displayAction:{kind:'available'}},presentation:fixturePresentation(),commands:{},async a2uiAction(input){calls.push(input);return {kind:'not-admitted',requestId:input.requestId,retryIdentity:input.identity};}};
+    globalThis.compact=()=>{snapshot={...snapshot,deliveryContext:JSON.stringify({...windowContext,documentIncarnation:'renewed'}),state:{...snapshot.state,requestEpoch:2},displayView:{...snapshot.displayView,subscriptionId:'renewed-sub'}};for(const fn of listeners)fn();};
+    createRoot(document.getElementById('root')).render(<DisplayTransportContext value={transport}><ConversationView active={active} actions={actions} enabled storageFailure=""/></DisplayTransportContext>);
+  ` }, bundle: true, write: false, outfile: 'action-retry.js' });
+  const browser=await chromium.launch();t.after(()=>browser.close());const page=await browser.newPage();
+  await page.route('http://localhost/**',route=>route.fulfill({contentType:'text/html',body:'<div id="root"></div>'}));
+  await page.goto('http://localhost/');await page.addScriptTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.js')).text});
+  await page.getByRole('button',{name:'Submit',exact:true}).click();
+  await page.getByRole('button',{name:'Retry interaction'}).waitFor();
+  await page.evaluate(()=>compact());
+  await page.getByRole('button',{name:'Retry interaction'}).click();
+  await page.waitForFunction(()=>calls.length===2);
+  const [first,retry]=await page.evaluate(()=>calls);
+  assert.deepEqual(retry.identity,first.identity);
+  assert.equal(retry.windowId,'renewed');assert.equal(retry.subscriptionId,'renewed-sub');
+});
+
+test('FIX3 reloaded window adopts the retained original retry identity after compaction', async t => {
+  const { fixtureCheckpoints, fixtures } = await import('../a2ui/browser-harness.mjs');
+  const publication = fixtureCheckpoints(fixtures[0])[0].publication;
+  const bundle = await build({ stdin: { resolveDir: root, loader: 'tsx', contents: `
+    import React from 'react'; import {createRoot} from 'react-dom/client';
+    import {ConversationView} from './packages/react/src/application/ConversationView.tsx';
+    import {DisplayTransportContext} from './packages/react/src/application/display-state.ts';
+    import {fixtureCapabilities,fixturePresentation} from './tests/application/reference-conversation.jsx';
+    const publication=${JSON.stringify(publication)}, scope=publication.scope;
+    const view={draft:'',outbox:[],submitting:[],connection:{kind:'connected'},document:{receipts:{},decisions:{},domain:{messages:[],currentRun:null}}};
+    const store={getSnapshot:()=>view,subscribe:()=>()=>{},setDraft:async()=>{}};
+    const active={scope,viewId:'v1',store,agent:{commands:['send'],label:'Fixture',availability:{kind:'ready'},imageInput:{kind:'unsupported',reason:'No images'}}};
+    const windowContext={hostId:scope.hostId,profileId:'profile',role:'main',brokerInstance:'browser',label:'main',documentIncarnation:'first',viewId:'v1'};
+    let snapshot={deliveryContext:JSON.stringify(windowContext),state:{context:{revision:{installationId:scope.hostId,profileId:'profile',recoveryEpoch:1}},requestEpoch:2},displayView:{kind:'ready',scope,publications:[publication],subscriptionId:'first-sub'}};
+    const listeners=new Set();const transport={subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},getSnapshot:()=>snapshot,selectScope(){},refreshDisplay(){}};
+    globalThis.calls=[];globalThis.retained=null;
+    const actions={capabilities:{...fixtureCapabilities,displayRead:{kind:'available'},displayAction:{kind:'available'}},presentation:fixturePresentation(),commands:{},async a2uiAction(input){calls.push(input);retained??={...input.identity,operationId:'1:12345678-1234-4234-8234-123456789abc',actionId:'12345678-1234-4234-8234-123456789abc'};return {kind:'not-admitted',requestId:retained.actionId,retryIdentity:retained};}};
+    globalThis.compact=()=>{snapshot={...snapshot,deliveryContext:JSON.stringify({...windowContext,documentIncarnation:'renewed'}),state:{...snapshot.state,requestEpoch:2},displayView:{...snapshot.displayView,subscriptionId:'renewed-sub'}};for(const fn of listeners)fn();};
+    createRoot(document.getElementById('root')).render(<DisplayTransportContext value={transport}><ConversationView active={active} actions={actions} enabled storageFailure=""/></DisplayTransportContext>);
+  ` }, bundle: true, write: false, outfile: 'action-retry.js' });
+  const browser=await chromium.launch();t.after(()=>browser.close());const page=await browser.newPage();
+  await page.route('http://localhost/**',route=>route.fulfill({contentType:'text/html',body:'<div id="root"></div>'}));
+  await page.goto('http://localhost/');await page.addScriptTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.js')).text});
+  await page.getByRole('button',{name:'Submit',exact:true}).click();
+  await page.getByRole('button',{name:'Retry interaction'}).waitFor();
+  await page.evaluate(()=>compact());
+  await page.getByRole('button',{name:'Retry interaction'}).click();
+  await page.waitForFunction(()=>calls.length===2);
+  const [first,retry]=await page.evaluate(()=>calls);
+  assert.notDeepEqual(first.identity,retry.identity);assert.deepEqual(retry.identity,await page.evaluate(()=>retained));assert.equal(retry.identity.operationId,'1:12345678-1234-4234-8234-123456789abc');
+  assert.equal(retry.windowId,'renewed');assert.equal(retry.subscriptionId,'renewed-sub');
+});

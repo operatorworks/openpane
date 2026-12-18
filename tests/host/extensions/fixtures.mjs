@@ -18,13 +18,26 @@ registerHooks({ resolve(specifier, context, next) {
   }
   return next(specifier, context);
 } });
-export const { startBrowserHost } = await import('../../../apps/host/build/tsc/server.js');
+const { startBrowserHost: start } = await import('../../../apps/host/build/tsc/server.js');
+const owners = new Map();
+export async function startBrowserHost(configured) {
+  const host = await start(configured);
+  const close = host.close.bind(host);
+  let closing;
+  host.close = () => closing ??= close();
+  owners.set(configured.directory, { close: host.close, started: () => closing !== undefined });
+  return host;
+}
 const fixtures = new Map();
 export const secret = 'PRIVATE_EXTENSION_CREDENTIAL_81';
 export const service = 'http://127.0.0.1:12345';
 export function options(t) {
   const directory = mkdtempSync(join(tmpdir(), 'openpane-server-lifecycle-'));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  t.after(async () => {
+    const owner = owners.get(directory);
+    try { if (owner && !owner.started()) await owner.close(); }
+    finally { owners.delete(directory); rmSync(directory, { recursive: true, force: true }); }
+  });
   return { directory, port: 0, assetsDirectory: fileURLToPath(new URL('../../../apps/desktop/web-dist-browser/', import.meta.url)) };
 }
 export function listenerLog() {

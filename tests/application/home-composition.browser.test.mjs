@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fixture, connected, draft, wait } from './browser-support.mjs';
-import { createExperienceBundle, sha256 } from '../../apps/host/build/tsc/experience-bundle.js';
+import { sha256 } from '@openpane/shell';
+import { createExperienceBundle } from '@openpane/shell/experience';
 import { experienceBundle, applyExperience, waitExperience } from './experience-test-support.mjs';
 import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
 
@@ -52,7 +53,7 @@ test('unreadable text and off-route Settings actions fail before appearance comm
   ]) {
     const bad = experienceBundle({ ...good.manifest, css: css });
     const result = await apply(host, bad); let status;
-    await wait(async () => { status = await requestUi(socket, { op: 'status', requestId: result.receipt.requestId }); return status.outcome !== 'pending'; }, 'unreadable appearance outcome');
+    await wait(async () => { status = await requestUi(socket, { op: 'status', authority: result.context, requestId: result.receipt.requestId }); return status.outcome !== 'pending'; }, 'unreadable appearance outcome');
     assert.equal(status.outcome, 'failed', css);
     assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-experience'), good.digest);
     assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').inputValue(), 'Readable protected draft');
@@ -123,7 +124,7 @@ test('a candidate stylesheet is validated without rules from the previous appear
   const bad = styled('[data-openpane-part="button"][data-openpane-role="send"] { color: transparent; }');
   const result = await apply(host, bad);
   let status;
-  await wait(async () => { status = await requestUi(socket, { op: 'status', requestId: result.receipt.requestId }); return status.outcome !== 'pending'; }, 'replacement outcome');
+  await wait(async () => { status = await requestUi(socket, { op: 'status', authority: result.context, requestId: result.receipt.requestId }); return status.outcome !== 'pending'; }, 'replacement outcome');
   assert.equal(status.outcome, 'failed');
   assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-experience'), good.digest);
   assert.equal(await page.locator('textarea:is([aria-label=Conversation] textarea)').inputValue(), 'Retain this draft after failed replacement');
@@ -174,12 +175,12 @@ test('structural deliveries and builtin restore wait for IME without exposing a 
   await editor.evaluate(node => node.dispatchEvent(new CompositionEvent('compositionstart', { data: 'composing', bubbles: true })));
   const second = await apply(host, bundle({ kind: 'columns', primary: ['conversations'], secondary: ['conversation'], balance: 'secondary-wide' }, '#abcdef'));
   await wait(() => page.locator('.experience-content').getAttribute('data-experience-phase').then(value => value === 'composition-deferred'), 'composition deferral');
-  assert.equal((await requestUi(socket, { op: 'status', requestId: second.receipt.requestId })).outcome, 'pending');
+  assert.equal((await requestUi(socket, { op: 'status', authority: second.context, requestId: second.receipt.requestId })).outcome, 'pending');
   assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-experience'), first.digest);
   assert.equal(await page.locator('.shell-header').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(18, 52, 86)');
   const latest = bundle(stack(['conversations', 'conversation', 'status']), '#345678');
   const third = await apply(host, latest);
-  await wait(async () => (await requestUi(socket, { op: 'status', requestId: second.receipt.requestId })).outcome === 'superseded', 'older held candidate superseded');
+  await wait(async () => (await requestUi(socket, { op: 'status', authority: second.context, requestId: second.receipt.requestId })).outcome === 'superseded', 'older held candidate superseded');
   assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-experience'), first.digest);
   await editor.evaluate(node => node.dispatchEvent(new CompositionEvent('compositionend', { data: 'composing', bubbles: true })));
   await rendered(host, third);
@@ -271,7 +272,7 @@ test('off-route unusable Home and transparent Send fail without painting the can
     const bad = experienceBundle({ ...good.manifest, css: css });
     await page.evaluate(() => { globalThis.paintedDigests = []; globalThis.sampleAppearance = true; const frame = () => { globalThis.paintedDigests.push(document.querySelector('.experience-content').dataset.openpaneExperience); if (globalThis.sampleAppearance) requestAnimationFrame(frame); }; requestAnimationFrame(frame); });
     const result = await apply(host, bad);
-    await wait(async () => (await requestUi(socket, { op: 'status', requestId: result.receipt.requestId })).outcome === 'failed', 'invalid candidate fails');
+    await wait(async () => (await requestUi(socket, { op: 'status', authority: result.context, requestId: result.receipt.requestId })).outcome === 'failed', 'invalid candidate fails');
     const painted = await page.evaluate(() => { globalThis.sampleAppearance = false; return globalThis.paintedDigests; });
     assert.ok(!painted.includes(bad.digest), 'invalid appearance never reaches an animation frame');
     assert.equal(await route(page, destination).getAttribute('aria-pressed'), 'true');
@@ -289,7 +290,7 @@ test('failed pane replacement restores the same focused editor and caret', { tim
   const css = '[data-openpane-part="pane-heading"] { color: transparent; }', base = bundle(stack(['agents', 'conversations']));
   const bad = experienceBundle({ ...base.manifest, css: css });
   const result = await apply(host, bad);
-  await wait(async () => (await requestUi(socket, { op: 'status', requestId: result.receipt.requestId })).outcome === 'failed', 'bad replacement fails');
+  await wait(async () => (await requestUi(socket, { op: 'status', authority: result.context, requestId: result.receipt.requestId })).outcome === 'failed', 'bad replacement fails');
   assert.deepEqual(await editor.evaluate((node, old) => ({ same: node === old, focused: node === document.activeElement, start: node.selectionStart, end: node.selectionEnd, direction: node.selectionDirection }), original), { same: true, focused: true, start: 4, end: 13, direction: 'backward' });
   assert.equal(await route(page, 'Home').getAttribute('aria-pressed'), 'true');
 });
@@ -314,7 +315,7 @@ test('a locally validated frame survives supersession while its editor is compos
   assert.equal(await page.locator('.experience-content').getAttribute('data-openpane-experience'), next.digest);
   assert.deepEqual(await panes(page), ['conversations', 'conversation']);
   const socket = join(host.directory, 'ui.sock'), context = await requestUi(socket, { op: 'context' });
-  const pruned = await requestUi(socket, { op: 'prune', requestId: `${context.requestEpoch}:${randomUUID()}`, keep: 0 });
+  const pruned = await requestUi(socket, { op: 'prune', authority: context.context, requestId: `${context.requestEpoch}:${randomUUID()}`, keep: 0 });
   assert.ok(!pruned.removed.includes(next.digest), 'B remains visible while C waits for composition');
   assert.equal((await fetch(`${host.origin}/ui-assets/${next.digest}/style.css`)).status, 200);
   assert.deepEqual(await editor.evaluate((node, old) => ({ same: node === old, focused: node === document.activeElement, start: node.selectionStart, end: node.selectionEnd }), original), { same: true, focused: true, start: 2, end: 9 });

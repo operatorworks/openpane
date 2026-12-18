@@ -10,11 +10,13 @@ import { build } from 'esbuild';
 import { stopChild } from './process.mjs';
 import { fixture } from '../../application/browser-support.mjs';
 import { requestUi } from '../../../apps/host/build/tsc/ui-control.js';
-import { createExperienceBundle, sha256 } from '../../../apps/host/build/tsc/experience-bundle.js';
+import { sha256 } from '@openpane/shell';
+import { createExperienceBundle } from '@openpane/shell/experience';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url)), cleanups = [];
 const evidence = await mkdtemp(join(tmpdir(), 'openpane-native-home-'));
 let child, server, timeout, stderr = '', artifacts = {};
+const operationContexts = new Map();
 let result = { passed: false, error: 'Native Home probe did not finish' };
 const cleanupResults = [];
 try {
@@ -39,8 +41,9 @@ try {
           const experience = createExperienceBundle({ schemaVersion: 2, id: 'native-home-probe', label: 'WKWebView Home probe', theme: { mode: 'light', density: 'compact', light: {}, dark: {} },
             presentation: { home: { kind: 'stack', panes: value.panes }, transcript: 'lines', navigation: 'pages', chats: 'inline', chatWindow: { width: 640, height: 720, title: 'conversation', titlebar: 'native' } },
             stylesheet: 'style.css', assets: [{ name: 'style.css', mimeType: 'text/css', bytes: Buffer.byteLength(stylesheet), sha256: sha256(stylesheet) }] }, stylesheet, []);
-          result = await requestUi(socket, { op: 'apply', expectedRevision: context.revision, requestId: `${context.requestEpoch}:${randomUUID()}`, bundle: experience });
-        } else if (path === '/qa/status') result = await requestUi(socket, { op: 'status', requestId: value.requestId });
+          const requestId = `${context.requestEpoch}:${randomUUID()}`; operationContexts.set(requestId, context.context);
+          result = await requestUi(socket, { op: 'apply', authority: context.context, expectedRevision: context.revision, requestId, bundle: experience });
+        } else if (path === '/qa/status') result = await requestUi(socket, { op: 'status', authority: operationContexts.get(value.requestId), requestId: value.requestId });
         else if (path === '/qa/context') result = await requestUi(socket, { op: 'context' });
         else if (path === '/qa/commands') result = await host.entries();
         else if (path === '/qa/report') { result = {}; finish(value); }
@@ -61,7 +64,7 @@ try {
   child = spawn(join(app, 'Contents/MacOS/experience-probe'), [url], { stdio: ['ignore', 'ignore', 'pipe'] }); child.stderr.on('data', bytes => { stderr += bytes; });
   result = await Promise.race([reported, new Promise(resolve => { timeout = setTimeout(() => resolve({ passed: false, error: 'Native Home probe timed out' }), 90000); }), once(child, 'exit').then(([code, signal]) => ({ passed: false, error: `Native probe exited before reporting: ${code}/${signal}` }))]);
   artifacts = { componentScript: sha256(javascript), componentStyles: sha256(css), nativeExecutable: sha256(await readFile(join(app, 'Contents/MacOS/experience-probe'))),
-    uiControl: sha256(await readFile(join(root, 'apps/host/build/tsc/ui-control.js'))), bundleValidator: sha256(await readFile(join(root, 'apps/host/build/tsc/experience-bundle.js'))) };
+    uiControl: sha256(await readFile(join(root, 'apps/host/build/tsc/ui-control.js'))), bundleValidator: sha256(await readFile(join(root, 'packages/shell/dist/experience.js'))) };
 } catch (error) {
   result = { passed: false, error: String(error) };
 } finally {

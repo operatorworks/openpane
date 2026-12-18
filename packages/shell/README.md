@@ -69,3 +69,11 @@ archives outside the checkout, checks pure ES declarations and verifies signed
 code in Chromium with WebCrypto and Service Worker absent. Mac loader/runtime
 qualification and actual non-secure overlay delivery remain explicit release
 gates; see the source repository's O3a platform notes.
+
+The `/experience` entry owns canonical experience bundle creation/parsing,
+strict bounded PNG decoding, and scoped CSS transformation for browser and Node
+consumers. `scopeExperienceCss(css, digest, images, assetUrl)` takes an app-owned
+resolver for validated local asset names. It never grants authored CSS URL
+construction authority. `verifyPng(bytes)` validates chunk structure, CRCs,
+formats, bounded exact scanline output and consumed compressed input before
+fully decoding pixels. Filesystem source policy remains in the local host.

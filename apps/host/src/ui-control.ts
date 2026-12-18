@@ -1,12 +1,16 @@
+import { ShellInvalidInput, ShellRefusal, ShellSelectionConflict } from '@openpane/shell-server';
 import { createConnection, createServer } from 'node:net';
 import type { Socket } from 'node:net';
 import { chmodSync, lstatSync, unlinkSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { UiFrames, uiFrame, uiResponse } from './ui-frames.js';
 import { parseUiRequest, UiRefusal, UiTimeout } from './ui-protocol.js';
-import type { UiRequest } from './ui-protocol.js';
+import type { UiAuthorizedRequest } from './ui-protocol.js';
 
 export function uiFailure(error: unknown): { readonly ok: false; readonly code: string; readonly error: string } {
+  if (error instanceof ShellInvalidInput) return { ok: false, code: 'invalid-input', error: error.message.slice(0, 500) };
+  if (error instanceof ShellSelectionConflict) return { ok: false, code: 'stale-revision', error: error.message };
+  if (error instanceof ShellRefusal) return { ok: false, code: ({ denied: 'forbidden-scope', conflict: 'conflict', busy: 'unavailable', stale: 'expired', limit: 'capacity', not_found: 'not-found' } as const)[error.reason], error: error.message.slice(0, 500) };
   return error instanceof UiRefusal ? { ok: false, code: error.code, error: error.message.slice(0, 500) }
     : { ok: false, code: 'unavailable', error: 'UI operation failed. Restore UI storage or inspect host status before retrying.' };
 }
@@ -16,7 +20,7 @@ export function uiInput<T>(parse: () => T): T {
     throw new UiRefusal('invalid-input', error instanceof Error ? error.message.slice(0, 500) : 'Invalid UI input');
   }
 }
-export async function startUiControl(path: string, execute: (request: UiRequest) => Promise<unknown>): Promise<{ close(): Promise<void> }> {
+export async function startUiControl(path: string, execute: (request: UiAuthorizedRequest) => Promise<unknown>): Promise<{ close(): Promise<void> }> {
   try {
     const stat = lstatSync(path);
     if (!stat.isSocket() || stat.uid !== process.getuid?.()) throw new Error('Foreign UI socket path');

@@ -4,7 +4,8 @@ import { sourceText } from './executable.js';
 
 /** PostCSS accepts bad-string tokens that browsers terminate at a newline.
  * Check the original source, including selectors and unknown at-rules. */
-function validateStringTokens(text: string): void {
+function validateStringTokens(text: string): string {
+  let normalized = text;
   if (text.includes('\0')) throw new Error('Invalid shell CSS character');
   let quote = '', comment = false;
   for (let index = 0; index < text.length; index++) {
@@ -26,6 +27,9 @@ function validateStringTokens(text: string): void {
       const start = index;
       while (index + 1 < text.length && /[a-zA-Z0-9_\u0080-\uffff-]/.test(text[index + 1]!)) index++;
       if (!['url', 'src'].includes(text.slice(start, index + 1).toLowerCase()) || text[index + 1] !== '(') continue;
+      // The value parser special-cases lowercase url tokens. CSS function names
+      // are case insensitive; normalize only names outside strings/comments.
+      if (text.slice(start, index + 1).toLowerCase() === 'url') normalized = normalized.slice(0, start) + 'url' + normalized.slice(index + 1);
       // An unquoted CSS url-token includes apparent comment delimiters. Consume
       // the whole argument before the outer scanner can enter comment mode.
       index += 2;
@@ -42,13 +46,16 @@ function validateStringTokens(text: string): void {
         index++;
       } else {
         while (index < text.length && !/[\t\n\f\r )]/.test(text[index]!)) index++;
-        if (!/^[a-zA-Z0-9._/-]+$/.test(text.slice(argumentStart, index))) throw new Error('Invalid shell CSS URL');
+        // Token safety only; reference() below validates the resource grammar
+        // when a declaration or at-rule can actually fetch inventory bytes.
+        if (!/^[a-zA-Z0-9._/?#=-]+$/.test(text.slice(argumentStart, index))) throw new Error('Invalid shell CSS URL');
       }
       while (index < text.length && /[\t\n\f\r ]/.test(text[index]!)) index++;
       if (text[index] !== ')' || text.slice(argumentStart, index).includes('/*')) throw new Error('Invalid shell CSS URL');
     }
   }
   if (quote || comment) throw new Error('Unclosed shell CSS token');
+  return normalized;
 }
 
 /** Stylesheets may only fetch declared assets relative to their own directory.
@@ -56,9 +63,13 @@ function validateStringTokens(text: string): void {
  * by the verifier and the browser. */
 export function validateStylesheetAssets(bytes: Uint8Array, path: string, assets: ReadonlySet<string>): void {
   const reference = (value: string): void => {
-    if (!value || !/^[a-zA-Z0-9._/-]+$/.test(value) || value.startsWith('/')) throw new Error('Unsafe shell CSS reference');
+    // Query and fragment select the same declared bytes, never another inventory path.
+    const match = /^([a-zA-Z0-9._/-]+)(?:\?[a-zA-Z0-9._=-]+)?(?:#[a-zA-Z0-9._-]+)?$/.exec(value);
+    if (!match || value.startsWith('/')) throw new Error('Unsafe shell CSS reference');
+    const resourcePath = match[1]!;
+    if (['.', '..'].includes(resourcePath.split('/').at(-1)!)) throw new Error('Directory shell CSS reference');
     const parts = path.split('/').slice(0, -1);
-    for (const part of value.split('/')) {
+    for (const part of resourcePath.split('/')) {
       if (part === '..') {
         if (!parts.length) throw new Error('Shell CSS reference escapes root');
         parts.pop();
@@ -95,8 +106,8 @@ export function validateStylesheetAssets(bytes: Uint8Array, path: string, assets
     return parsed.nodes.filter(node => node.type !== 'space' && node.type !== 'comment');
   };
   const text = sourceText(bytes);
-  validateStringTokens(text);
-  const css = postcss.parse(text, { from: undefined });
+  const normalized = validateStringTokens(text);
+  const css = postcss.parse(normalized, { from: undefined });
   css.walkDecls(declaration => { values(declaration.value); });
   css.walkAtRules(rule => {
     if (rule.name.includes('\\') || rule.params.includes('\\')) throw new Error('Escaped shell CSS at-rule');

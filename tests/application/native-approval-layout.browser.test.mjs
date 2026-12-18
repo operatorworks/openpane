@@ -3,7 +3,8 @@ import test from 'node:test';
 import { build } from './browser-build.mjs';
 import { chromium } from 'playwright';
 import { join } from 'node:path';
-import { readExperienceDirectory, scopeExperienceCss } from '../../apps/host/build/tsc/experience-bundle.js';
+import { readExperienceDirectory } from '../../apps/host/build/tsc/experience-bundle.js';
+import { scopeExperienceCss } from '@openpane/shell/experience';
 import { root } from './browser-support.mjs';
 
 for (const viewport of [{ width: 640, height: 720 }, { width: 360, height: 480 }]) test(`native-sized ${viewport.width}×${viewport.height} approvals keep their complete prompt, actions, draft and recovery reachable`, { timeout: 30000 }, async t => {
@@ -38,7 +39,7 @@ for (const viewport of [{ width: 640, height: 720 }, { width: 360, height: 480 }
   const browser = await chromium.launch(); t.after(() => browser.close());
   const page = await browser.newPage({ viewport });
   const js = bundle.outputFiles.find(file => file.path.endsWith('.js')).text;
-  const css = bundle.outputFiles.find(file => file.path.endsWith('.css')).text + scopeExperienceCss(experience.stylesheet, experience.digest, new Set());
+  const css = bundle.outputFiles.find(file => file.path.endsWith('.css')).text + scopeExperienceCss(experience.stylesheet, experience.digest, new Set(), name => name);
   await page.route('http://localhost/**', route => {
     const path = new URL(route.request().url()).pathname;
     return route.fulfill({ contentType: path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html', body: path === '/approval.js' ? js : path === '/approval.css' ? css : '<!doctype html><link rel="stylesheet" href="/approval.css"><div id="root"></div><script src="/approval.js"></script>' });

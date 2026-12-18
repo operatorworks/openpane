@@ -1,9 +1,9 @@
-import { A2UI_IDENTIFIER_PATTERN, a2uiCommandId, a2uiLimits } from '@openpane/core/a2ui';
+import { a2uiCommandId } from '@openpane/core/a2ui';
 import { parseOutputList, parseOutputRead } from './output-service.js';
 import { parseOutputId } from '@openpane/core/output';
 import type { OutputId, OutputListing, OutputRead } from '@openpane/core/output';
 import type { OutputListValue, OutputReadValue } from './output-service.js';
-import { parseFrontendBinding, parseConversationPermissions, parseContinuationCarried, parseContinuationRefusal, parseConversationClosure, parseProviderObservationStatus, canonicalJson, copyJson, DEFAULT_MAX_COMMAND_BYTES, JSON_MAX_DEPTH, JSON_MAX_NODES, JsonLimitError, parseCommand, parseReceipt, parseScope, sameScope, CORE_CATALOG_PAGE, HOST_DEFAULT_PAGE_EVENTS, HOST_DEFAULT_PAGE_BYTES, HOST_DEFAULT_SNAPSHOT_BYTES, SERVICE_FAILURE_KINDS } from '@openpane/core';
+import { parseUiActionIdentity, parseFrontendBinding, parseConversationPermissions, parseContinuationCarried, parseContinuationRefusal, parseConversationClosure, parseProviderObservationStatus, canonicalJson, copyJson, DEFAULT_MAX_COMMAND_BYTES, JSON_MAX_DEPTH, JSON_MAX_NODES, JsonLimitError, parseCommand, parseReceipt, parseScope, sameScope, CORE_CATALOG_PAGE, HOST_DEFAULT_PAGE_EVENTS, HOST_DEFAULT_PAGE_BYTES, HOST_DEFAULT_SNAPSHOT_BYTES, SERVICE_FAILURE_KINDS } from '@openpane/core';
 import type { FrontendBinding, FrontendBindingRequest, FrontendEligibility, ConversationPermissions, ContinuationCarried, ContinuationRefusal, ConversationClosure, ProviderObservationStatus, ConversationScope, HostCompatibility, NativeRuntimeIdentity, ClientCommand, ConversationPort, FeedEnd, Json, Receipt, SubmitResult, ServiceFailureKind } from '@openpane/core';
 import { IMAGE_FAILURE_KINDS, parseImageInputCapability, parseImageAttachment, parseImageBase64, parseImageId, parseImageName, parseUploadId } from '@openpane/core/image';
 import type { ImageAttachment, ImageId, ImageInputCapability, UploadId } from '@openpane/core/image';
@@ -134,19 +134,9 @@ function actionRequestId(value: unknown): string {
   if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/.test(id)) throw new Error('Invalid display action request ID');
   return id;
 }
-export interface A2uiActionRequest {
-  readonly scope: ConversationScope;
-  readonly windowId: string;
-  readonly subscriptionId: string;
-  readonly surfaceId: string;
-  readonly componentId: string;
-  readonly revision: number;
-  readonly requestId: string;
-  readonly value?: string;
-}
-export type A2uiActionResult = SubmitResult
-  | { readonly kind: 'not-admitted' | 'in-flight'; readonly requestId: string }
-  | { readonly kind: 'prior'; readonly requestId: string; readonly result: SubmitResult };
+export type { A2uiActionRequest, A2uiActionResult } from '@openpane/core';
+import type { A2uiActionRequest, A2uiActionResult } from '@openpane/core';
+import { parseA2uiActionRequest } from '@openpane/core';
 export type ServiceRequest =
   | { readonly op: 'output-list'; readonly scope: ConversationScope }
   | { readonly op: 'output-read'; readonly scope: ConversationScope; readonly outputId: OutputId }
@@ -323,16 +313,8 @@ export function parseServiceRequest(value: unknown): ServiceRequest {
       return { op: 'continuation', scope: parseScope(input.scope), action: input.action };
     case 'create': exact(input, ['op', 'scope', 'agentId']); return { op: 'create', scope: parseScope(input.scope), agentId: identifier(input.agentId) };
     case 'a2ui-action': {
-      const hasValue = Object.hasOwn(input, 'value');
-      exact(input, ['op', 'scope', 'windowId', 'subscriptionId', 'surfaceId', 'componentId', 'revision', 'requestId', ...(hasValue ? ['value'] : [])]);
-      const revision = count(input.revision), surfaceId = identifier(input.surfaceId),
-        componentId = identifier(input.componentId), requestId = actionRequestId(input.requestId);
-      if (!revision || ![surfaceId, componentId].every(id => A2UI_IDENTIFIER_PATTERN.test(id))) throw new Error('Invalid display action identity');
-      const value = input.value;
-      if (hasValue && (typeof value !== 'string' || utf8Bytes(value) > a2uiLimits.text)) throw new Error('Invalid display action value');
-      return { op: input.op, scope: parseScope(input.scope), revision, requestId, componentId, surfaceId,
-        windowId: identifier(input.windowId, 200), subscriptionId: identifier(input.subscriptionId, 128),
-        ...(typeof value === 'string' ? { value } : {}) };
+      const { op: _op, ...action } = input;
+      return { op: 'a2ui-action', ...parseA2uiActionRequest(action) };
     }
     case 'submit': {
       exact(input, ['op', 'command']);
@@ -544,8 +526,12 @@ const valueParsers: { readonly [K in keyof ServiceValueMap]: (value: unknown, re
   'a2ui-action'(value, request) {
     const input = record(value);
     if (input.kind === 'not-admitted' || input.kind === 'in-flight') {
-      exact(input, ['kind', 'requestId']);
-      return { kind: input.kind, requestId: actionRequestId(input.requestId) };
+      if (input.kind === 'in-flight') { exact(input, ['kind', 'requestId']); return { kind: input.kind, requestId: actionRequestId(input.requestId) }; }
+      exact(input, ['kind', 'requestId', 'retryIdentity']);
+      const retryIdentity = parseUiActionIdentity(input.retryIdentity), requestId = actionRequestId(input.requestId);
+      if (retryIdentity.actionId !== requestId || !sameScope(retryIdentity.scope, request.scope) || retryIdentity.surfaceId !== request.surfaceId || retryIdentity.surfaceRevision !== request.revision ||
+        retryIdentity.installationId !== request.identity.installationId || retryIdentity.profileId !== request.identity.profileId || retryIdentity.recoveryEpoch !== request.identity.recoveryEpoch) throw new Error('Foreign display retry identity');
+      return { kind: input.kind, requestId, retryIdentity };
     }
     const prior = input.kind === 'prior';
     if (prior) exact(input, ['kind', 'requestId', 'result']);

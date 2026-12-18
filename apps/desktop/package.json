@@ -18,7 +18,7 @@
     "dev:web": "vite",
     "tauri:dev": "tauri dev",
     "tauri:bundle": "tauri build --bundles app",
-    "build:browser": "vite build --mode browser && node ../../scripts/artifact-manifest.mjs browser-development"
+    "build:browser": "node ../../scripts/build-reference-shell.mjs --build && node ../../scripts/artifact-manifest.mjs browser-development"
   },
   "dependencies": {
     "@tauri-apps/api": "2.12.4",

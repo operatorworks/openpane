@@ -1,3 +1,5 @@
+import { signedUiFixture } from '../support/signed-ui.mjs';
+const signing = signedUiFixture();
 import { publication } from '../a2ui/transport-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -7,9 +9,9 @@ import { ChildUiConnection, NativeMainUiRelay } from '@openpane/react/applicatio
 const scope = { hostId: 'host', conversationId: 'chat' };
 const context = { role: 'chat', hostId: 'host', profileId: 'profile', brokerInstance: 'broker', label: 'chat', documentIncarnation: 'child', viewId: 'view', scope };
 const native = { ...context, version: 1, liveRelay: true, reservation: { scope } };
-const state = display => ({ version: 1, change: 1, selection: { revision: 0, deliveryGeneration: 0, selected: { kind: 'builtin' }, previousHealthy: { kind: 'builtin' } }, bundle: null, envelope: null, transitions: [], fault: null, display });
-const page = (subscription, sequence) => ({ kind: 'page', page: { kind: 'snapshot', scope, subscriptionId: subscription.subscriptionId, from: subscription.cursor,
-  snapshotId: 'snapshot', highWater: sequence, publications: [], next: { kind: 'live', epoch: 1, sequence } } });
+const state = (display, generation = 0, revision = 0) => signing.snapshot({ version: 1, change: 1, selection: { revision, deliveryGeneration: generation, selected: { kind: 'builtin' }, previousHealthy: { kind: 'builtin' } }, bundle: null, envelope: null, transitions: [], fault: null, display });
+const page = (subscription, sequence) => ({ kind: 'page', page: { identity: { installationId: scope.hostId, profileId: 'profile', recoveryEpoch: 1 }, kind: 'snapshot', scope, subscriptionId: subscription.subscriptionId, from: subscription.cursor,
+  snapshotId: 'snapshot', highWater: sequence, publications: [], next: { identity: { installationId: scope.hostId, profileId: 'profile', recoveryEpoch: 1 }, kind: 'live', epoch: 1, sequence } } });
 async function wait(predicate) { for (let n = 0; n < 100; n++) { if (predicate()) return; await new Promise(resolve => setTimeout(resolve, 5)); } throw new Error('Native cache did not settle'); }
 
 async function nativePlacement(t, overrides = {}) {
@@ -41,11 +43,11 @@ test('main retries failed-placement reporting before settling an assigned native
   const placement = await nativePlacement(t, { label: 'child', transitionId: 'native', creationAgentId: 'agent' });
   const pending = await placement.pending(), digest = 'a'.repeat(64), transition = { envelope: { requestId: '1:request', deliveryGeneration: 2, selectionRevision: 1, digest }, slot: { transitionId: 'transition', target: { scope } } };
   const ui = Object.create(UiConnection.prototype); let attempts = 0, settled = null;
-  ui.getSnapshot = () => ({ state: { selection: { deliveryGeneration: 2, revision: 1 }, bundle: { digest }, transitions: [transition] }, localBuiltin: false, deliveryContext: windowContext('document'), confirmedGeneration: 2,
-    validatedVisual: { kind: 'delivery', context: windowContext('document'), generation: 2, revision: 1, digest } });
+  ui.getSnapshot = () => ({ state: { context: { revision: { recoveryEpoch: 1, shellArtifactHash: 'a'.repeat(64) } }, selection: { deliveryGeneration: 2, revision: 1 }, bundle: { digest }, transitions: [transition] }, localBuiltin: false, deliveryContext: windowContext('document'), confirmedGeneration: 2,
+    validatedVisual: { kind: 'delivery', recoveryEpoch: 1, shellArtifactHash: 'a'.repeat(64), context: windowContext('document'), generation: 2, revision: 1, digest } });
   ui.failPlacement = async () => { attempts++; if (attempts === 1) throw new Error('Lost failure acknowledgement'); };
   const runtime = Object.create(WindowRuntime.prototype);
-  Object.assign(runtime, { context: { role: 'main' }, coordinator: placement.coordinator, ui, policyDelivery: JSON.stringify([windowContext('document'), 2, 1, digest]), policyScope: scope, snapshot: {}, listeners: new Set(),
+  Object.assign(runtime, { context: { role: 'main' }, coordinator: placement.coordinator, ui, policyDelivery: JSON.stringify([windowContext('document'), 1, 'a'.repeat(64), 2, 1, digest]), policyScope: scope, snapshot: {}, listeners: new Set(),
     controller: { pendingPlacements: () => [pending], getSnapshot: () => ({ host: { kind: 'ready', metadata: { hostId: 'host' } }, lastPlacement: pending }), settlePlacement(expected, result) { assert.equal(expected, pending); settled = result; return true; } },
     port: { async request(command) { return command.kind === 'reservations' ? [] : { kind: 'opening', reservation: { scope, viewId: 'view', label: 'child', transitionId: 'native', creationAgentId: 'agent', phase: 'failed', bindingRevision: null, writerGeneration: null } }; } } });
   await assert.rejects(runtime.refreshRecovery(), /Lost failure acknowledgement/); assert.equal(settled, null);
@@ -58,11 +60,11 @@ test('a hidden child retires reports from superseded appearances', async () => {
   const relay = new NativeMainUiRelay({ async request(command) {
     commands.push(command);
     if (command.kind === 'drain-ui') return { children: [{ context, display: null, visible: false, presenceSequence: 1, placement: null }],
-      reports: [{ id: 'stale', context, report: { kind: 'rendered', deliveryGeneration: 0, selectionRevision: 0, digest: null, envelope: null, reason: null } }], localBuiltin: false };
+      reports: [{ id: 'stale', context, report: { authority: state(null).context, kind: 'rendered', deliveryGeneration: 0, selectionRevision: 0, digest: null, envelope: null, reason: null } }], localBuiltin: false };
     return { ok: true };
-  } });
-  const selected = state(null); selected.selection.deliveryGeneration = 1;
-  await relay.publish(selected, main, async () => ({ selection: selected.selection, children: [{ incarnation: 'child', envelope: null, display: null }] }));
+  } }, signing.verification);
+  const selected = state(null, 1);
+  await relay.publish(selected, main, async () => ({ context: selected.context, selection: selected.selection, children: [{ incarnation: 'child', envelope: null, display: null }] }));
   assert.deepEqual(commands.filter(command => command.kind === 'confirm-ui').flatMap(command => command.ids), ['stale']);
 });
 
@@ -71,14 +73,15 @@ test('overlapping child presence changes retry the latest subscription after a f
   let release, failed = false; const held = new Promise(resolve => { release = resolve; }), attempts = [];
   const child = new ChildUiConnection({ context: native, async request(command) {
     if (command.kind === 'read-ui') return { state: state(null), localBuiltin: false, recoveryFloor: null, context: null };
-    if (command.kind === 'presence') {
+    if (command.kind === 'presence' && command.display !== null) {
       attempts.push(command.display);
       if (attempts.length === 1) await held;
       else if (!failed) { failed = true; throw new Error('Latest update failed'); }
     }
     return { ok: true };
-  } });
+  } }, signing.verification);
   t.after(() => { release(); child.close(); globalThis.document = previous; });
+  child.refresh(); await wait(() => child.getSnapshot().state !== null); await new Promise(resolve => setImmediate(resolve)); attempts.length = 0;
   child.selectScope(scope); child.refreshDisplay();
   assert.equal(attempts.length, 1, 'presence updates are serialized');
   release(); await wait(() => failed);
@@ -94,14 +97,14 @@ test('a native child advances only its scoped cache cursor, reports presence and
   globalThis.fetch = () => { throw new Error('Children must not poll the host UI service'); };
   let child;
   t.after(() => { child?.close(); globalThis.document = originalDocument; globalThis.fetch = originalFetch; });
-  const requests = []; let cached = null, subscription = null, wake;
+  const requests = []; let cached = state(null), subscription = null, wake;
   const port = { context: native, async listen(_name, handler) { wake = handler; return () => {}; }, async request(command) {
     requests.push(command);
     if (command.kind === 'read-ui') return { state: cached, localBuiltin: false, recoveryFloor: null, context };
     if (command.kind === 'presence') subscription = command.display;
     return { ok: true };
   } };
-  child = new ChildUiConnection(port);
+  child = new ChildUiConnection(port, signing.verification);
   child.selectScope(scope); child.start(); await wait(() => subscription !== null && requests.some(request => request.kind === 'read-ui'));
   cached = state(page(subscription, 8)); wake(); await wait(() => subscription.cursor?.sequence === 8);
   assert.equal(child.getSnapshot().displayView.kind, 'ready');
@@ -116,20 +119,20 @@ test('a native child advances only its scoped cache cursor, reports presence and
 test('native appearance report failure preserves successfully delivered surfaces', async t => {
   const originalDocument = globalThis.document;
   globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
-  let subscription, cached = null, reportAttempts = 0;
+  let subscription, cached = state(null), reportAttempts = 0;
   const child = new ChildUiConnection({ context: native, async request(command) {
     if (command.kind === 'presence') subscription = command.display;
     if (command.kind === 'read-ui') return { state: cached, localBuiltin: false, recoveryFloor: null, context };
     if (command.kind === 'report-ui') { reportAttempts++; throw new Error('Appearance report refused'); }
     return { ok: true };
-  } });
+  } }, signing.verification);
   t.after(() => { child.close(); globalThis.document = originalDocument; });
   child.selectScope(scope);
   await wait(() => child.getSnapshot().deliveryContext !== null);
   const batch = page(subscription, 1);
   batch.page.publications.push(publication({ target: scope }));
   const envelope = { requestId: 'initial', deliveryGeneration: 0, selectionRevision: 0, digest: null };
-  cached = { ...state(batch), envelope };
+  cached = signing.snapshot({ ...state(batch), envelope });
   child.refresh();
   await wait(() => child.getSnapshot().displayView.kind === 'ready');
   await assert.rejects(child.failed(child.getSnapshot().state, 'Fixture appearance failure'), /Appearance report refused/);
@@ -137,7 +140,7 @@ test('native appearance report failure preserves successfully delivered surfaces
   await wait(() => reportAttempts === 2 && child.getSnapshot().diagnostic === 'Appearance report refused');
   assert.equal(child.getSnapshot().displayView.kind, 'ready');
   assert.deepEqual(child.getSnapshot().displayView.publications, batch.page.publications);
-  cached = { ...cached, envelope: { ...envelope, requestId: 'replacement' } };
+  cached = { ...cached, envelope: { ...cached.envelope, requestId: 'replacement' } };
   child.refresh();
   await wait(() => child.getSnapshot().state?.envelope?.requestId === 'replacement');
   assert.equal(reportAttempts, 2);
@@ -145,16 +148,16 @@ test('native appearance report failure preserves successfully delivered surfaces
 
 test('the native main relay forwards exact child subscriptions and refuses a cross-scope display cache', async () => {
   const main = { ...context, role: 'main', label: 'main', documentIncarnation: 'main' }; delete main.scope;
-  const subscription = { scope, subscriptionId: 'sub', cursor: null }, commands = [];
+  const subscription = { identity: { installationId: scope.hostId, profileId: 'profile', recoveryEpoch: 1 }, scope, subscriptionId: 'sub', cursor: null }, commands = [];
   const port = { async request(command) { commands.push(command); if (command.kind === 'drain-ui') return { children: [{ context, display: subscription, visible: true, presenceSequence: 1, placement: null }], reports: [], localBuiltin: false }; return { ok: true }; } };
-  const relay = new NativeMainUiRelay(port);
+  const relay = new NativeMainUiRelay(port, signing.verification);
   const response = page(subscription, 8);
   assert.equal(await relay.publish(state(null), main, async request => {
     assert.deepEqual(request.children[0].display, subscription);
-    return { selection: state(null).selection, children: [{ incarnation: 'child', envelope: null, display: response }] };
+    return { context: state(null).context, selection: state(null).selection, children: [{ incarnation: 'child', envelope: null, display: response }] };
   }), false);
   assert.deepEqual(commands.find(command => command.kind === 'publish-ui').children[0].display, response);
-  await assert.rejects(relay.publish(state(null), main, async () => ({ selection: state(null).selection, children: [{ incarnation: 'child', envelope: null, display: { ...response, page: { ...response.page, scope: { ...scope, conversationId: 'other' } } } }] })), /Foreign native display/);
+  await assert.rejects(relay.publish(state(null), main, async () => ({ context: state(null).context, selection: state(null).selection, children: [{ incarnation: 'child', envelope: null, display: { ...response, page: { ...response.page, scope: { ...scope, conversationId: 'other' } } } }] })), /Foreign native display/);
 });
 
 
@@ -183,7 +186,7 @@ test('a native child retries an unconfirmed card cursor when the cached page is 
   const originalDocument = globalThis.document;
   globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
   let child; t.after(() => { child?.close(); globalThis.document = originalDocument; });
-  let wake, cached = null, subscription = null, rejected = false; const attempts = [];
+  let wake, cached = state(null), subscription = null, rejected = false; const attempts = [];
   const port = { context: native, async listen(_name, handler) { wake = handler; return () => {}; }, async request(command) {
     if (command.kind === 'read-ui') return { state: cached, localBuiltin: false, recoveryFloor: null, context };
     if (command.kind === 'presence') {
@@ -193,8 +196,8 @@ test('a native child retries an unconfirmed card cursor when the cached page is 
     }
     return { ok: true };
   } };
-  child = new ChildUiConnection(port); child.selectScope(scope); child.start(); await wait(() => subscription !== null && wake && attempts.length >= 2);
-  const first = page(subscription, 8); first.page.next = { kind: 'snapshot', snapshotId: 'snapshot', highWater: 8, after: 1 };
+  child = new ChildUiConnection(port, signing.verification); child.selectScope(scope); child.start(); await wait(() => subscription !== null && wake && attempts.length >= 2);
+  const first = page(subscription, 8); first.page.next = { identity: { installationId: scope.hostId, profileId: 'profile', recoveryEpoch: 1 }, kind: 'snapshot', snapshotId: 'snapshot', highWater: 8, after: 1 };
   first.page.publications = [publication()];
   cached = state(first); wake(); await wait(() => rejected);
   assert.equal(subscription.cursor, null); wake(); await wait(() => subscription.cursor?.kind === 'snapshot');
@@ -203,7 +206,7 @@ test('a native child retries an unconfirmed card cursor when the cached page is 
 
 test('a malformed child report is retired without blocking a healthy sibling receipt', async () => {
   const main = { ...context, role: 'main', label: 'main', documentIncarnation: 'main' }; delete main.scope;
-  const commands = [], posted = [], valid = { kind: 'rendered', deliveryGeneration: 0, selectionRevision: 0, digest: null, envelope: null, reason: null };
+  const commands = [], posted = [], valid = { authority: state(null).context, kind: 'rendered', deliveryGeneration: 0, selectionRevision: 0, digest: null, envelope: null, reason: null };
   let reports = [{ id: 'bad', context, report: { ...valid, kind: 'failed', reason: '' } }, { id: 'good', context, report: valid }];
   const port = { async request(command) {
     commands.push(command);
@@ -211,7 +214,7 @@ test('a malformed child report is retired without blocking a healthy sibling rec
     if (command.kind === 'confirm-ui') reports = reports.filter(report => !command.ids.includes(report.id));
     return { ok: true };
   } };
-  const relay = new NativeMainUiRelay(port), post = async request => { posted.push(request); return request.op === 'relay' ? { selection: state(null).selection, children: [{ incarnation: 'child', envelope: null, display: null }] } : {}; };
+  const relay = new NativeMainUiRelay(port, signing.verification), post = async request => { posted.push(request); return request.op === 'relay' ? { context: state(null).context, selection: state(null).selection, children: [{ incarnation: 'child', envelope: null, display: null }] } : {}; };
   await relay.publish(state(null), main, post); await relay.publish(state(null), main, post);
   assert.deepEqual(reports, []); assert.equal(posted.filter(request => request.op === 'paint').length, 1);
   assert.deepEqual(commands.filter(command => command.kind === 'confirm-ui').flatMap(command => command.ids), ['bad', 'good']);
@@ -221,12 +224,12 @@ test('a visible child omitted by a relay byte budget requests another page even 
   const main = { ...context, role: 'main', label: 'main', documentIncarnation: 'main' }; delete main.scope;
   const children = Array.from({ length: 9 }, (_, index) => {
     const scoped = { ...scope, conversationId: `chat-${index}` }, child = { ...context, scope: scoped, label: `chat-${index}`, viewId: `view-${index}`, documentIncarnation: `child-${index}` };
-    return { context: child, visible: true, presenceSequence: index + 1, placement: null, display: { scope: scoped, subscriptionId: `sub-${index}`, cursor: { kind: 'live', epoch: 1, sequence: 0 } } };
+    return { context: child, visible: true, presenceSequence: index + 1, placement: null, display: { identity: { installationId: scope.hostId, profileId: 'profile', recoveryEpoch: 1 }, scope: scoped, subscriptionId: `sub-${index}`, cursor: { identity: { installationId: scope.hostId, profileId: 'profile', recoveryEpoch: 1 }, kind: 'live', epoch: 1, sequence: 0 } } };
   });
-  const relay = new NativeMainUiRelay({ async request(command) { return command.kind === 'drain-ui' ? { children, reports: [], localBuiltin: false } : { ok: true }; } });
+  const relay = new NativeMainUiRelay({ async request(command) { return command.kind === 'drain-ui' ? { children, reports: [], localBuiltin: false } : { ok: true }; } }, signing.verification);
   let pass = 0;
-  const post = async () => ({ selection: state(null).selection, children: children.map((child, index) => ({ incarnation: child.context.documentIncarnation, envelope: null,
-    display: pass === 0 && index === 8 ? null : { kind: 'page', page: { kind: 'changes', scope: child.display.scope, subscriptionId: child.display.subscriptionId, from: child.display.cursor, highWater: 0, changes: [], next: child.display.cursor } } })) });
+  const post = async () => ({ context: state(null).context, selection: state(null).selection, children: children.map((child, index) => ({ incarnation: child.context.documentIncarnation, envelope: null,
+    display: pass === 0 && index === 8 ? null : { kind: 'page', page: { identity: { installationId: scope.hostId, profileId: 'profile', recoveryEpoch: 1 }, kind: 'changes', scope: child.display.scope, subscriptionId: child.display.subscriptionId, from: child.display.cursor, highWater: 0, changes: [], next: child.display.cursor } } })) });
   assert.equal(await relay.publish(state(null), main, post), true); pass++;
   assert.equal(await relay.publish(state(null), main, post), false);
 });
@@ -334,16 +337,16 @@ for (const fails of [false, true]) test(`native close drains the latest draft be
 
 test('main does not publish mismatched child envelopes and omits its already-consumed display page', async () => {
   const main = { ...context, role: 'main', label: 'main', documentIncarnation: 'main' }; delete main.scope;
-  const commands = [], subscription = { scope, subscriptionId: 'sub', cursor: null };
+  const commands = [], subscription = { identity: { installationId: scope.hostId, profileId: 'profile', recoveryEpoch: 1 }, scope, subscriptionId: 'sub', cursor: null };
   const relay = new NativeMainUiRelay({ async request(command) {
     commands.push(command);
     if (command.kind === 'drain-ui') return { children: [{ context, display: subscription, visible: true, presenceSequence: 1, placement: null }], reports: [], localBuiltin: false };
     return { ok: true };
-  } });
-  const envelope = { requestId: '1:changed', deliveryGeneration: 1, selectionRevision: 1, digest: 'a'.repeat(64) };
-  assert.equal(await relay.publish(state(page(subscription, 1)), main, async () => ({ selection: state(null).selection, children: [{ incarnation: 'child', envelope, display: page(subscription, 1) }] })), true);
+  } }, signing.verification);
+  const envelope = { identity: { installationId: 'host', profileId: 'profile', recoveryEpoch: 1, sequence: 1, deliveryGeneration: 1, shellArtifactHash: 'a'.repeat(64), experienceHash: 'a'.repeat(64) }, requestId: '1:changed', deliveryGeneration: 1, selectionRevision: 1, digest: 'a'.repeat(64) };
+  assert.equal(await relay.publish(state(page(subscription, 1)), main, async () => ({ context: state(null).context, selection: state(null).selection, children: [{ incarnation: 'child', envelope, display: page(subscription, 1) }] })), true);
   assert.equal(commands.some(command => command.kind === 'publish-ui'), false);
-  await relay.publish(state(page(subscription, 1)), main, async () => ({ selection: state(null).selection, children: [{ incarnation: 'child', envelope: null, display: page(subscription, 1) }] }));
+  await relay.publish(state(page(subscription, 1)), main, async () => ({ context: state(null).context, selection: state(null).selection, children: [{ incarnation: 'child', envelope: null, display: page(subscription, 1) }] }));
   const published = commands.find(command => command.kind === 'publish-ui');
   assert.equal(published.snapshot.display, null); assert.deepEqual(published.children[0].display, page(subscription, 1));
 });
@@ -385,11 +388,11 @@ test('a delayed child report cannot replace confirmation of a newer delivery', a
     if (command.kind === 'read-ui') return { state: cached, localBuiltin: false, recoveryFloor: null, context };
     if (command.kind === 'report-ui' && reports++ === 0) { entered(); await held; }
     return { ok: true };
-  } });
+  } }, signing.verification);
   t.after(() => { release(); child.close(); globalThis.document = previous; });
   child.refresh(); await wait(() => child.getSnapshot().state !== null);
   const old = child.rendered(child.getSnapshot().state); await reporting;
-  cached = { ...state(null), selection: { ...state(null).selection, revision: 1, deliveryGeneration: 1 } };
+  cached = state(null, 1, 1);
   child.refresh(); await wait(() => child.getSnapshot().state?.selection.deliveryGeneration === 1);
   await child.rendered(child.getSnapshot().state); assert.equal(child.getSnapshot().confirmedGeneration, 1);
   release(); await old; assert.equal(child.getSnapshot().confirmedGeneration, 1);
@@ -397,20 +400,19 @@ test('a delayed child report cannot replace confirmation of a newer delivery', a
 
 
 test('a relay response binds even a late child without an envelope to the host-staged appearance', async t => {
-  const { UiStore } = await import('../../apps/host/build/tsc/ui-store.js');
+  const { uiServiceFixture } = await import('../support/ui-service.mjs');
   const { experienceBundle } = await import('./experience-test-support.mjs');
-  const { mkdtemp, rm } = await import('node:fs/promises'), { join } = await import('node:path'), { randomUUID } = await import('node:crypto');
-  const directory = await mkdtemp('/tmp/native-appearance-race-'), store = new UiStore(join(directory, 'ui.sqlite'), 'host');
-  t.after(async () => { store.close(); await rm(directory, { recursive: true, force: true }); });
-  const meta = store.context(), main = { ...context, role: 'main', label: 'main', documentIncarnation: 'main', profileId: meta.profileId }; delete main.scope;
+  const { randomUUID } = await import('node:crypto');
+  const f = await uiServiceFixture(t), store = f.facade;
+  const meta = await store.context(), main = { ...context, role: 'main', label: 'main', documentIncarnation: 'main', profileId: meta.profileId }; delete main.scope;
   const child = { ...context, profileId: meta.profileId }, commands = []; let sequence = 0;
-  const read = presenceSequence => store.execute({ op: 'state', context: main, visible: true, presenceSequence, after: null, waitMs: 0 });
-  const apply = (bundle, expectedRevision) => store.execute({ op: 'apply', requestId: `${meta.requestEpoch}:${randomUUID()}`, expectedRevision, bundle });
+  const read = async presenceSequence => store.execute({ op: 'state', authority: (await store.context()).context, context: main, visible: true, nativePlacement: true, presenceSequence, afterContext: null, wakeToken: null, waitMs: 0 });
+  const apply = async (bundle, expectedRevision) => store.execute({ op: 'apply', authority: (await store.context()).context, requestId: `${meta.requestEpoch}:${randomUUID()}`, expectedRevision, bundle });
   await read(1); await apply(experienceBundle({ id: 'old-relay' }), 0); const old = await read(2);
   const latest = experienceBundle({ id: 'new-relay' }); await apply(latest, 1);
   const relay = new NativeMainUiRelay({ async request(command) {
     commands.push(command); return command.kind === 'drain-ui' ? { children: [{ context: child, display: null, visible: true, presenceSequence: ++sequence, placement: null }], reports: [], localBuiltin: false } : {};
-  } });
+  } }, async () => f.verify);
   assert.equal(await relay.publish(old, main, request => store.execute(request)), true);
   assert.equal(commands.filter(command => command.kind === 'publish-ui').length, 0, 'B must not be delivered when host pinned C');
   const current = await read(3); await relay.publish(current, main, request => store.execute(request));

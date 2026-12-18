@@ -739,8 +739,8 @@ test('native placement policy waits until the appearance generation has painted'
   const page = await fixture(t), result = await page.evaluate(async () => {
     const runtime = new globalThis.WindowRuntime({ version: 1, role: 'main', label: 'main', brokerInstance: 'broker', documentIncarnation: 'main', viewId: 'catalog', liveRelay: true, reservation: null });
     let confirmedGeneration = null, localBuiltin = false, builtinPainted = false;
-    const state = { selection: { deliveryGeneration: 2, revision: 4 }, transitions: [], bundle: { digest: 'a'.repeat(64), manifest: { presentation: { navigation: 'rail', chats: 'separate', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } } } } };
-    runtime.ui.getSnapshot = () => ({ state, localBuiltin, deliveryContext: globalThis.windowContext('document'), validatedVisual: builtinPainted ? { kind: 'local-builtin' } : confirmedGeneration === null ? { kind: 'none' } : { kind: 'delivery', context: globalThis.windowContext('document'), generation: confirmedGeneration, revision: 4, digest: 'a'.repeat(64) }, confirmedGeneration });
+    const state = { context: { revision: { recoveryEpoch: 1, shellArtifactHash: 'a'.repeat(64) } }, selection: { deliveryGeneration: 2, revision: 4 }, transitions: [], bundle: { digest: 'a'.repeat(64), manifest: { presentation: { navigation: 'rail', chats: 'separate', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } } } } };
+    runtime.ui.getSnapshot = () => ({ state, localBuiltin, deliveryContext: globalThis.windowContext('document'), validatedVisual: builtinPainted ? { kind: 'local-builtin' } : confirmedGeneration === null ? { kind: 'none' } : { kind: 'delivery', recoveryEpoch: 1, shellArtifactHash: 'a'.repeat(64), context: globalThis.windowContext('document'), generation: confirmedGeneration, revision: 4, digest: 'a'.repeat(64) }, confirmedGeneration });
     runtime.recoveryWake = async () => {}; runtime.drive = async () => {};
     runtime.controller.getSnapshot = () => ({ host: { kind: 'ready', metadata: { hostId: 'host' } }, active: null });
     runtime.uiChanged(); const staging = runtime.getSnapshot().catalogOnly;
@@ -885,8 +885,8 @@ test('an older automatic handoff cannot reserve or fail a newer unpainted delive
   const page = await fixture(t), result = await page.evaluate(async () => {
     const runtime = new globalThis.WindowRuntime({ version: 1, role: 'main', label: 'main', brokerInstance: 'broker', documentIncarnation: 'main', viewId: 'catalog', liveRelay: true, reservation: null });
     const scope = { hostId: 'host', conversationId: 'one' }, reserved = [], failed = [];
-    const delivery = generation => ({ selection: { deliveryGeneration: generation, revision: generation }, bundle: { digest: String(generation).repeat(64), manifest: { presentation: { chats: 'separate' } } }, transitions: [{ envelope: { requestId: `${generation}:test`, deliveryGeneration: generation }, slot: { transitionId: `t${generation}`, target: null } }] });
-    let state = delivery(2), validated = { kind: 'delivery', context: globalThis.windowContext('main'), generation: 2, revision: 2, digest: '2'.repeat(64) };
+    const delivery = generation => ({ context: { revision: { recoveryEpoch: 1, shellArtifactHash: 'a'.repeat(64) } }, selection: { deliveryGeneration: generation, revision: generation }, bundle: { digest: String(generation).repeat(64), manifest: { presentation: { chats: 'separate' } } }, transitions: [{ envelope: { requestId: `${generation}:test`, deliveryGeneration: generation }, slot: { transitionId: `t${generation}`, target: null } }] });
+    let state = delivery(2), validated = { kind: 'delivery', recoveryEpoch: 1, shellArtifactHash: 'a'.repeat(64), context: globalThis.windowContext('main'), generation: 2, revision: 2, digest: '2'.repeat(64) };
     runtime.ui.getSnapshot = () => ({ state, validatedVisual: validated, deliveryContext: globalThis.windowContext('main'), confirmedGeneration: 2, localBuiltin: false });
     runtime.ui.reservePlacement = async transition => { reserved.push(transition.envelope.deliveryGeneration); };
     runtime.ui.failPlacement = async transition => { failed.push(transition.envelope.deliveryGeneration); };

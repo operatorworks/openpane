@@ -4,8 +4,8 @@ import { createTheme, palettes, type Appearance, type ThemeColors } from '@openp
 import { ThemeProvider, useTheme } from '../theme.js';
 import { toCssVariables } from '../primitives/desktop.js';
 import type { CapabilityResult } from '@openpane/shell';
-import type { ConversationScope, DisplayPublication } from '@openpane/core';
-import { sameScope, canRetryObservation } from '@openpane/core';
+import type { ConversationScope, DisplayPublication, UiActionIdentity } from '@openpane/core';
+import { canonicalJson, sameScope, canRetryObservation } from '@openpane/core';
 import type { ConversationClosure, ObservationStopReason } from '@openpane/core';
 import { useEffect, useRef, useState, useId, type DragEvent, type ReactNode } from 'react';
 import { useConversation } from '../store/react.js';
@@ -134,11 +134,24 @@ function ConversationViewContent({ composerId: suppliedComposerId, contentPalett
   const concluded = observationStatus?.kind === 'concluded';
   const available = active.agent.availability.kind === 'ready';
   const connected = enabled && available && view.connection.kind === 'connected';
+  const actionIdentities = useRef(new Map<string, UiActionIdentity>());
   const displayWindowId = display.documentIncarnation;
   const dispatchSurfaceAction: DispatchSurfaceAction | undefined = connected && actions.capabilities.displayAction.kind === 'available'
     ? session ? session.action.kind === 'available' ? session.action.value : undefined
-      : !displaySession && displayWindowId && displaySubscription
-        ? action => actions.a2uiAction({ ...action, windowId: displayWindowId, subscriptionId: displaySubscription }) : undefined
+      : !displaySession && displayWindowId && displaySubscription && display.authority
+        ? action => {
+          const key = canonicalJson([active.scope, action.surfaceId, action.componentId]);
+          let identity = actionIdentities.current.get(key);
+          if (identity?.actionId !== action.requestId) {
+            identity = { installationId: display.authority!.installationId, profileId: display.authority!.profileId, recoveryEpoch: display.authority!.recoveryEpoch,
+              operationId: `${display.authority!.requestEpoch}:${action.requestId}`, scope: active.scope, surfaceId: action.surfaceId, surfaceRevision: action.revision, actionId: action.requestId };
+            actionIdentities.current.set(key, identity);
+          }
+          return actions.a2uiAction({ ...action, identity, windowId: displayWindowId, subscriptionId: displaySubscription }).then(result => {
+            if (result.kind === 'not-admitted') actionIdentities.current.set(key, result.retryIdentity);
+            return result;
+          });
+        } : undefined
     : undefined;
   const live = presentation.live;
   const run = live ? view.document.domain.currentRun : null;

@@ -1,5 +1,8 @@
 import { parse } from 'acorn';
 
+const validationCacheBytes = 8 * 1024 * 1024;
+let lastValidated: Uint8Array | undefined;
+
 /** Strict portable UTF-8 decoding: malformed shell bytes are never repaired. */
 export function sourceText(bytes: Uint8Array): string {
   const characters: string[] = [];
@@ -22,7 +25,11 @@ export function sourceText(bytes: Uint8Array): string {
 /** Bundled modules cannot import another module or start a worker. This is a
  * format/build constraint for reviewed full-trust code, not a JS sandbox. */
 export function validateClosedExecutable(bytes: Uint8Array): void {
-  const program = parse(sourceText(bytes), { ecmaVersion: 2023, sourceType: 'module' });
+  // Host startup checks the fixed executable repeatedly. Retain only an owned
+  // snapshot of successful validation; caller identity cannot establish trust.
+  const snapshot = new Uint8Array(bytes), cached = lastValidated;
+  if (cached && cached.length === snapshot.length && snapshot.every((byte, index) => byte === cached[index])) return;
+  const program = parse(sourceText(snapshot), { ecmaVersion: 2023, sourceType: 'module' });
   const workerNames = new Set(['Worker', 'SharedWorker', 'importScripts', 'serviceWorker', 'paintWorklet', 'audioWorklet', 'layoutWorklet', 'animationWorklet']);
   const pending: unknown[] = [program];
   while (pending.length) {
@@ -37,4 +44,5 @@ export function validateClosedExecutable(bytes: Uint8Array): void {
     if (node.type === 'Identifier' && workerNames.has(node.name as string) || property?.type === 'Literal' && workerNames.has(property.value as string)) throw new Error('Shell workers are unsupported');
     for (const field of Object.values(node)) if (typeof field === 'object') pending.push(field);
   }
+  lastValidated = snapshot.length <= validationCacheBytes ? snapshot : undefined;
 }

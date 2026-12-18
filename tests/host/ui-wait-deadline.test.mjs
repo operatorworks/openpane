@@ -1,3 +1,4 @@
+import { signedUiFixture } from '../support/signed-ui.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
@@ -8,6 +9,7 @@ import { join } from 'node:path';
 import { UiFrames } from '../../apps/host/build/tsc/ui-frames.js';
 import * as protocol from '../../apps/host/build/tsc/ui-protocol.js';
 
+const authority = signedUiFixture().snapshot({ selection: { revision: 0, deliveryGeneration: 0, selected: { kind: 'builtin' } } }).context;
 const cli = new URL('../../apps/host/build/tsc/ui-cli.js', import.meta.url).href;
 const protocolModule = new URL('../../apps/host/build/tsc/ui-protocol.js', import.meta.url).href;
 function scenario(mode) {
@@ -48,7 +50,7 @@ function scenario(mode) {
     const realTimer = globalThis.setTimeout, write = process.stdout.write; let output = '', error = null;
     globalThis.setTimeout = (callback, milliseconds, ...args) => { timers.push(milliseconds); return realTimer(callback, milliseconds, ...args); };
     process.stdout.write = value => { output += String(value); return true; };
-    try { await runUiCli(['--data-dir', directory, 'wait', '--request-id', '1:fraction', '--wait-ms', String(limit)]); }
+    try { await runUiCli(['--data-dir', directory, 'wait', '--request-id', '1:fraction', '--wait-ms', String(limit), '--ui-context-json', ${JSON.stringify(JSON.stringify(authority))}]); }
     catch (cause) { error = { code: cause.code ?? null, message: cause.message, timeout: typeof protocol.UiTimeout === 'function' && cause instanceof protocol.UiTimeout }; }
     finally {
       process.stdout.write = write; globalThis.setTimeout = realTimer; fs.lstatSync = originalStat; syncBuiltinESMExports();

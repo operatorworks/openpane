@@ -8,8 +8,8 @@ import { EventEncoder } from '@ag-ui/encoder';
 import { publication as fixture, scope } from '../a2ui/transport-fixture.mjs';
 
 const publication = sequence => fixture({ sequence, surfaceId: 'surface-' + sequence });
-const live = sequence => ({ kind: 'live', epoch: 1, sequence });
-const identity = { scope, subscriptionId: 'document-subscription', from: null };
+const live = sequence => ({ identity: { installationId: scope.hostId, profileId: 'profile', recoveryEpoch: 1 }, kind: 'live', epoch: 1, sequence });
+const identity = { identity: { installationId: scope.hostId, profileId: 'profile', recoveryEpoch: 1 }, scope, subscriptionId: 'document-subscription', from: null };
 
 test('display publications are scoped A2UI activity snapshots with explicit scope and host sequence', () => {
   assert.deepEqual(parseDisplayPublication(publication(1)), publication(1));
@@ -18,8 +18,8 @@ test('display publications are scoped A2UI activity snapshots with explicit scop
   }
 });
 test('display subscriptions and snapshot continuations carry their own scope and generation', () => {
-  assert.deepEqual(parseDisplaySubscription({ scope, subscriptionId: 'one', cursor: null }), { scope, subscriptionId: 'one', cursor: null });
-  const first = { ...identity, kind: 'snapshot', snapshotId: 'snapshot', highWater: 10, publications: [publication(2)], next: { kind: 'snapshot', snapshotId: 'snapshot', highWater: 10, after: 2 } };
+  assert.deepEqual(parseDisplaySubscription({ identity: { installationId: scope.hostId, profileId: 'profile', recoveryEpoch: 1 }, scope, subscriptionId: 'one', cursor: null }), { identity: { installationId: scope.hostId, profileId: 'profile', recoveryEpoch: 1 }, scope, subscriptionId: 'one', cursor: null });
+  const first = { ...identity, kind: 'snapshot', snapshotId: 'snapshot', highWater: 10, publications: [publication(2)], next: { identity: { installationId: scope.hostId, profileId: 'profile', recoveryEpoch: 1 }, kind: 'snapshot', snapshotId: 'snapshot', highWater: 10, after: 2 } };
   assert.deepEqual(parseDisplayPage(first), first);
   const last = { ...first, from: first.next, publications: [publication(4)], next: live(10) };
   assert.deepEqual(parseDisplayPage(last), last);

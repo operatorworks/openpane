@@ -1,14 +1,17 @@
+import { uiFailure } from '../../apps/host/build/tsc/ui-control.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { UiStore } from '../../apps/host/build/tsc/ui-store.js';
+import { openFixtureUiService, fixtureUiVerification } from '../support/ui-service.mjs';
+import { signedUiFixture } from '../support/signed-ui.mjs';
+const signing = signedUiFixture();
 import { parseUiRequest } from '../../apps/host/build/tsc/ui-protocol.js';
 import { UiConnection } from './reference-ports.mjs';
 import { ChildUiConnection } from '@openpane/react/application/native-ui-relay';
 
-const state = { version: 1, change: 1, selection: { revision: 0, deliveryGeneration: 0, selected: { kind: 'builtin' }, previousHealthy: { kind: 'builtin' } }, bundle: null, envelope: null, transitions: [], fault: null, display: null };
+const state = signing.snapshot({ version: 1, change: 1, selection: { revision: 0, deliveryGeneration: 0, selected: { kind: 'builtin' }, previousHealthy: { kind: 'builtin' } }, bundle: null, envelope: null, transitions: [], fault: null, display: null });
 const scope = { hostId: 'host', conversationId: 'chat' };
 const context = { role: 'chat', hostId: 'host', profileId: 'profile', brokerInstance: 'broker', label: 'chat', documentIncarnation: 'child', viewId: 'view', scope };
 for (const seat of ['main', 'child']) test(`${seat} invalidates a rejected appearance and fences its delayed paint confirmation`, { timeout: 5000 }, async t => {
@@ -16,7 +19,7 @@ for (const seat of ['main', 'child']) test(`${seat} invalidates a rejected appea
   let release, entered, reports = 0;
   const held = new Promise(resolve => { release = resolve; }), reporting = new Promise(resolve => { entered = resolve; });
   const report = async () => { if (reports++ === 0) { entered(); await held; } return {}; };
-  const ui = seat === 'main' ? new UiConnection() : new ChildUiConnection({ context, request: report });
+  const ui = seat === 'main' ? new UiConnection(undefined, undefined, undefined, undefined, undefined, fixtureUiVerification) : new ChildUiConnection({ context, request: report }, signing.verification);
   if (seat === 'main') { ui.window = { ...context, role: 'main', label: 'main' }; ui.post = report; }
   ui.snapshot = { ...ui.getSnapshot(), state, localBuiltin: false, deliveryContext: 'document' };
   t.after(() => { release(); ui.close(); globalThis.document = previous; });
@@ -28,13 +31,13 @@ for (const seat of ['main', 'child']) test(`${seat} invalidates a rejected appea
   assert.equal(ui.getSnapshot().confirmedGeneration, null);
   await ui.rendered(state);
   assert.equal(ui.getSnapshot().validatedVisual.kind, 'delivery');
-  assert.equal(ui.getSnapshot().confirmedGeneration, 0);
+  assert.equal(ui.getSnapshot().confirmedGeneration, state.selection.deliveryGeneration);
   assert.equal(reports, seat === 'child' ? 3 : 2);
 });
 
 test('main confirms a lost paint reply when polling returns a fresh object for the same delivery', { timeout: 5000 }, async t => {
   const previous = { document: globalThis.document, fetch: globalThis.fetch, storage: globalThis.localStorage };
-  const directory = await mkdtemp(join(tmpdir(), 'lost-ui-paint-')), store = new UiStore(join(directory, 'ui.sqlite'), 'host'), saved = new Map();
+  const directory = await mkdtemp(join(tmpdir(), 'lost-ui-paint-')), store = await openFixtureUiService(join(directory, 'ui.sqlite'), 'host'), saved = new Map();
   globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
   globalThis.localStorage = { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value), removeItem: key => saved.delete(key) };
   let reports = 0, reads = 0, nextRead, secondRead, release;
@@ -53,20 +56,20 @@ test('main confirms a lost paint reply when polling returns a fresh object for t
     if (request.op === 'paint' && reports++ === 0) throw new Error('First paint reply lost');
     return Response.json({ ok: true, value });
   };
-  const ui = new UiConnection();
-  t.after(async () => { release(); ui.close(); globalThis.document = previous.document; globalThis.fetch = previous.fetch; globalThis.localStorage = previous.storage; store.close(); await rm(directory, { recursive: true, force: true }); });
+  const ui = new UiConnection(undefined, undefined, undefined, undefined, undefined, fixtureUiVerification);
+  t.after(async () => { release(); ui.close(); globalThis.document = previous.document; globalThis.fetch = previous.fetch; globalThis.localStorage = previous.storage; await store.close(); await rm(directory, { recursive: true, force: true }); });
   ui.start(); await pollingSecond;
   const painted = ui.getSnapshot().state; assert.ok(painted);
   await assert.rejects(ui.rendered(painted), /First paint reply lost/);
   assert.equal(ui.getSnapshot().confirmedGeneration, null);
   release(); await pollingAgain;
-  assert.notEqual(ui.getSnapshot().state, painted); assert.equal(reports, 2); assert.equal(ui.getSnapshot().confirmedGeneration, 0);
+  assert.notEqual(ui.getSnapshot().state, painted); assert.equal(reports, 2); assert.equal(ui.getSnapshot().confirmedGeneration, painted.selection.deliveryGeneration);
 });
 
 
 for (const delayedFailure of [false, true]) test(`main sends no rendered ACK after rejection while paint is pending (failure delayed ${delayedFailure})`, { timeout: 5000 }, async t => {
   const previous = globalThis.document; globalThis.document = new EventTarget();
-  const ui = new UiConnection(), acknowledgements = [];
+  const ui = new UiConnection(undefined, undefined, undefined, undefined, undefined, fixtureUiVerification), acknowledgements = [];
   let releasePaint, paintEntered, releaseFailure, failureEntered;
   const paintHold = new Promise(resolve => { releasePaint = resolve; }), painted = new Promise(resolve => { paintEntered = resolve; });
   const failureHold = new Promise(resolve => { releaseFailure = resolve; }), failed = new Promise(resolve => { failureEntered = resolve; });
@@ -92,7 +95,7 @@ for (const delayedFailure of [false, true]) test(`main sends no rendered ACK aft
 
 test('local builtin recovery fences an earlier custom paint before its acknowledgement', { timeout: 5000 }, async t => {
   const previous = globalThis.document; globalThis.document = new EventTarget();
-  const ui = new UiConnection();
+  const ui = new UiConnection(undefined, undefined, undefined, undefined, undefined, fixtureUiVerification);
   let releasePaint, releaseRecovery, entered;
   const paint = new Promise(resolve => { releasePaint = resolve; });
   const recovery = new Promise(resolve => { releaseRecovery = resolve; });
@@ -120,7 +123,7 @@ test('local builtin recovery fences an earlier custom paint before its acknowled
 
 for (const localBuiltin of [false, true]) test(`offline restore retains the validated builtin frame (override ${localBuiltin})`, async t => {
   const previous = globalThis.document; globalThis.document = new EventTarget();
-  const ui = new UiConnection(); ui.recovery = null;
+  const ui = new UiConnection(undefined, undefined, undefined, undefined, undefined, fixtureUiVerification); ui.recovery = null;
   ui.window = { ...context, role: 'main', label: 'main' };
   ui.snapshot = { ...ui.getSnapshot(), state, localBuiltin, validatedVisual: { kind: 'local-builtin' }, deliveryContext: 'document' };
   ui.post = async () => { throw new Error('Host unavailable'); };
@@ -134,7 +137,7 @@ for (const localBuiltin of [false, true]) test(`offline restore retains the vali
 const untilChild = async predicate => { for (let n = 0; n < 200 && !predicate(); n++) await new Promise(resolve => setImmediate(resolve)); assert.ok(predicate(), 'child boundary checkpoint'); };
 function childReportingFixture(t, { snapshot = state, builtin = false, report = async () => ({}), restore = async () => ({}), presence = async () => ({}) } = {}) {
   const previous = globalThis.document; globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
-  let currentContext = context, currentState = snapshot, localBuiltin = builtin, recoveryFloor = null;
+  let currentContext = context, currentState = signing.snapshot(snapshot), localBuiltin = builtin, recoveryFloor = null;
   const reports = [];
   const ui = new ChildUiConnection({ context: { ...context, reservation: { scope } }, async request(command) {
     if (command.kind === 'presence') return presence();
@@ -142,9 +145,9 @@ function childReportingFixture(t, { snapshot = state, builtin = false, report = 
     if (command.kind === 'report-ui') { reports.push({ context: currentContext, report: command.report }); return report(command.report); }
     if (command.kind === 'restore-builtin') { const result = await restore(); localBuiltin = true; return result; }
     throw new Error(command.kind);
-  } });
+  } }, signing.verification);
   t.after(() => { ui.close(); globalThis.document = previous; });
-  return { ui, reports, cache(nextState, builtin, floor = null) { currentState = nextState; localBuiltin = builtin; recoveryFloor = floor; }, async read(nextContext = currentContext) { currentContext = nextContext; ui.refresh(); await untilChild(() => JSON.parse(ui.getSnapshot().deliveryContext ?? 'null')?.profileId === nextContext.profileId && ui.getSnapshot().state !== null); await new Promise(resolve => setImmediate(resolve)); } };
+  return { ui, reports, cache(nextState, builtin, floor = null) { currentState = signing.snapshot(nextState); localBuiltin = builtin; recoveryFloor = floor === null ? null : { recoveryEpoch: currentState.context.revision.recoveryEpoch, deliveryGeneration: floor }; }, async read(nextContext = currentContext) { currentContext = nextContext; ui.refresh(); await untilChild(() => JSON.parse(ui.getSnapshot().deliveryContext ?? 'null')?.profileId === nextContext.profileId && ui.getSnapshot().state !== null); await new Promise(resolve => setImmediate(resolve)); } };
 }
 test('child local builtin paint retains its mode across cache refresh', { timeout: 5000 }, async t => {
   const f = childReportingFixture(t, { builtin: true }); await f.read(); await f.ui.rendered(f.ui.getSnapshot().state, true);
@@ -179,11 +182,11 @@ test('child publishes a new delivery without an old validation even when presenc
   const previous = globalThis.document; globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
   let current = state, failPresence = false, reads = 0;
   const ui = new ChildUiConnection({ context: { ...context, reservation: { scope } }, async request(command) {
-    if (command.kind === 'read-ui') { reads++; return { state: current, localBuiltin: false, recoveryFloor: null, context }; }
+    if (command.kind === 'read-ui') { reads++; return { state: signing.snapshot(current), localBuiltin: false, recoveryFloor: null, context }; }
     if (command.kind === 'presence') { if (failPresence) throw new Error('Presence unavailable'); return {}; }
     if (command.kind === 'report-ui') return {};
     throw new Error(command.kind);
-  } }); t.after(() => { ui.close(); globalThis.document = previous; });
+  } }, signing.verification); t.after(() => { ui.close(); globalThis.document = previous; });
   ui.refresh(); await untilChild(() => ui.getSnapshot().state); await ui.rendered(ui.getSnapshot().state);
   const snapshots = []; ui.subscribe(() => snapshots.push(ui.getSnapshot()));
   current = { ...state, change: 2, selection: { ...state.selection, revision: 2, deliveryGeneration: 2 } }; failPresence = true; ui.selectScope(scope); ui.refresh();
@@ -249,7 +252,7 @@ test('a newer externally saved builtin retires a failed child Restore', async t 
 for (const seat of ['main', 'child']) test(`${seat} invalidates an installed appearance after its completed receipt envelope disappears`, async t => {
   const previous = globalThis.document; globalThis.document = new EventTarget(); const reports = [];
   const report = async request => { reports.push(request); return {}; };
-  const ui = seat === 'main' ? new UiConnection() : new ChildUiConnection({ context, request: report });
+  const ui = seat === 'main' ? new UiConnection(undefined, undefined, undefined, undefined, undefined, fixtureUiVerification) : new ChildUiConnection({ context, request: report }, signing.verification);
   if (seat === 'main') { ui.window = { ...context, role: 'main', label: 'main' }; ui.post = report; }
   t.after(() => { ui.close(); globalThis.document = previous; });
   const installed = { ...state, envelope: { requestId: '1:11111111-1111-4111-8111-111111111111', deliveryGeneration: 0, selectionRevision: 0, digest: null } };
@@ -267,7 +270,7 @@ for (const seat of ['main', 'child']) test(`${seat} invalidates an installed app
 for (const seat of ['main', 'child']) test(`${seat} retries a readability failure with the current receipt envelope after compaction`, async t => {
   const previous = globalThis.document; globalThis.document = new EventTarget(); const reports = [];
   const report = async request => { reports.push(request); if (reports.length === 1) throw new Error('Interrupted failure report'); return {}; };
-  const ui = seat === 'main' ? new UiConnection() : new ChildUiConnection({ context, request: report });
+  const ui = seat === 'main' ? new UiConnection(undefined, undefined, undefined, undefined, undefined, fixtureUiVerification) : new ChildUiConnection({ context, request: report }, signing.verification);
   if (seat === 'main') { ui.window = { ...context, role: 'main', label: 'main' }; ui.post = report; }
   t.after(() => { ui.close(); globalThis.document = previous; });
   const installed = { ...state, envelope: { requestId: '1:11111111-1111-4111-8111-111111111111', deliveryGeneration: 0, selectionRevision: 0, digest: null } };
@@ -281,23 +284,23 @@ for (const seat of ['main', 'child']) test(`${seat} retries a readability failur
 });
 
 test('late readability rejection concludes unreserved placement without changing an already rendered document', async t => {
-  const { createExperienceBundle } = await import('../../apps/host/build/tsc/experience-bundle.js');
+  const { createExperienceBundle } = await import('@openpane/shell/experience');
   const { randomUUID } = await import('node:crypto');
   const previous = globalThis.document; globalThis.document = new EventTarget();
-  const directory = await mkdtemp(join(tmpdir(), 'late-placement-failure-')), store = new UiStore(join(directory, 'ui.sqlite'), 'host');
-  const main = { ...context, role: 'main', label: 'main', documentIncarnation: 'main', profileId: store.context().profileId }; delete main.scope;
-  const ui = new UiConnection(), requests = []; ui.window = main; ui.post = async request => { requests.push(request); return store.execute(parseUiRequest(request)); };
-  t.after(async () => { ui.close(); store.close(); globalThis.document = previous; await rm(directory, { recursive: true, force: true }); });
-  const read = sequence => store.execute({ op: 'state', context: main, visible: true, nativePlacement: true, presenceSequence: sequence, after: null, waitMs: 0 });
+  const directory = await mkdtemp(join(tmpdir(), 'late-placement-failure-')), store = await openFixtureUiService(join(directory, 'ui.sqlite'), 'host');
+  const main = { ...context, role: 'main', label: 'main', documentIncarnation: 'main', profileId: (await store.context()).profileId }; delete main.scope;
+  const ui = new UiConnection(undefined, undefined, undefined, undefined, undefined, fixtureUiVerification), requests = []; ui.window = main; ui.post = async request => { requests.push(request); try { return await store.execute(parseUiRequest(request)); } catch (error) { const failure = uiFailure(error); throw Object.assign(new Error(failure.error), { code: failure.code }); } };
+  t.after(async () => { ui.close(); await store.close(); globalThis.document = previous; await rm(directory, { recursive: true, force: true }); });
+  const read = async sequence => store.execute({ op: 'state', authority: (await store.context()).context, context: main, visible: true, nativePlacement: true, presenceSequence: sequence, afterContext: null, wakeToken: null, waitMs: 0 });
   await read(1);
   const bundle = createExperienceBundle({ schemaVersion: 2, id: 'late-placement', label: 'Late placement', theme: { density: 'comfortable', mode: 'system', light: {}, dark: {} },
     presentation: { home: { kind: 'stack', panes: ['conversation'] }, transcript: 'bubbles', navigation: 'rail', chats: 'separate', chatWindow: { width: 640, height: 720, titlebar: 'native', title: 'conversation' } }, stylesheet: null, assets: [] }, null, []);
-  const applied = await store.execute({ op: 'apply', requestId: `${store.context().requestEpoch}:${randomUUID()}`, expectedRevision: 0, bundle }), installed = await read(2);
+  const applied = await store.execute({ op: 'apply', authority: (await store.context()).context, requestId: `${(await store.context()).requestEpoch}:${randomUUID()}`, expectedRevision: 0, bundle }), installed = await read(2);
   assert.equal(installed.transitions.length, 1);
   ui.snapshot = { ...ui.getSnapshot(), state: installed, localBuiltin: false, deliveryContext: 'document' };
   await ui.rendered(installed);
   await assert.rejects(ui.failed(installed, 'Unreadable installed frame'), error => error.code === 'conflict');
-  const status = await store.execute({ op: 'status', requestId: applied.receipt.requestId });
+  const status = await store.execute({ op: 'status', authority: applied.context, requestId: applied.receipt.requestId });
   assert.equal(status.outcome, 'partial', 'the document rendered but its placement failed');
   assert.equal(status.receipt.participants.find(item => item.slot.kind === 'document').visual.kind, 'rendered');
   assert.equal(status.receipt.participants.find(item => item.slot.kind === 'transition').placement.kind, 'failed');

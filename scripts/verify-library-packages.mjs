@@ -13,7 +13,7 @@ import { build as buildBrowser } from 'vite';
 
 const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const consumer = realpathSync(mkdtempSync(join(tmpdir(), 'openpane-library-consumer-')));
-const packages = ['core', 'shell', 'react'];
+const packages = ['core', 'shell', 'react', 'shell-server'];
 const peers = { react: '19.3.1', 'react-dom': '19.3.1', '@types/react': '19.3.0', '@types/react-dom': '19.3.0' };
 const peerClosure = [...Object.keys(peers), 'scheduler', 'csstype', ...Object.keys(reactBundledDependencies)];
 const names = packages.map(name => `@openpane/${name}`);
@@ -32,7 +32,7 @@ function inspectManifest(pkg) {
   assert.deepEqual(pkg.peerDependenciesMeta, pkg.name === '@openpane/react' ? { '@types/react': { optional: true }, '@types/react-dom': { optional: true }, 'react-dom': { optional: true } } : undefined);
   assert.equal(pkg.optionalDependencies, undefined);
   assert.deepEqual(pkg.bundledDependencies, pkg.name === '@openpane/react' ? ['lit'] : undefined);
-  assert.deepEqual(pkg.dependencies ?? {}, pkg.name === '@openpane/shell' ? { '@openpane/core': coreManifest.version } : pkg.name === '@openpane/react' ? { '@openpane/core': coreManifest.version, '@openpane/shell': coreManifest.version, lit: '3.3.3' } : {});
+  assert.deepEqual(pkg.dependencies ?? {}, pkg.name === '@openpane/shell-server' ? { '@openpane/core': coreManifest.version, '@openpane/shell': coreManifest.version } : pkg.name === '@openpane/shell' ? { '@openpane/core': coreManifest.version } : pkg.name === '@openpane/react' ? { '@openpane/core': coreManifest.version, '@openpane/shell': coreManifest.version, lit: '3.3.3' } : {});
   for (const version of Object.values({ ...pkg.dependencies, ...pkg.devDependencies })) assert.match(version, /^\d+\.\d+\.\d+$/u);
   for (const entry of Object.values(pkg.exports)) {
     if (typeof entry === 'string') {
@@ -57,6 +57,7 @@ try {
       const allowed = file === 'package.json' || file === 'README.md' || file === 'LICENSE'
         || /^dist\/[a-z0-9-]+\.(?:js(?:\.map)?|d\.ts)$/u.test(file)
         || name === 'shell' && shellPackageResources.includes(file)
+        || name === 'shell-server' && /^dist\/[a-z0-9_/-]+\.(?:js(?:\.map)?|d\.ts)$/iu.test(file)
         || name === 'react' && (file === 'THIRD_PARTY_NOTICES.md' || file === 'STORE.md' || Object.keys(reactBundledDependencies).some(dependency => file.startsWith(`node_modules/${dependency}/`)) || /^dist\/[a-z0-9_/-]+\.(?:js|d\.ts|css)$/iu.test(file))
         || name === 'core' && (/^dist\/generated\/color-tokens\.(?:js(?:\.map)?|d\.ts)$/u.test(file)
           || /^a2ui\/(?:catalog\.json|LICENSE|schemas\/[a-z_]+\.json|assets\/[a-z0-9-]+\.(?:json|png)|fixtures\/(?:renderer|host-ingress)\/[a-z0-9-]+\.json)$/u.test(file)
@@ -110,7 +111,8 @@ try {
     }
   }
   inspectModules(join(consumer, 'node_modules'));
-  const entries = manifests.flatMap(pkg => Object.keys(pkg.exports).filter(key => typeof pkg.exports[key] !== 'string').map(key => pkg.name + (key === '.' ? '' : key.slice(1))));
+  const serverEntries = manifests.filter(pkg => pkg.name === '@openpane/shell-server').flatMap(pkg => Object.keys(pkg.exports).map(key => pkg.name + (key === '.' ? '' : key.slice(1))));
+  const entries = manifests.filter(pkg => pkg.name !== '@openpane/shell-server').flatMap(pkg => Object.keys(pkg.exports).filter(key => typeof pkg.exports[key] !== 'string').map(key => pkg.name + (key === '.' ? '' : key.slice(1))));
   const neutralImports = entries.filter(entry => !entry.startsWith('@openpane/react')).map((entry, index) => `import * as entry${index} from '${entry}'; void entry${index};`).join('\n');
   const imports = entries.map((entry, index) => `import * as entry${index} from '${entry}'; void entry${index};`).join('\n');
   writeFileSync(join(consumer, 'imports.mjs'), neutralImports + `
@@ -121,6 +123,15 @@ if (createTheme().appearance !== 'light') throw new Error('Token smoke failed');
 console.log('Every neutral public entry imported in Node; A2UI validator and tokens work.');
 `);
   run(process.execPath, ['imports.mjs']);
+  writeFileSync(join(consumer, 'server-consumer.mjs'), readFileSync(join(root, 'tests/library/shell-server-consumer.mjs')));
+  writeFileSync(join(consumer, 'memory-shell-connection.mjs'), readFileSync(join(root, 'tests/library/memory-shell-connection.mjs')));
+  run(process.execPath, ['server-consumer.mjs']);
+  writeFileSync(join(consumer, 'server-consumer.ts'), serverEntries.map(entry => `import * as publicEntry${serverEntries.indexOf(entry)} from '${entry}'; void publicEntry${serverEntries.indexOf(entry)};`).join('\n'));
+  const [nodeTypes] = JSON.parse(run('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', consumer], join(root, 'node_modules/@types/node')));
+  const [undiciTypes] = JSON.parse(run('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', consumer], join(root, 'node_modules/undici-types')));
+  run('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', join(consumer, nodeTypes.filename), join(consumer, undiciTypes.filename)]);
+  writeFileSync(join(consumer, 'tsconfig.server.json'), JSON.stringify({ compilerOptions: { target: 'ES2023', module: 'NodeNext', moduleResolution: 'NodeNext', strict: true, exactOptionalPropertyTypes: true, noEmit: true, skipLibCheck: false, types: ['node'], lib: ['ES2023'] }, files: ['server-consumer.ts'] }));
+  run(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.server.json']);
   writeFileSync(join(consumer, 'consumer.ts'), neutralImports + `
 import type { ConversationScope, UiAcknowledgement, UiFeedCursor, UiOperationIdentity } from '@openpane/core';
 import type { WindowPort, ShellTransport, NativeBridgeV1, VerifiedExperience, AuthorityEpochPort, UiRevisionV1 } from '@openpane/shell';

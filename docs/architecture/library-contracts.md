@@ -15,56 +15,67 @@ It imports only public core types. O2b consumes these ports; O3 extends this
 package with codecs/loader/native source. AuthorityEpochPort is a type for the
 injected shell-server authority, not a second authority implementation.
 
-## H5 disposition
+## UI service and recovery authority (O3b)
 
-Source review against reviewed O1 head `2862f72` found several distinct counters:
-`apps/host/src/ui-store.ts` stores the request `epoch` and builtin
-`recoveryGeneration` beside UI selection state; `ui-protocol.ts` validates
-EPOCH:UUID request IDs and delivery envelopes. Neither is the proposed external
-post-restore authority. `packages/react/src/store/store.ts` retains exact command
-identity; its delivery reducer (now core) rejects regressing conversation
-cursors and gaps. `window-runtime.ts` uses native reservation/binding and
-recovery sequences. A2UI display live cursors use the store request-compaction epoch; their
-sequence and surface revision/publication/action identities remain
-conversation-scoped. UI selection revision and delivery generation track
-appearance independently; native own-intents history has another epoch. None of
-these counters should be silently renamed to recoveryEpoch.
+`@openpane/shell-server` owns selection CAS, retained replay, frozen cohorts,
+paint/placement, content retention, durable feed, A2UI publication and action
+admission. The host composes `createShellService` with one SQLite store,
+authorization, release/selection keys, immutable source/build ports, clock,
+external authority/admission and the retained action journal. `UiService` is an
+asynchronous transport projection. The embedded UiStore and display engines have
+been deleted; host routes and CLI call the public service.
 
-The plan describes signed shell revisions and external recovery authority as
-new work, rather than existing O1 behavior. No contradictory source assertion
-was found in the O2a prerequisite. O1 runtime formats and behavior remain
-unchanged during extraction. New core shell vocabulary requires recoveryEpoch
-on revision, operation, receipt identity, cursor, action and ACK. The signed
-UiRevisionV1 is the sole identity in each shell context/feed event; feed
-position and delivery generation are independent metadata with identity keys
-excluded even on pretyped cursors. Observation resumes from the signed context;
-a fresh subscription carries only its target profile. Operation receipts take
-epoch from their operation identity and carry only the resulting sequence. Shell types expose
-AuthorityEpochPort.observeOwnership for active-owner admission. The future
-implementation must sign that epoch with profile/sequence/content identities,
-reject missing authority, and never derive it from restored UI state.
+`ShellStore.transaction` and `readSnapshot` both run under the external admission
+lock before acquiring the adapter connection. `createTransactionStore` can wrap
+a custom `ShellConnection`; escaped calls, nested transactions and mutations in
+read snapshots refuse. `@openpane/shell-server/sqlite` implements the public
+repositories. Schema 5 retains publication history, original receipts, current
+surfaces and the head independently in one transaction. Reads validate all four
+and refuse damaged publication metadata while status retains the original
+receipt. No corruption repair or automatic layout migration occurs.
 
-Core's pure ordering helper validates safe nonnegative counters, orders by
-`(recoveryEpoch, sequence)`, refuses cross-profile comparisons, rejects stale
-epochs even with larger sequences,
-and requires reset for a higher epoch. Unit and compile tests cover these
-rules and required epoch fields. These are contract tests, not evidence of
-database restore conformance.
+Recovery epoch is retained outside restorable UI SQL and signed with profile,
+sequence and content hashes. Offline restore stages the chosen SQL or builtin
+reset, advances authority before replacement, commits one signed reset and
+activates authority only after the reset commits. Crash reconciliation completes
+that marker exactly once. Missing authority, keys, journal or active-owner SQL
+refuses startup. Missing/unsupported selected content uses the qualified signed
+builtin fallback with a durable visible fault notice and preserves older rows.
 
-The root clean build orders core → shell public type exports → existing UI
-consumers. The packaging verifier installs only emitted core/shell archives in
-a disposable external consumer, imports every documented entry and compiles
-shell types through core public exports under ES2023 without platform ambient
-types. O2b must extend this evidence to the extracted React package; that
-package does not exist in O2a.
+Relay carries the originating recovery epoch, and compaction requires
+expectedRecoveryEpoch before replay or mutation in its admitted transaction.
+Request compaction epoch and reserved builtin recovery generation remain separate
+from recovery epoch, selection sequence, delivery generation, feed position,
+surface revision and native binding revision. Exact replay uses the original
+operation identity; ordinary compacted IDs expire, while the current reserved
+builtin replay remains available. Compaction does not delete drafts, current
+surfaces/tombstones, external action reservations or native intents. Pending
+ordinary waits require explicit abandonment. Prune protects selected, healthy,
+cached and potentially visible content.
 
-O3b/C2a own restore conformance: advance externally retained authority after
-restoring older state; admit/sign the active epoch; force authoritative
-snapshot/reset; reject old manifests/cursors/actions/ACKs despite larger
-sequence or matching generation; retire pre-restore cohorts and preserve local
-drafts. O3a owns signed-format codecs and native loader qualification. H5 stays
-open for those proofs before format publication/O4. O2a satisfies the
-source-grounded review and clean core → shell-types public-export build slice.
+Core delivery receipts and placement envelopes carry `UiDeliveryIdentity`.
+Display subscriptions, cursors and pages carry profile/recovery identity.
+Shell-owned context/snapshot admission verifies the signed context before
+checking every neutral identity and rendering projection. Higher epoch requires
+an authoritative snapshot even with smaller sequence/generation. Clients retire
+pending appearance/ACK/cohort/subscription authority while retaining the
+conversation's editor, draft, attachment and command stores. Generation/position
+cannot override signed selection. Unsigned UI context/snapshot admission exports
+are removed.
+
+A2UI action admission retains its original command, actor and control identity in
+an external journal before dispatch. Conversation reservation runs inside the
+caller's asynchronous admission exclusion. Restored UI SQL cannot redispatch an
+already admitted control; uncertain original reservation remains uncertain until
+original receipt evidence resolves it. No host-side coordinator or second
+mutable head is introduced.
+
+The four-archive offline consumer imports every public entry, checks pure/Node
+and DOM types, and runs shared service/interaction conformance against SQLite
+and a separate asynchronous adapter. Exported conformance also qualifies display
+storage, coupled-write rollback and retained action journals. Portable tests do
+not close the separate Mac native loader/runtime, iOS, private-overlay origin,
+Crew/Postgres or O4 publication gates. No pairing or attestation is required.
 
 ## React extraction (O2b)
 
@@ -139,7 +150,8 @@ loader verifies separate release and selection authorities, exact profile/epoch
 and content identities before exposing resources or branded experiences.
 Recovery/context/feed and operation/action/ACK tests exercise missing/stale
 epochs and higher-epoch reset. This closes the format-codec slice of H5;
-external-authority database restore/durable cohort conformance stays O3b/C2a.
+O3b adds the local SQLite/external-authority restore and durable cohort proof.
+Crew/Postgres restore remains a separate C2a gate.
 
 The reference desktop app consumes `openpane-shell-native` from the shell
 package's native source. Existing window reservations, labels and origin-based
@@ -147,5 +159,5 @@ storage moved together. App keychain/provider setup and local supervision stay
 in the desktop app. Portable Unix storage tests run both in the checkout and
 from unpacked npm archives. The Mac loader origin/module/CSP/IPC and native
 runtime smoke remains unqualified, so H5/O4 publication is still blocked.
-No custom-protocol loader, server storage coordinator or new runtime transport
-is claimed by this extraction.
+No custom-protocol loader or new native executable activation transport is
+claimed. The Node storage service described above is the O3b self-consumer.

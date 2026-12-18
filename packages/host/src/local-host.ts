@@ -59,8 +59,9 @@ export interface LocalHost<E, P> {
   installation(scope: ConversationScope): ConversationInstallation | null;
   inspect(scope: ConversationScope): { readonly installation: ConversationInstallation; readonly snapshot: Snapshot<P> };
   append(scope: ConversationScope, output: HostOutput<E>): void;
-  /** A thrown assertion stops admission. It runs before each attempt, including a retry after blocker settlement. */
-  conversation(scope: ConversationScope, actor?: FrontendSendActor, admission?: { readonly beforeAdmission: () => void }): ConversationPort<E, P>;
+  /** Holds the caller's asynchronous admission exclusion through synchronous reservation.
+   * Re-enters it for each attempt after blocker settlement; dispatch occurs after release. */
+  conversation(scope: ConversationScope, actor?: FrontendSendActor, admission?: { readonly withAdmission: <T>(admit: () => T) => Promise<T> }): ConversationPort<E, P>;
   reconcile(scope: ConversationScope, id: string, actor?: FrontendSendActor): Promise<Receipt | null>;
   /** Stops waiting on a provider send that blocks its conversation and is not being dispatched. Never says whether it took effect. */
   abandon(scope: ConversationScope, id: string, actor?: FrontendSendActor): Promise<Receipt | null>;
@@ -434,7 +435,7 @@ export function openLocalHost<E, P>(options: LocalHostOptions<E, P>): LocalHost<
     append(scope: ConversationScope, output: HostOutput<E>): void {
       store.append(authorized(scope), output);
     },
-    conversation(value: ConversationScope, actor?: FrontendSendActor, admission?: { readonly beforeAdmission: () => void }): ConversationPort<E, P> {
+    conversation(value: ConversationScope, actor?: FrontendSendActor, admission?: { readonly withAdmission: <T>(admit: () => T) => Promise<T> }): ConversationPort<E, P> {
       const scope = authorized(value);
       return {
         scope,
@@ -453,7 +454,7 @@ export function openLocalHost<E, P>(options: LocalHostOptions<E, P>): LocalHost<
           const image = command.version === 1 && command.body.kind === 'send' && command.body.imageId !== undefined;
           const inputCapability = imageInput(target);
           const admit = () => {
-            admission?.beforeAdmission();
+            authorized(scope);
             return store.admit(command, image && inputCapability.kind === 'unsupported'
               ? inputCapability : provider ? command.body.kind === 'send' && closure(store.creation(scope))
               ? { kind: 'unsupported', reason: 'conversation-closed' } : { kind: 'supported' } : command.version === 2
@@ -466,12 +467,13 @@ export function openLocalHost<E, P>(options: LocalHostOptions<E, P>): LocalHost<
                 return captured;
               } : undefined, actor);
           };
-          let admitted = admit();
+          const reserve = () => admission ? admission.withAdmission(admit) : Promise.resolve(admit());
+          let admitted = await reserve();
           if (provider && command.body.kind === 'send' && admitted.kind === 'rejected' && admitted.reason === 'send-awaiting-confirmation') {
             try { if (!await settleSendBlocker(scope, actor)) return admitted; }
             catch { authorized(scope); return admitted; }
             assertSubmitter();
-            admitted = admit();
+            admitted = await reserve();
           }
           if (admitted.kind === 'rejected') return admitted;
           if (admitted.kind === 'existing') return { kind: 'receipt', receipt: admitted.receipt };

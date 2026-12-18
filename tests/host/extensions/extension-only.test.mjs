@@ -92,6 +92,7 @@ for (const phase of ['import', 'activate', 'dispose']) test(`extension-only ${ph
   assert.equal(assertDefault(await f.client.metadata()), null);
   assert.deepEqual((await f.client.metadata()).agents, []);
   assert.deepEqual(await f.client.catalog(), []);
+  if (phase === 'dispose') await assert.rejects(f.host.close(), /shutdown failed/);
 });
 
 test('extension-only removal preserves confirmed and uncertain original creations and rejects stale routing', { timeout: 10000 }, async t => {

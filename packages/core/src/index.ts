@@ -57,3 +57,4 @@ export type { ServiceFailureKind, ServiceConnectionOptions } from './service-err
 export const SERVICE_WIRE_VERSION = 17;
 export const EXTENSION_SDK_VERSION = '0.14.0';
 export type { NativeRuntimeIdentity, AppliedArtifactIdentity, HostCompatibility, ClientCompatibility, CompatibilityIssue, CompatibilityResult } from './compatibility.js';
+export * from './ui-action.js';

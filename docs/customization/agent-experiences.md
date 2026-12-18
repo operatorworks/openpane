@@ -25,7 +25,13 @@ UI=( '/absolute/path/to/node' '/absolute/path/to/main.js' ui
 "${UI[@]}" display schema
 ```
 
-The context response gives the current request epoch and appearance revision.
+The context response includes the signed `context`, request epoch and appearance
+revision. Save that response and extract its `context` object as `UI_CONTEXT_JSON`
+for the operation. Every authoring, status, wait and display read command requires
+`--ui-context-json "$UI_CONTEXT_JSON"`. Keep the originating signed context with
+the request/publication ID and exact body for retries and status; do not fetch a
+new context to re-stamp an ambiguous operation. A deliberate new operation reads
+a fresh context. A higher recovery epoch retires old-authority requests.
 `experience schema` returns the v2 manifest schema, semantic parts/roles/states
 and experience limits. `display schema` returns the A2UI catalog identity, offline
 schemas, packaged asset inventory and surface limits. The
@@ -42,7 +48,7 @@ Use component ID `root` for the top of the tree. The host keeps components
 reachable from that ID at the end of the batch.
 
 ```sh
-"${UI[@]}" display publish \
+"${UI[@]}" display publish --ui-context-json "$UI_CONTEXT_JSON" \
   --scope-json "$CONVERSATION_SCOPE" \
   --publication-id "$PUBLICATION_ID" --expected-revision 0 --stdin <<'JSON'
 [{
@@ -59,9 +65,9 @@ JSON
 ```
 
 A successful response identifies the surface, revision and first publication
-position. `display status --scope-json "$CONVERSATION_SCOPE" --publication-id
+position. `display status --ui-context-json "$UI_CONTEXT_JSON" --scope-json "$CONVERSATION_SCOPE" --publication-id
 "$PUBLICATION_ID"` retrieves the receipt. `display list` reads the scoped delivery
-stream. Start with `display list --scope-json "$CONVERSATION_SCOPE"
+stream. Start with `display list --ui-context-json "$UI_CONTEXT_JSON" --scope-json "$CONVERSATION_SCOPE"
 --subscription-id "$SUBSCRIPTION_ID"`. For each subsequent page, pass the
 returned `next` cursor as `--cursor-json` with the same scope and subscription
 ID. A page carries up to eight publications and 512 KiB. Continue until the
@@ -91,10 +97,10 @@ request epoch, a fresh UUID and the absolute source directory. Quote them as
 individual arguments. Save the chosen request ID before sending the command.
 
 ```sh
-"${UI[@]}" experience apply --directory 'DIRECTORY' \
+"${UI[@]}" experience apply --ui-context-json "$UI_CONTEXT_JSON" --directory 'DIRECTORY' \
   --expected-revision REVISION --request-id 'EPOCH:UUID'
-"${UI[@]}" wait --request-id 'EPOCH:UUID' --wait-ms 30000
-"${UI[@]}" status --request-id 'EPOCH:UUID'
+"${UI[@]}" wait --ui-context-json "$UI_CONTEXT_JSON" --request-id 'EPOCH:UUID' --wait-ms 30000
+"${UI[@]}" status --ui-context-json "$UI_CONTEXT_JSON" --request-id 'EPOCH:UUID'
 ```
 
 `apply` validates all bytes before selecting an immutable, content-addressed
@@ -112,8 +118,8 @@ an actual painted-window acknowledgement.
 To redeliver the selected bytes, use a new ID and current revision:
 
 ```sh
-"${UI[@]}" experience refresh --expected-revision REVISION --request-id 'EPOCH:UUID'
-"${UI[@]}" experience restore --builtin --expected-revision REVISION \
+"${UI[@]}" experience refresh --ui-context-json "$UI_CONTEXT_JSON" --expected-revision REVISION --request-id 'EPOCH:UUID'
+"${UI[@]}" experience restore --ui-context-json "$UI_CONTEXT_JSON" --builtin --expected-revision REVISION \
   --expected-recovery-generation GENERATION --request-id 'recovery:GENERATION:UUID'
 ```
 
@@ -126,7 +132,7 @@ retain their editor owners; builtin policy puts future new chats inline.
 
 ## Author tokens, styles and assets
 
-`experience schema` returns the version-2 manifest schema, pane choices, semantic parts, applicable roles/states, supported declarations and limits. Version 1 experience bundles must be reauthored; the UI wire protocol remains unchanged.
+`experience schema` returns the version-2 manifest schema, pane choices, semantic parts, applicable roles/states, supported declarations and limits. Version 1 experience bundles must be reauthored; signed selection authority accompanies the rendering projection.
 
 Every v2 manifest adds `theme.density` (`comfortable` or `compact`) and these presentation fields:
 

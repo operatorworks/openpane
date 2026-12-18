@@ -25,7 +25,7 @@ test('genuine first-party archives run with copied third-party runtime closure o
       }
     } else symlinkSync(realpathSync(join(root, 'node_modules', name)), join(modules, name), 'dir');
   }
-  for (const source of ['packages/core', 'packages/contracts', 'packages/protocol', 'packages/sdk', 'packages/host', 'examples/generated-text-output']) {
+  for (const source of ['packages/core', 'packages/shell', 'packages/contracts', 'packages/protocol', 'packages/sdk', 'packages/host', 'examples/generated-text-output']) {
     const [packed] = JSON.parse(execFileSync('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', directory], { cwd: join(root, source), encoding: 'utf8' }));
     assert(packed.name.startsWith('@openpane/'));
     firstParty.add(packed.name.slice('@openpane/'.length));

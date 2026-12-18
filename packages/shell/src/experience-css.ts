@@ -1,3 +1,4 @@
+import { Buffer } from 'buffer';
 import postcss from 'postcss';
 import type { Container, Document } from 'postcss';
 import selectorParser from 'postcss-selector-parser';
@@ -86,7 +87,7 @@ function declaration(property: string, value: string, assets: ReadonlySet<string
   }
   throw new Error(`Unsupported experience declaration: ${property}`);
 }
-export function scopeExperienceCss(css: string, digest: string, images: ReadonlySet<string>): string {
+export function scopeExperienceCss(css: string, digest: string, images: ReadonlySet<string>, assetUrl: (name: string) => string): string {
   hex(digest, 64);
   if (Buffer.byteLength(css) > EXPERIENCE_LIMITS.stylesheetBytes) throw new Error('Stylesheet exceeds byte limit');
   const root = postcss.parse(css);
@@ -143,7 +144,7 @@ export function scopeExperienceCss(css: string, digest: string, images: Readonly
     if (property === 'background-image' && value.startsWith('url(')) {
       const name = /^url\("([a-zA-Z0-9][a-zA-Z0-9._-]*)"\)$/.exec(value)?.[1];
       if (!name) throw new Error('Invalid experience image');
-      decl.value = `url("/ui-assets/${digest}/${name}")`;
+      decl.value = `url(${JSON.stringify(assetUrl(name))})`;
     }
   });
   return `@layer openpane-authored {\n${root.toString()}\n}`;

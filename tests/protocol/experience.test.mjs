@@ -1,7 +1,9 @@
+import { parseShellUiContext, parseShellUiClientSnapshot } from '@openpane/shell';
+import { serviceFixture } from '../support/shell-server.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import Ajv from 'ajv';
-import { parseApplyReceipt, parseExperience, experienceSchema, parseWindowContext, parseUiSelection, parseUiContext, parseUiClientSnapshot } from '@openpane/core';
+import { parseApplyReceipt, parseExperience, experienceSchema, parseWindowContext, parseUiSelection } from '@openpane/core';
 
 export const experience = () => ({ schemaVersion: 2, id: 'messenger-2002', label: 'Messenger',
   theme: { density: 'comfortable', mode: 'system', light: {}, dark: {} },
@@ -54,7 +56,7 @@ test('a rendered transition receipt names the exact child document that painted'
   const source = { role: 'main', hostId: 'host', profileId: 'profile', brokerInstance: 'broker', label: 'main', documentIncarnation: 'main-document', viewId: 'catalog' };
   const scope = { hostId: 'host', conversationId: 'chat' }, target = { scope, label: 'child', viewId: 'editor', nativeTransitionId: 'native', bindingRevision: 1 };
   const participant = { slot: { kind: 'transition', transitionId: 'transition', source, target, resolved: null }, visual: { kind: 'rendered' }, placement: { kind: 'ready', transitionId: 'transition', bindingRevision: 1 } };
-  const receipt = { requestId: '1:11111111-1111-4111-8111-111111111111', deliveryGeneration: 1, selectionRevision: 1, digest: 'a'.repeat(64), requestDigest: 'b'.repeat(64), participants: [participant] };
+  const receipt = { identity: { installationId: 'host', profileId: 'profile', recoveryEpoch: 1, sequence: 1, deliveryGeneration: 1, shellArtifactHash: 'c'.repeat(64), experienceHash: 'a'.repeat(64) }, requestId: '1:11111111-1111-4111-8111-111111111111', deliveryGeneration: 1, selectionRevision: 1, digest: 'a'.repeat(64), requestDigest: 'b'.repeat(64), participants: [participant] };
   assert.throws(() => parseApplyReceipt(receipt), /document/);
   participant.visual = { kind: 'pending', reason: 'Waiting to paint' };
   assert.throws(() => parseApplyReceipt(receipt), /document/);
@@ -78,10 +80,15 @@ test('local font stacks reject empty families and unbalanced quotes in schema an
 });
 
 
-test('UI context and snapshot faults have a bounded human-readable size',()=>{
-  const selection={revision:0,deliveryGeneration:0,selected:{kind:'builtin'},previousHealthy:{kind:'builtin'}};
-  const context={version:1,hostId:'host',profileId:'profile',requestEpoch:1,recoveryGeneration:1,revision:0,selection,capabilities:[],fault:'x'.repeat(500)};
-  const snapshot={version:1,change:0,selection,bundle:null,envelope:null,transitions:[],display:null,fault:context.fault};
+test('signed UI context and snapshot faults have a bounded human-readable size', async t => {
+  const f = await serviceFixture(); t.after(() => f.close());
+  const signed = await f.service.context(f.profile);
+  const verify = value => f.loader.context(value);
+  const parseUiContext = value => parseShellUiContext({ ...value, context: signed }, verify);
+  const parseUiClientSnapshot = value => parseShellUiClientSnapshot({ ...value, context: signed, requestEpoch: 1, recoveryGeneration: 1, wakeToken: { instance: 'fixture', counter: 0 } }, verify);
+  const selection={revision:0,deliveryGeneration:1,selected:{kind:'builtin'},previousHealthy:{kind:'builtin'}};
+  const context={version:1,hostId:'fixture',profileId:'profile',requestEpoch:1,recoveryGeneration:1,revision:0,selection,capabilities:[],fault:'x'.repeat(500)};
+  const snapshot={version:1,selection,bundle:null,envelope:null,transitions:[],display:null,fault:context.fault};
   assert.equal(parseUiContext(context).fault.length,500);assert.equal(parseUiClientSnapshot(snapshot).fault.length,500);
   assert.throws(()=>parseUiContext({...context,fault:'x'.repeat(501)}));assert.throws(()=>parseUiClientSnapshot({...snapshot,fault:'x'.repeat(501)}));
 });
@@ -119,18 +126,20 @@ for (const field of ['assets', 'participants']) test(`visual protocol rejects sp
 
 });
 
-test('experience and A2UI discovery expose separate bounded authoring domains', async () => {
+test('experience and A2UI discovery expose separate bounded authoring domains', async t => {
+  const f = await serviceFixture(); t.after(() => f.close());
+  const authority = await f.service.context(f.profile);
   const { parseUiRequest } = await import('../../apps/host/build/tsc/ui-protocol.js');
-  const { createExperienceBundle } = await import('../../apps/host/build/tsc/experience-bundle.js');
+  const { createExperienceBundle } = await import('@openpane/shell/experience');
   const { create } = await import('../a2ui/transport-fixture.mjs');
   const bundle = createExperienceBundle(experience(), null, []);
-  const apply = { op: 'apply', requestId: '1:11111111-1111-4111-8111-111111111111', expectedRevision: 0, bundle };
+  const apply = { op: 'apply', authority, requestId: '1:11111111-1111-4111-8111-111111111111', expectedRevision: 0, bundle };
   assert.deepEqual(parseUiRequest(apply), apply);
   for (const extra of [{ shell: 'code' }, { script: 'code' }, { surfaceId: 'survey' }]) {
     assert.throws(() => parseUiRequest({ ...apply, bundle: { ...bundle, manifest: { ...bundle.manifest, ...extra } } }));
   }
   for (const extra of [{ theme: experience().theme }, { presentation: experience().presentation }, { stylesheet: 'style.css' }]) {
     const operation = create(); Object.assign(operation.createSurface, extra);
-    assert.throws(() => parseUiRequest({ op: 'display-publish', scope: { hostId: 'host', conversationId: 'chat' }, publicationId: apply.requestId, expectedRevision: 0, operations: [operation] }));
+    assert.throws(() => parseUiRequest({ op: 'display-publish', authority, scope: { hostId: 'host', conversationId: 'chat' }, publicationId: apply.requestId, expectedRevision: 0, operations: [operation] }));
   }
 });

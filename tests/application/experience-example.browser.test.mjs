@@ -12,8 +12,8 @@ test('optional messenger experience validates, preserves keyboard controls and f
   const host = await fixture(t), page = await host.page(), socket = join(host.directory, 'ui.sock');
   await page.getByRole('button', { name: 'New recorded conversation', exact: true }).click(); await connected(page); await draft(page, 'Example keeps my draft');
   const context = await requestUi(socket, { op: 'context' }); assert.equal(context.selection.selected.kind, 'builtin');
-  const result = await requestUi(socket, { op: 'apply', expectedRevision: context.revision, requestId: `${context.requestEpoch}:${randomUUID()}`, bundle });
-  await waitExperience(socket, result.receipt.requestId, 'all-rendered');
+  const result = await requestUi(socket, { op: 'apply', authority: context.context, expectedRevision: context.revision, requestId: `${context.requestEpoch}:${randomUUID()}`, bundle });
+  await waitExperience(socket, result.receipt.requestId, 'all-rendered', context.context);
   for (const name of ['Chats', 'Extensions', 'Settings']) {
     const button = page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name, exact: true });
     assert.equal(await button.isVisible(), true); await button.focus(); assert.equal(await button.evaluate(node => node === document.activeElement), true);

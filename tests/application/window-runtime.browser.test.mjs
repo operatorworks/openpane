@@ -24,8 +24,8 @@ test('Home recovers a pending creation and preserves its original draft across r
   await wait(() => page.getByRole('button', { name: 'Reconnect', exact: true }).isEnabled(), 'saved views refreshed');
   const socket = join(host.directory, 'ui.sock'), context = await requestUi(socket, { op: 'context' });
   const bundle = experienceBundle({ id: 'pending-home', label: 'Pending Home', home: { kind: 'stack', panes: ['conversations'] }, presentation: { navigation: 'pages' } });
-  const applied = await requestUi(socket, { op: 'apply', expectedRevision: context.revision, requestId: `${context.requestEpoch}:${randomUUID()}`, bundle });
-  await waitExperience(socket, applied.receipt.requestId, 'all-rendered');
+  const applied = await requestUi(socket, { op: 'apply', authority: context.context, expectedRevision: context.revision, requestId: `${context.requestEpoch}:${randomUUID()}`, bundle });
+  await waitExperience(socket, applied.receipt.requestId, 'all-rendered', context.context);
   const nav = name => page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name, exact: true });
   await nav('Home').click(); await page.getByRole('button', { name: 'Reopen saved view pending-creation-view', exact: true }).click();
   await page.getByRole('button', { name: 'Recover creation', exact: true }).waitFor(); assert.equal(await nav('Home').getAttribute('aria-pressed'), 'true');
@@ -99,8 +99,8 @@ test('reopening a second independent legacy draft exposes read-only recovery wit
   await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Chats', exact: true }).click();
   const socket = join(host.directory, 'ui.sock'), context = await requestUi(socket, { op: 'context' });
   const appearance = experienceBundle({ id: 'recovery-home', label: 'Recovery Home', home: { kind: 'stack', panes: ['conversations'] }, presentation: { navigation: 'pages' } });
-  const applied = await requestUi(socket, { op: 'apply', requestId: `${context.requestEpoch}:${randomUUID()}`, expectedRevision: context.revision, bundle: appearance });
-  await waitExperience(socket, applied.receipt.requestId, 'all-rendered');
+  const applied = await requestUi(socket, { op: 'apply', authority: context.context, requestId: `${context.requestEpoch}:${randomUUID()}`, expectedRevision: context.revision, bundle: appearance });
+  await waitExperience(socket, applied.receipt.requestId, 'all-rendered', context.context);
   await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Home', exact: true }).click();
   await page.getByRole('button', { name: 'Reopen saved view legacy-first', exact: true }).click(); await connected(page);
   const editor = page.getByRole('textbox', { name: 'Message', exact: true });

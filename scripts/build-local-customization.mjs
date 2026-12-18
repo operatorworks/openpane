@@ -3,13 +3,12 @@ import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promise
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { build } from 'vite';
 import { readArtifactBytes } from '../apps/host/build/tsc/artifact.js';
 import { prepareCustomizationSources } from './prepare-customization-sources.mjs';
 import { desktopPlan, mergePlans } from './local-customization.mjs';
 import { bundledPlan } from './bundled-extensions.mjs';
 import { qualifyDesktopArtifact } from './desktop-customization-qualifier.mjs';
-import { desktopConfig } from '../apps/desktop/vite.config.mjs';
+import { buildReferenceBrowser } from './lib/build-reference-browser.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const { values } = parseArgs({ options: Object.fromEntries(['repository', 'commit', 'subdirectory', 'out'].map(name => [name, { type: 'string' }])) });
@@ -29,11 +28,7 @@ try {
   // The external plan merged with the bundled first-party plan, once: the desktop Vite configuration builds this plan and
   // qualification checks its namespaces. A namespace in both fails the build.
   const merged = mergePlans(bundledPlan(root), plan);
-  const config = desktopConfig('browser', merged);
-  const result = await build({ ...config, configFile: false, mode: 'browser', root: join(root, 'apps/desktop'),
-    build: { ...config.build, outDir: stage, emptyOutDir: true } });
-  const builds = Array.isArray(result) ? result : [result];
-  const outputs = builds.flatMap(item => item.output);
+  const outputs = await buildReferenceBrowser({ plan: merged, outDir: stage });
   const paths = new Set(outputs.map(item => item.fileName));
   for (const item of outputs) {
     if (item.type === 'chunk' && [...item.imports, ...item.dynamicImports].some(path => !paths.has(path))) throw new Error('Unsupported external desktop import');

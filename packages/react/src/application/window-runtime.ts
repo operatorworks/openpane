@@ -1,3 +1,4 @@
+import type { ShellContext, ShellContextVerifier } from '@openpane/shell';
 import type { AgentPresentationPort } from './agent-presentation.js';
 import { matchesValidatedDelivery } from './ui-connection.js';
 import { carriedDraftText, carryRequestEpoch } from './draft-carry-records.js';
@@ -43,8 +44,8 @@ export class MainUiConnection extends UiConnection {
   private recoveryAttempt: { readonly sequence: number; readonly host: UiRecoveryHost; readonly basis: Extract<RecoveryResult, { readonly recorded: true }>['basis'] } | null = null;
   private readonly receiptJoins = new Set<RecoveryObserver>();
   private readonly initiatingRestores = new Map<string, Extract<RecoveryObserver, { readonly kind: 'initiating' }>>();
-  constructor(private readonly port: DesktopWindowPort, requestUi: (request: unknown, signal: AbortSignal) => Promise<unknown>, recoveryStorage?: UiRecoveryStorage) {
-    super(requestUi, new NativeMainUiRelay(port), async context => parseWindowContext(await port.request({ kind: 'bind-ui', hostId: context.hostId, profileId: context.profileId })), port.context.liveRelay, recoveryStorage);
+  constructor(private readonly port: DesktopWindowPort, requestUi: (request: unknown, signal: AbortSignal) => Promise<unknown>, recoveryStorage?: UiRecoveryStorage, verification?: () => Promise<ShellContextVerifier>) {
+    super(requestUi, port.context.liveRelay ? new NativeMainUiRelay(port, verification) : undefined, async context => parseWindowContext(await port.request({ kind: 'bind-ui', hostId: context.hostId, profileId: context.profileId })), port.context.liveRelay, recoveryStorage, undefined, verification);
   }
   protected override async nextPresenceSequence(): Promise<number> {
     const reply = record(await this.port.request({ kind: 'presence', visible: document.visibilityState === 'visible', display: null }), ['presenceSequence']);
@@ -161,10 +162,10 @@ export class MainUiConnection extends UiConnection {
     if (result.admission !== 'accepted' && result.admission !== 'superseded' && result.admission !== 'cancelled') throw new Error('Invalid native recovery scope reply');
     return result.admission;
   }
-  protected override async recovered(originator: RecoveryOriginator, deliveryGeneration: number, host: UiRecoveryHost): Promise<void> {
+  protected override async recovered(originator: RecoveryOriginator, authority: ShellContext, host: UiRecoveryHost): Promise<void> {
     if (this.ownsNative(originator)) {
       this.rememberAttempt(originator.sequence, { recorded: true, host, basis: 'receipt' });
-      await this.port.request({ kind: 'confirm-recovery', sequence: originator.sequence, deliveryGeneration, expectedContext: host });
+      await this.port.request({ kind: 'confirm-recovery', sequence: originator.sequence, authority, expectedContext: host });
     }
   }
 }
@@ -213,7 +214,7 @@ export class WindowRuntime {
   private pendingIntent: { readonly requestId: string; readonly result: Extract<ConversationOpenResult, { readonly kind: 'pending' }> } | null = null;
   private lastPlacement: ConversationOpenResult | null = null;
   readonly context: DesktopWindowContext;
-  constructor(deps: { readonly presenceStorage?: UiPresenceStorage; readonly recoveryStorage?: UiRecoveryStorage; readonly reload: () => void; readonly storage?: WindowStoragePort; readonly presentation?: AgentPresentationPort; readonly compatibility?: import('../store/index.js').ClientCompatibility; readonly createSource: (options: ServiceConnectionOptions) => ConversationSource; readonly port: DesktopWindowPort | null; readonly requestUi: (request: unknown, signal: AbortSignal) => Promise<unknown> }) {
+  constructor(deps: { readonly uiVerification?: () => Promise<ShellContextVerifier>; readonly presenceStorage?: UiPresenceStorage; readonly recoveryStorage?: UiRecoveryStorage; readonly reload: () => void; readonly storage?: WindowStoragePort; readonly presentation?: AgentPresentationPort; readonly compatibility?: import('../store/index.js').ClientCompatibility; readonly createSource: (options: ServiceConnectionOptions) => ConversationSource; readonly port: DesktopWindowPort | null; readonly requestUi: (request: unknown, signal: AbortSignal) => Promise<unknown> }) {
     const context: DesktopWindowContext = deps.port?.context ?? { role: 'browser', capability: 'inline' };
     this.context = context;
     this.port = deps.port;
@@ -271,14 +272,14 @@ export class WindowRuntime {
     this.coordinator = new WindowCoordinator(this.port, browserLabel, this.storage);
     this.controller = createApplicationController({ createSource: deps.createSource, ...(deps.compatibility ? { compatibility: deps.compatibility } : {}), ...(deps.presentation ? { presentation: deps.presentation } : {}), ownedViewStorage: factory,
       createId: () => crypto.randomUUID(), placement: this.coordinator, ...(context.role === 'chat' ? { fixedScope: context.reservation.scope } : {}) });
-    if (this.port && context.role === 'chat') this.ui = new ChildUiConnection(this.port);
-    else if (this.port) this.ui = new MainUiConnection(this.port, deps.requestUi, deps.recoveryStorage);
+    if (this.port && context.role === 'chat') this.ui = new ChildUiConnection(this.port, deps.uiVerification);
+    else if (this.port) this.ui = new MainUiConnection(this.port, deps.requestUi, deps.recoveryStorage, deps.uiVerification);
     else {
       const incarnation = crypto.randomUUID();
       this.ui = new UiConnection(deps.requestUi, undefined, async (ui: UiContextV1) => {
         const viewId = await assignedView;
         return { role: 'main', profileId: ui.profileId, hostId: ui.hostId, viewId, brokerInstance: `browser:${viewId}`, label: browserLabel(), documentIncarnation: incarnation };
-      }, false, deps.recoveryStorage, deps.presenceStorage);
+      }, false, deps.recoveryStorage, deps.presenceStorage, deps.uiVerification);
     }
   }
   private configurePlacementTracking(): void {
@@ -384,7 +385,7 @@ export class WindowRuntime {
   private confirmedPolicyDelivery(): string | null {
     const current = this.ui.getSnapshot();
     if (!this.policyBelongsToHost(current.deliveryContext) || !current.state || current.localBuiltin || current.confirmedGeneration !== current.state.selection.deliveryGeneration || !matchesValidatedDelivery(current.validatedVisual, current.state, current.deliveryContext)) return null;
-    return JSON.stringify([current.deliveryContext, current.state.selection.deliveryGeneration, current.state.selection.revision, current.state.bundle?.digest]);
+    return JSON.stringify([current.deliveryContext, current.state.context.revision.recoveryEpoch, current.state.context.revision.shellArtifactHash, current.state.selection.deliveryGeneration, current.state.selection.revision, current.state.bundle?.digest]);
   }
   private policyIsCurrent(delivery: string | null, scope?: ConversationScope): boolean {
     return this.confirmedPolicyDelivery() === delivery && this.policyDelivery === delivery
@@ -430,7 +431,7 @@ export class WindowRuntime {
     const catalogOnly = separate && supported && !active;
     const confirmed = this.confirmedPolicyDelivery();
     if (builtin || confirmed) this.coordinator.setPresentation(presentation, () => builtin || this.confirmedPolicyDelivery() === confirmed);
-    const delivery = builtin || !state.state ? null : JSON.stringify([state.deliveryContext, state.state.selection.deliveryGeneration, state.state.selection.revision, state.state.bundle?.digest]);
+    const delivery = builtin || !state.state ? null : JSON.stringify([state.deliveryContext, state.state.context.revision.recoveryEpoch, state.state.context.revision.shellArtifactHash, state.state.selection.deliveryGeneration, state.state.selection.revision, state.state.bundle?.digest]);
     if (this.policyDelivery !== delivery) { this.policyDelivery = delivery; this.policyAppliedScope = null; this.pendingPolicyFailure = null; if (this.processing) this.recoveryDirty = true; }
     this.separatePolicy = separate && supported;
     if (!this.separatePolicy) { this.policyScope = null; this.policyAppliedScope = null; }

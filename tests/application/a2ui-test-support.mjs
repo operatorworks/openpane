@@ -5,9 +5,9 @@ import { requestUi } from '../../apps/host/build/tsc/ui-control.js';
 import { create, update } from '../a2ui/transport-fixture.mjs';
 
 export async function surfacePublisher(host, page) {
-  const socket = join(host.directory, 'ui.sock'), { requestEpoch } = await requestUi(socket, { op: 'context' });
+  const socket = join(host.directory, 'ui.sock'), { requestEpoch, context } = await requestUi(socket, { op: 'context' });
   const scope = { hostId: host.hostId, conversationId: await page.locator('.conversation-panel:visible .scope-label').textContent() };
-  const request = fields => requestUi(socket, { scope, publicationId: `${requestEpoch}:${randomUUID()}`, ...fields });
+  const request = fields => requestUi(socket, { authority: context, scope, publicationId: `${requestEpoch}:${randomUUID()}`, ...fields });
   return {
     scope,
     publish: (expectedRevision, operations) => request({ op: 'display-publish', expectedRevision, operations }),

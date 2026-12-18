@@ -42,6 +42,14 @@ impl ChatWindows {
                 {
                     return Err("invalid-ui-state");
                 }
+                let delivery = ui_delivery::snapshot(&snapshot)?;
+                let same_epoch = broker
+                    .snapshot
+                    .as_ref()
+                    .and_then(|cached| ui_delivery::snapshot(cached).ok())
+                    .is_some_and(|cached| {
+                        cached.order.recovery_epoch == delivery.order.recovery_epoch
+                    });
                 if children.len() > 32 {
                     return Err("too-many-child-snapshots");
                 }
@@ -82,7 +90,10 @@ impl ChatWindows {
                             return Err("foreign-child-display");
                         }
                     }
-                    let previous = broker.child_snapshots.get(&child.incarnation);
+                    let previous = broker
+                        .child_snapshots
+                        .get(&child.incarnation)
+                        .filter(|_| same_epoch);
                     let display = child
                         .display
                         .or_else(|| previous.and_then(|value| value.get("display")).cloned())
@@ -174,6 +185,21 @@ impl ChatWindows {
                     > 4096
                 {
                     return Err("invalid-ui-report");
+                }
+                let delivery =
+                    ui_delivery::context(report.get("authority").ok_or("invalid-ui-report")?)?;
+                let cached = broker
+                    .snapshot
+                    .as_ref()
+                    .and_then(|snapshot| ui_delivery::snapshot(snapshot).ok())
+                    .ok_or("invalid-ui-report")?;
+                if delivery != cached
+                    || report.get("deliveryGeneration").and_then(Value::as_u64)
+                        != Some(delivery.order.delivery_generation)
+                    || report.get("selectionRevision").and_then(Value::as_u64)
+                        != Some(delivery.sequence)
+                {
+                    return Err("stale-ui-report");
                 }
                 let context = self
                     .context(broker, label, document)

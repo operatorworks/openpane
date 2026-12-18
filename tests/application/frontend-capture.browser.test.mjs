@@ -30,7 +30,8 @@ async function records(page) {
 }
 async function setup(t) {
   const custom = repository(), directory = mkdtempSync(join(tmpdir(), 'openpane-captured-browser-'));
-  t.after(() => { rmSync(custom.directory, { recursive: true, force: true }); rmSync(directory, { recursive: true, force: true }); });
+  let ownedHost;
+  t.after(async () => { await ownedHost?.close(); rmSync(custom.directory, { recursive: true, force: true }); rmSync(directory, { recursive: true, force: true }); });
   custom.write('desktop/index.tsx', readFileSync(join(root, 'tests/application/fixtures/frontend-capture.tsx'), 'utf8'));
   const commit = custom.commit(); buildCustom(custom, commit);
   custom.write('desktop/index.tsx', 'throw new Error("Dirty source cannot enter this artifact");');
@@ -53,7 +54,7 @@ async function setup(t) {
         request(text) { const id = ++translations; return { runId: `actual-run-${id}`, threadId: `actual-thread-${id}`, messages: [{ id: 'user', role: 'user', content: text }], tools: [{ name: 'server', description: 'Existing' }], context: [], state: {}, forwardedProps: {} }; }, decodeRequest: value => value });
       return { dispose() {} };
     } }, installations: [{ id: 'service', instance, service: origin, expectedAuthority: 'remote-provider', authentication: { kind: 'secret', revision: '1', resolve: async () => 'fixture-secret' } }] };
-  const host = await startBrowserHost({ agentStartup: { kind: 'recorded' }, directory, port: 0, assetsDirectory: join(custom.directory, 'browser'), extensions: { kind: 'transient', entries: [extension] } });
+  const host = ownedHost = await startBrowserHost({ agentStartup: { kind: 'recorded' }, directory, port: 0, assetsDirectory: join(custom.directory, 'browser'), extensions: { kind: 'transient', entries: [extension] } });
   t.after(() => host.close());
   const browser = await chromium.launch(); t.after(() => browser.close()); const context = await browser.newContext(), page = await context.newPage();
   page.setDefaultTimeout(15_000);
